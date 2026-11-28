@@ -82,7 +82,9 @@ export default function MembershipUsage({ report, planName, themes }: {
         <p className="mt-3 text-sm leading-6 text-slate-300">
           {grandfathered
             ? "Your beta access has no plan-based limits. Plan references are shown for comparison."
-            : "Plan allowances are shown for reference. No plan limits are enforced during beta."}
+            : report.enforcementEnabled
+              ? "Published content counts toward your plan allowances. Drafts do not count."
+              : "Plan allowances are shown for reference. No plan limits are enforced during beta."}
         </p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <UsageCard label="Photos" quota={report.photos} grandfathered={grandfathered} />

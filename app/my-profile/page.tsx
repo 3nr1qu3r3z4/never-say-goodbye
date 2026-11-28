@@ -3,6 +3,8 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { canManageSuccessor } from "@/lib/successor";
+import { getEntitlements } from "@/lib/entitlements";
+import { siteThemes } from "@/lib/site-themes";
 import ProfileEditor from "./profile-editor";
 import Appearance from "./appearance";
 
@@ -37,6 +39,8 @@ type ProfileDetails = {
 export default async function MyProfilePage() {
   const user = await requireUser();
   const successorEligible = await canManageSuccessor(user.id);
+  const entitlements = process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true"
+    ? await getEntitlements(user.id) : null;
   const sql = getSql();
   const rows = (await sql`
     SELECT u.account_status AS "accountStatus",
@@ -132,7 +136,9 @@ export default async function MyProfilePage() {
           />
         </section>
 
-        <Appearance selectedTheme={user.siteTheme} />
+        <Appearance selectedTheme={user.siteTheme}
+          availableThemes={entitlements?.currentThemes ?? siteThemes.map((theme) => theme.id)}
+          themeEnforced={entitlements?.plan !== null && entitlements?.betaAccess === "not-grandfathered"} />
 
         <footer className="mt-10 text-center">
           <p className="font-serif text-lg text-white"><Link href="/" className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Never Say Goodbye</Link></p>

@@ -102,7 +102,7 @@ export async function signupAction(
   const passwordHash = await hashSecret(password);
 
   try {
-    await sql.transaction([
+    const statements = [
       sql`
         INSERT INTO users (
           id, email, username, password_hash, first_name, middle_name, last_name,
@@ -123,7 +123,16 @@ export async function signupAction(
         INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at)
         VALUES (${treeId}, ${userId}, 'owner', ${now})
       `,
-    ]);
+    ];
+    if (process.env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED === "true" ||
+        process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true" ||
+        process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true") {
+      statements.splice(1, 0, sql`
+        INSERT INTO beta_access_reviews (user_id, status)
+        VALUES (${userId}, 'not-grandfathered')
+      `);
+    }
+    await sql.transaction(statements);
   } catch (error) {
     if (
       error &&

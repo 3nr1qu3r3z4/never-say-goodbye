@@ -33,6 +33,46 @@ test("preview access is limited to explicit accounts while public rollout is off
   assert.equal(exports.cannotOpenUntilEnabled("other"), true);
 });
 
+test("restricted actions distinguish sign-in from approved-account access", async () => {
+  let user = null;
+  const dependencies = {
+    "node:crypto": crypto,
+    "next/cache": { revalidatePath() {} },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/db": { getSql: () => { throw new Error("Unexpected database access"); } },
+    "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
+    "@/lib/profile-photo": { validatePhoto: (photo) => photo },
+    "@/lib/password": { hashSecret: async () => "hash" },
+    "@/lib/time-capsule-schedule": {},
+    "@/lib/membership-quota": { membershipQuotaError: () => null },
+  };
+  function load(file) {
+    const code = ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS },
+    }).outputText;
+    const exports = {};
+    vm.runInNewContext(code, { exports, require: (name) => {
+      if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
+      return dependencies[name];
+    } });
+    return exports;
+  }
+  const actions = load("app\\actions\\cannot-open-until.ts");
+  const creator = load("lib\\moment-actions.ts");
+  const functions = [
+    () => creator.getTimeCapsuleRecipients(),
+    ...["activateTimeCapsule", "reassignTimeCapsule", "createClaimLink",
+      "requestTimeCapsuleClaim", "decideTimeCapsuleClaim", "releaseTimeCapsule",
+      "deleteTimeCapsule", "saveTimeCapsuleContent"].map((name) => () => actions[name]({}, new FormData())),
+  ];
+  for (const action of functions) {
+    user = null;
+    assert.match((await action()).error, /Sign in/);
+    user = { id: "unapproved" };
+    assert.match((await action()).error, /currently limited to approved accounts/);
+  }
+});
+
 test("custom delays and displayed times use the approved limits and time zone", () => {
   const code = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "time-capsule-schedule.ts"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
@@ -148,6 +188,7 @@ test("intended recipients receive locked Moments and claims require owner approv
     assert.equal(access.cannotOpenUntilEnabled(), false);
     assert.equal(await access.getReceivedTimeCapsule("hidden", "legacy-active"), null);
     const common = { "@/lib/auth": { getCurrentUser: async () => ({ id: viewer }) }, "@/lib/db": { getSql: () => sql } };
+    common["@/lib/membership-quota"] = { membershipQuotaError: () => null };
     const creator = load("lib\\moment-actions.ts", {
       ...common, "node:crypto": crypto, "@/lib/password": { hashSecret: async () => "hash" },
       "@/lib/profile-photo": { validatePhoto: (photo) => photo }, "@/lib/cannot-open-until": access,
@@ -380,9 +421,12 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.doesNotMatch(html, /not yet available|approved accounts/i);
   const publicHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "cannot-open-until", timeCapsuleEnabled: false }));
   assert.doesNotMatch(publicHtml, /Who is this for\?/);
-  assert.match(publicHtml, /Shared Moments only/);
+  assert.match(publicHtml, /Available to approved accounts/);
+  assert.doesNotMatch(publicHtml, /Shared Moments only/);
   assert.match(publicHtml, /Timed opening and recipient access are currently limited to approved accounts/);
   assert.match(publicHtml, /Publish Moment/);
+  const personalHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal" }));
+  assert.match(personalHtml, /Shared Moments and approved Cannot Open Until™ accounts only/);
   types.initialMomentDraft = { ...types.initialMomentDraft, timeCapsuleReleaseMode: "delay" };
   const delayHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "cannot-open-until", timeCapsuleEnabled: true }));
   for (const label of ["15 Min", "1 Hour", "6 Hours", "12 Hours", "1 Day", "2 Days", "7 Days", "30 Days", "Custom"]) {

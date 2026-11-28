@@ -16,7 +16,7 @@ function loadModule(relativePath, dependencies = {}) {
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
-    exports,
+    exports, process,
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -70,11 +70,12 @@ test("usage reports distinguish plan, grandfathered, and unreviewed limits witho
   };
   const free = service.createUsageReport(service.resolveEntitlements("free", "not-grandfathered"), usage);
   assert.equal(free.photos.planRemaining, 0);
-  assert.equal(free.photos.wouldExceedOnAdd, true);
+  assert.equal(free.photos.effectiveLimit, null);
+  assert.equal(free.photos.wouldExceedOnAdd, false);
   assert.equal(free.stories.planRemaining, 1);
   assert.equal(free.videos.kind, "total");
   assert.equal(free.videos.total.planLimit, 5);
-  assert.equal(free.videos.total.wouldExceedOnAdd, true);
+  assert.equal(free.videos.total.wouldExceedOnAdd, false);
   assert.equal(free.enforcementEnabled, false);
 
   const beta = service.createUsageReport(service.resolveEntitlements("free", "grandfathered"), usage);
@@ -101,8 +102,36 @@ test("usage reports distinguish plan, grandfathered, and unreviewed limits witho
     const policy = service.resolveEntitlements(plan, "not-grandfathered");
     const before = service.createUsageReport(policy, { ...usage, publicVideos: limit - 1, nonPublicVideos: 0 });
     const at = service.createUsageReport(policy, { ...usage, publicVideos: limit, nonPublicVideos: 0 });
-    assert.equal(before.videos.total.wouldExceedOnAdd, false);
-    assert.equal(at.videos.total.wouldExceedOnAdd, true);
+    assert.equal(before.videos.total.planRemaining, 1);
+    assert.equal(at.videos.total.planRemaining, 0);
+  }
+});
+
+test("usage reports and selectable themes reflect enabled rollout for reviewed accounts", () => {
+  const service = loadEntitlements();
+  const oldQuota = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+  const oldTheme = process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED;
+  try {
+    process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = "true";
+    process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED = "true";
+    const policy = service.resolveEntitlements("free", "not-grandfathered");
+    const report = service.createUsageReport(policy, {
+      photos: 25, stories: 0, audioMoments: 0, futureMomentMakers: 0,
+      cannotOpenUntil: 0, publicVideos: 0, nonPublicVideos: 0,
+    });
+    assert.equal(report.enforcementEnabled, true);
+    assert.equal(report.photos.effectiveLimit, 25);
+    assert.equal(report.photos.wouldExceedOnAdd, true);
+    assert.equal(service.getThemeAccess(policy, "sunset").availableNow, false);
+    const grandfathered = service.resolveEntitlements("free", "grandfathered");
+    assert.equal(grandfathered.enforcementEnabled, false);
+    assert.equal(service.getThemeAccess(grandfathered, "sunset").availableNow, true);
+    assert.equal(service.resolveEntitlements("free", "unreviewed").enforcementEnabled, false);
+  } finally {
+    if (oldQuota === undefined) delete process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+    else process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = oldQuota;
+    if (oldTheme === undefined) delete process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED;
+    else process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED = oldTheme;
   }
 });
 

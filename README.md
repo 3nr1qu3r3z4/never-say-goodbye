@@ -9,13 +9,14 @@ The public `/pricing` page presents the planned Free Legacy, Legacy Plus,
 Family Legacy, and Legacy Forever plans. Their prices, advertised limits,
 and feature availability are defined in `lib/membership-plans.ts` and shared
 with signup and Help Center. Paid registration and billing are not available,
-and plan quotas and entitlements are not enforced during beta. Existing beta
+and plan quotas and entitlements are not enforced during beta by default. Existing beta
 access remains unchanged; existing per-file upload limits still apply.
 
 The preview catalog defines plan allowances used by `lib/entitlements.ts`, which provides
-server-only, non-enforcing usage reports. Counts cover active published owned Moments,
+server-only usage reports. Counts cover active published owned Moments,
 attached audio and video, and non-archived owned Future Moment Makers. Drafts do
-not count. Video usage is reported as a total. These reports are advisory snapshots, not atomic quota checks. They
+not count. Video usage is reported as a total. Reports are snapshots; enforcement
+checks run within the write transaction when enabled. Reports
 are internal server functions; callers must authorize access before exposing
 another account's information.
 
@@ -25,13 +26,14 @@ Grandfathered accounts retain beta quota and theme access without receiving
 future paid-only features automatically. The founder-approved account list must
 be reviewed before any restrictions are considered. Legacy `tier-2` and
 `tier-3` memberships require explicit review rather than an assumed mapping.
-Future Moment Makers have no plan-based limit. Paid registration, billing,
-and plan enforcement remain disabled.
+Future Moment Makers have no plan-based limit. Paid registration and billing
+remain disabled. Enforcement flags must remain disabled until rollout approval.
 Reminder notifications are not yet implemented.
 
 ### Membership enforcement alignment (not launch-ready)
 
-The following are planned published-content allowances, not enforced limits.
+The following are published-content allowances; checks are staged but disabled
+by default.
 All plans include one account profile, Legacy Tree, tree PDF export, Connected
 Lives, Family Calendar, family sharing, and unlimited Future Moment Makers.
 Family-only sharing is the intended policy for new Shared Moments on every
@@ -47,21 +49,27 @@ plan; the existing audience choices remain available during beta.
 | Cannot Open Until Moments | 2 | 25 | 25 | 25 |
 | Successor Assignment | Not included | Not included | Not included | Included; one transfer |
 
-Status key: ✅ enforced or already matches; ⚠️ partial; ❌ missing.
-These statuses describe current behavior, not a future rollout.
+Status key: ✅ enforced and verified; ⚠️ staged and verified or access-restricted;
+❌ missing.
+These statuses describe current behavior, not a future rollout. Paid signup is
+disabled, and the staged checks are not active by default.
 
 | Feature | Free | Plus | Family | Forever |
 | --- | --- | --- | --- | --- |
-| Account profile | ✅ | ✅ | ✅ | ✅ |
-| Tree, PDF export, Connected Lives, Family Calendar | ✅ | ✅ | ✅ | ✅ |
+| One account profile | ✅ | ✅ | ✅ | ✅ |
+| Legacy Tree | ✅ | ✅ | ✅ | ✅ |
+| Printable tree PDF export | ✅ | ✅ | ✅ | ✅ |
+| Connected Lives | ✅ | ✅ | ✅ | ✅ |
+| Family Calendar | ✅ | ✅ | ✅ | ✅ |
 | Unlimited Future Moment Makers | ✅ | ✅ | ✅ | ✅ |
-| Family-only Shared Moment audience | ❌ | ❌ | ❌ | ❌ |
-| Theme selection | ⚠️ | ⚠️ | ⚠️ | ⚠️ |
-| Photo and story limits | ❌ | ✅ Unlimited | ✅ Unlimited | ✅ Unlimited |
-| Audio limit | ❌ | ❌ | ✅ Unlimited | ✅ Unlimited |
-| Video limit | ❌ | ❌ | ❌ | ❌ |
-| Cannot Open Until limit and access | ❌ | ❌ | ❌ | ❌ |
-| Successor Assignment | ✅ Excluded | ✅ Excluded | ✅ Excluded | ⚠️ Provisioning required |
+| Family-only Shared Moment audience | ⚠️ | ⚠️ | ⚠️ | ⚠️ |
+| Themes | ⚠️ Classic | ⚠️ 3 themes | ⚠️ 6 themes | ⚠️ 6 themes |
+| Photos | ⚠️ 25 | ✅ Unlimited | ✅ Unlimited | ✅ Unlimited |
+| Stories | ⚠️ 10 | ✅ Unlimited | ✅ Unlimited | ✅ Unlimited |
+| Audio Moments | ⚠️ 5 | ⚠️ 50 | ✅ Unlimited | ✅ Unlimited |
+| Videos | ⚠️ 5 | ⚠️ 50 | ⚠️ 250 | ⚠️ 1,000 |
+| Cannot Open Until | ⚠️ 2 | ⚠️ 25 | ⚠️ 25 | ⚠️ 25 |
+| Successor Assignment | ✅ Excluded | ✅ Excluded | ✅ Excluded | ⚠️ Founder grant staged; one transfer |
 
 Paid plans are not available for signup. Unlimited means no plan-based quota,
 not unlimited file sizes. Existing authorization and per-file constraints apply.
@@ -71,38 +79,52 @@ Current enforcement status:
 - Account profiles, tree access, tree PDF export, Connected Lives, Family
   Calendar, and Future Moment Makers are available; existing relationship and
   ownership checks still apply.
-- Photo, story, audio, video, and Cannot Open Until quotas are **not enforced**.
-  Published Shared Moments can still use non-family audiences. All themes can
-  still be selected in beta. A server-side theme-selection check exists behind
-  `MEMBERSHIP_THEME_ENFORCEMENT_ENABLED=true`, but must stay disabled until the
-  full rollout and customer experience are approved. Grandfathered, unreviewed,
-  and legacy tier accounts retain their theme access. Cannot Open Until
-  additionally requires its existing account allowlist.
-- Legacy Forever successor assignment requires an explicitly provisioned
-  Lifetime ownership record. Once transferred, the membership cannot be
-  transferred again. Paid plan signup and billing are not available.
+- Family-only Shared Moment publication and photo, story, audio, video, and
+  Cannot Open Until quotas are staged behind
+  `MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED=true` and
+  `MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED=true` respectively. Apply migrations
+  038 and 039 before testing. Both flags default to disabled. Quota checks
+  serialize each owner's publication, restoration, and Cannot Open Until
+  content edits; drafts and uploads remain unrestricted. Existing content is
+  not hidden. Family-only validation applies to new Shared Moments, not
+  previously published or restored content.
+- Theme selection is staged behind `MEMBERSHIP_THEME_ENFORCEMENT_ENABLED=true`.
+  Grandfathered, unreviewed, and legacy tier accounts retain their current
+  quota, audience, and theme access. New accounts created while any of these
+  flags is enabled are enrolled in plan enforcement; existing accounts are not
+  automatically reviewed or mapped. Cannot Open Until additionally requires
+  its existing account allowlist.
+- Legacy Forever successor assignment requires a Lifetime ownership record.
+  The founder-only manual workflow and atomic grant are staged behind
+  `MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED=true`, disabled by default; see
+  **Founder Lifetime provisioning** below. Paid signup and billing are not
+  available.
+- Family-only sharing applies to Shared Moments, not directed Cannot Open Until
+  deliveries. The existing recipient model and access to delivered content
+  remain unchanged, including recipients without a family-tree relationship.
 
 Before any rollout or payment work:
 
-1. Implement disabled-by-default rollout controls and an explicit, reviewed way
-   to distinguish new accounts from existing unreviewed and legacy accounts.
-   Preserve approved grandfathered access; never infer a legacy tier mapping.
-2. Use the catalog allowances for usage reporting and server-side decisions.
-   Atomically serialize per-owner quota checks with publishing, Cannot Open
-   Until edits, restoration, and plan changes; do not rely on advisory counts
-   or client controls. Apply family-only validation to new Shared Moment
-   publication without changing existing content or its permissions.
-3. Keep drafts and uploads available without consuming quota. Validate the
-   final audience and all affected quotas together at publication. On restore,
-   check every attached content type and reject increases beyond a limit.
-   Keep previously published over-limit content accessible and shareable.
-4. Complete and review the theme-selection rollout and its customer experience.
-   Provision Lifetime ownership atomically with
-   an authorized Legacy Forever grant, and retain the one-transfer rule.
-5. Test boundaries, simultaneous publications and restorations, edits,
-   downgrades, grandfathering, unresolved accounts, and all relevant server
-   entry points against PostgreSQL. Review the resulting matrix and account
-   mappings before enabling enforcement or beginning Stripe work.
+1. Review grandfathered, unreviewed, and legacy tier accounts before launch;
+   never infer or automatically apply a legacy tier mapping. Coordinate all
+   plan or review changes with the same owner-row lock used by quota checks.
+2. Review the customer experience and operational grant procedure before
+   activating any rollout flag; retain the one-transfer rule.
+3. Review the resulting matrix and account mappings before enabling enforcement
+   or beginning Stripe work.
+
+Membership, successor, and Cannot Open Until concurrency tests have passed on
+an isolated PostgreSQL 17 instance. The membership test uses separate sessions
+to verify competing quota-bound publications, restoration, content editing,
+plan downgrades, and rollback. Run it against a disposable PostgreSQL database
+with `MEMBERSHIP_TEST_POSTGRES` set to its connection string and
+`MEMBERSHIP_TEST_PG` set to the absolute path of an installed `pg` package:
+
+```powershell
+node --test tests\membership-concurrency.test.mjs
+```
+
+The test creates and drops its own schema. Do not point it at production.
 
 An account-level grandfathering and legacy-tier report requires authorized
 database access. Proposed mappings require individual review and must not be
@@ -169,10 +191,8 @@ simulated storage; it does not verify a deployed Blob service.
 ## Successor Assignment
 
 Apply migration 035 before deploying. Lifetime ownership must be provisioned
-explicitly: create a `lifetime_memberships` record and set the owner's
-`users.membership` to `legacy-forever` in the same transaction. Do not infer
-Lifetime ownership from legacy tier memberships. Paid signup remains unavailable.
-Existing successor designations are preserved but do not start transfers.
+explicitly; do not infer it from legacy tier memberships. Paid signup remains
+unavailable. Existing successor designations are preserved but do not start transfers.
 
 Eligible Lifetime owners can choose a searchable member or an accepted connection
 and transfer now or after 30, 60, or 90 days of authenticated inactivity. A daily
@@ -183,6 +203,37 @@ are not transferred and need replacement. A successful transfer is permanent:
 the owner becomes Free, the successor receives Lifetime, and that membership cannot
 be transferred again. A paid successor's stored plan is superseded; this application
 does not currently manage external subscription cancellation.
+
+### Founder Lifetime provisioning
+
+The manual workflow does not accept or record payment. After rollout approval,
+apply migrations 035, 040, and 041 in order, configure `FOUNDER_USER_IDS` with
+authorized founder accounts, and enable `MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED`
+for the server. With the flag disabled no grants can be made through the
+workflow. Do not enable it or modify production accounts without approval.
+
+An authenticated founder opens **Founder Dashboard → Legacy Forever
+Provisioning**, looks up the exact username, verifies the displayed identity,
+plan and account status, confirms the manual grant, and submits it. The server
+rechecks founder authorization and locks the account before validating the
+reviewed username and plan. A changed or missing account requires a new lookup.
+The transaction creates the Lifetime ownership record, sets Legacy Forever,
+and records the recipient, authorizing founder, previous plan, and timestamp
+together. Recent grants appear on the founder page; this is a grant audit, not
+payment evidence. A retry does not create another grant. Deleting a recipient
+or founder account clears that account's reference from the retained audit row.
+
+Successor eligibility requires both the Legacy Forever plan and a matching
+Lifetime ownership record. Previously transferred owners and legacy tiers need
+explicit manual review; the workflow will not automatically grant them. A
+recipient who already owns a transferred membership cannot transfer it again.
+Restrict database credentials: the SQL functions are not authorization
+boundaries and must only be called by trusted server-side workflows.
+
+If payment processing is introduced later, a separate securely authorized,
+verified and idempotent payment integration must atomically provision ownership
+and retain payment provenance. The founder-only manual action is not a payment
+webhook and must not be bypassed or treated as proof of purchase.
 
 Family Calendar displays shared family dates and events from the current user's
 owned Legacy Tree. Apply migration 037 for append-only Family Updates on individual

@@ -17,10 +17,12 @@ function loadModule(relativePath, dependencies) {
   vm.runInNewContext(compiled, {
     exports,
     require: (name) => {
+      if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },
     Date,
+    process: { env: {} },
   });
   return exports;
 }

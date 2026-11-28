@@ -17,6 +17,7 @@ function moduleFor(file, deps) {
   }).outputText;
   const exports = {};
   vm.runInNewContext(code, { exports, process: { env: { CANNOT_OPEN_UNTIL_ENABLED: "true" } }, Date, Error, Buffer, Request, Response, Headers, Uint8Array, console, require: (name) => {
+    if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
     if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
     return deps[name];
   } });

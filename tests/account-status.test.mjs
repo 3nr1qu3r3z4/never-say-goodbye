@@ -23,12 +23,14 @@ function loadProfilePage(sql) {
     "@/lib/auth": { requireUser: async () => ({ id: "owner", displayName: "Owner" }) },
     "@/lib/db": { getSql: () => sql },
     "@/lib/successor": { canManageSuccessor: async () => false },
+    "@/lib/entitlements": { getEntitlements: async () => { throw new Error("Unexpected entitlement lookup"); } },
+    "@/lib/site-themes": { siteThemes: [{ id: "classic" }] },
     "./profile-editor": { default: () => null },
     "./appearance": { default: () => null },
   };
   const exports = {};
   vm.runInNewContext(compiled, {
-    exports,
+    exports, process: { env: {} },
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];

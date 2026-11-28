@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { cannotOpenUntilEnabled } from "@/lib/cannot-open-until";
 import { getSql } from "@/lib/db";
 import { validatePhoto } from "@/lib/profile-photo";
+import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
 
 export type TimeCapsuleActionState = { error?: string; success?: string; claimToken?: string };
 
@@ -30,7 +31,8 @@ function validDate(value: string) {
 
 export async function activateTimeCapsule(_state: TimeCapsuleActionState, form: FormData): Promise<TimeCapsuleActionState> {
   const user = await getCurrentUser();
-  if (!user || !cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is not available." };
+  if (!user) return { error: "Sign in to use Cannot Open Until™." };
+  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is currently limited to approved accounts." };
   const id = value(form, "id");
   const selected = value(form, "recipient");
   const separator = selected.indexOf(":");
@@ -62,7 +64,8 @@ export async function activateTimeCapsule(_state: TimeCapsuleActionState, form: 
 
 export async function reassignTimeCapsule(_state: TimeCapsuleActionState, form: FormData): Promise<TimeCapsuleActionState> {
   const user = await getCurrentUser();
-  if (!user || !cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is not available." };
+  if (!user) return { error: "Sign in to use Cannot Open Until™." };
+  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is currently limited to approved accounts." };
   const id = value(form, "id");
   if (!id) return { error: "Choose an available Moment." };
   const sql = getSql();
@@ -89,7 +92,8 @@ export async function reassignTimeCapsule(_state: TimeCapsuleActionState, form: 
 
 export async function createClaimLink(_state: TimeCapsuleActionState, form: FormData): Promise<TimeCapsuleActionState> {
   const user = await getCurrentUser();
-  if (!user || !cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is not available." };
+  if (!user) return { error: "Sign in to use Cannot Open Until™." };
+  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is currently limited to approved accounts." };
   const id = value(form, "id");
   if (!id) return { error: "Choose an available Moment." };
   const token = randomBytes(32).toString("base64url");
@@ -107,7 +111,8 @@ export async function createClaimLink(_state: TimeCapsuleActionState, form: Form
 
 export async function requestTimeCapsuleClaim(_state: TimeCapsuleActionState, form: FormData): Promise<TimeCapsuleActionState> {
   const user = await getCurrentUser();
-  if (!user || !cannotOpenUntilEnabled(user.id)) return { error: "Sign in to request this claim." };
+  if (!user) return { error: "Sign in to request this claim." };
+  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is currently limited to approved accounts." };
   const token = value(form, "token");
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return { error: "This claim link is invalid or expired." };
   const hash = createHash("sha256").update(token).digest("hex");
@@ -127,7 +132,8 @@ export async function requestTimeCapsuleClaim(_state: TimeCapsuleActionState, fo
 
 export async function decideTimeCapsuleClaim(_state: TimeCapsuleActionState, form: FormData): Promise<TimeCapsuleActionState> {
   const user = await getCurrentUser();
-  if (!user || !cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is not available." };
+  if (!user) return { error: "Sign in to use Cannot Open Until™." };
+  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is currently limited to approved accounts." };
   const claim = value(form, "claim");
   const decision = value(form, "decision");
   if (!claim || !["approve", "decline"].includes(decision)) return { error: "Choose a valid claim decision." };
@@ -144,7 +150,8 @@ export async function decideTimeCapsuleClaim(_state: TimeCapsuleActionState, for
 
 export async function releaseTimeCapsule(_state: TimeCapsuleActionState, form: FormData): Promise<TimeCapsuleActionState> {
   const user = await getCurrentUser();
-  if (!user || !cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is not available." };
+  if (!user) return { error: "Sign in to use Cannot Open Until™." };
+  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is currently limited to approved accounts." };
   const id = value(form, "id");
   if (!id) return { error: "Choose an available Moment." };
   const sql = getSql();
@@ -171,7 +178,8 @@ export async function releaseTimeCapsule(_state: TimeCapsuleActionState, form: F
 
 export async function deleteTimeCapsule(_state: TimeCapsuleActionState, form: FormData): Promise<TimeCapsuleActionState> {
   const user = await getCurrentUser();
-  if (!user || !cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is not available." };
+  if (!user) return { error: "Sign in to use Cannot Open Until™." };
+  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is currently limited to approved accounts." };
   const id = value(form, "id");
   if (!id) return { error: "Choose an available Moment." };
   const sql = getSql();
@@ -186,7 +194,8 @@ export async function deleteTimeCapsule(_state: TimeCapsuleActionState, form: Fo
 
 export async function saveTimeCapsuleContent(_state: TimeCapsuleActionState, form: FormData): Promise<TimeCapsuleActionState> {
   const user = await getCurrentUser();
-  if (!user || !cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is not available." };
+  if (!user) return { error: "Sign in to use Cannot Open Until™." };
+  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is currently limited to approved accounts." };
   const id = value(form, "id");
   const version = value(form, "version");
   const title = value(form, "title");
@@ -213,14 +222,24 @@ export async function saveTimeCapsuleContent(_state: TimeCapsuleActionState, for
   const sql = getSql();
   let result: string;
   try {
-    const [row] = await sql`
+    const save = sql`
       SELECT save_cannot_open_until_content(
         ${user.id}, ${id}, ${version}, ${title}, ${story}, ${tags}, ${message},
         ${photoAction}, ${photoData}, ${photoName}, ${videoAction}, ${videoId}, ${audioAction}, ${audioId}
       ) AS result
-    ` as { result: string }[];
+    `;
+    const rows = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true"
+      ? (await sql.transaction([
+          sql`SELECT enforce_membership_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb,
+            'edit', ${id}, ${null}, ${story}, ${photoAction}, ${audioAction}, ${videoAction})`,
+          save,
+        ]))[1]
+      : await save;
+    const [row] = rows as { result: string }[];
     result = row.result;
   } catch (error) {
+    const quotaError = membershipQuotaError(error);
+    if (quotaError) return { error: quotaError };
     if (error instanceof Error && error.message.includes("read-only")) {
       return { error: "This Moment was released while you were editing. Its contents are now read-only." };
     }

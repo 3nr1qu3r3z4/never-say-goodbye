@@ -23,7 +23,7 @@ function loadModule(relativePath, dependencies) {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },
-    Date,
+    Date, process: { env: {} },
   });
   return exports;
 }
@@ -271,6 +271,8 @@ test("owners receive their actual location values independently of visitor setti
     "@/lib/auth": { requireUser: async () => ({ id: "person", displayName: "Jane" }) },
     "@/lib/db": { getSql: () => async () => [profile] },
     "@/lib/successor": { canManageSuccessor: async () => false },
+    "@/lib/entitlements": { getEntitlements: async () => { throw new Error("Unexpected entitlement lookup"); } },
+    "@/lib/site-themes": { siteThemes: [{ id: "classic" }] },
     "./profile-editor": { default: ({ birthplace, location }) =>
       React.createElement(ProfileLocations, { birthplace, location }) },
     "./appearance": { default: () => null },

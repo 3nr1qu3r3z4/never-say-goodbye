@@ -120,6 +120,216 @@ test("scheduled processing rejects unauthorized requests and reports invalid ass
   }
 });
 
+test("Lifetime provisioning requires a founder and a separate disabled-by-default flag", async () => {
+  let queries = 0;
+  const deps = {
+    "server-only": {},
+    "@/lib/admin": { requireFounder: async () => { throw new Error("Not authorized"); } },
+    "@/lib/db": { getSql: () => { queries++; throw new Error("Unexpected database access"); } },
+  };
+  await assert.rejects(loadModule("lib/lifetime-provisioning.ts", deps, {
+    MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED: "true",
+  }).provisionLegacyForever("target", "target", "free"), /Not authorized/);
+  deps["@/lib/admin"] = { requireFounder: async () => ({ id: "founder" }) };
+  await assert.rejects(loadModule("lib/lifetime-provisioning.ts", deps).provisionLegacyForever("target", "target", "free"), /not enabled/);
+  await assert.rejects(loadModule("lib/lifetime-provisioning.ts", deps, {
+    MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED: "true",
+  }).provisionLegacyForever(" ", "target", "free"), /reviewed account/);
+  assert.equal(queries, 0);
+});
+
+test("founder grant lookup and confirmation fail closed", async () => {
+  let queries = 0;
+  let authorized = false;
+  const deps = {
+    "next/cache": { revalidatePath() {} },
+    "@/lib/admin": { requireFounder: async () => {
+      if (!authorized) throw new Error("Not authorized");
+      return { id: "founder" };
+    } },
+    "@/lib/account-validation": loadModule("lib/account-validation.ts", {}),
+    "@/lib/db": { getSql: () => { queries++; throw new Error("Unexpected database access"); } },
+    "@/lib/lifetime-provisioning": { provisionLegacyForever: async () => { throw new Error("Unexpected grant"); } },
+    "@/lib/membership-plans": loadModule("lib/membership-plans.ts", {}),
+  };
+  const enabled = loadModule("app/actions/lifetime-provisioning.ts", deps, {
+    MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED: "true",
+  });
+  const form = new FormData();
+  form.set("username", "target");
+  await assert.rejects(enabled.lookupLifetimeAccount({}, form), /Not authorized/);
+  await assert.rejects(enabled.grantLifetime({}, form), /Not authorized/);
+  authorized = true;
+  const disabled = loadModule("app/actions/lifetime-provisioning.ts", deps);
+  assert.match((await disabled.lookupLifetimeAccount({}, form)).error, /not enabled/);
+  assert.match((await disabled.grantLifetime({}, form)).error, /not enabled/);
+  form.set("username", "not valid");
+  assert.match((await enabled.lookupLifetimeAccount({}, form)).error, /exact username/);
+  form.set("username", "target");
+  form.set("id", "target-id");
+  form.set("membership", "free");
+  assert.match((await enabled.grantLifetime({}, form)).error, /confirm/);
+  assert.equal(queries, 0);
+});
+
+test("founder-operated grant reviews the account, records the grant, and rejects stale review", {
+  skip: process.env.SUCCESSOR_TEST_PGLITE ? false : "Set SUCCESSOR_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.SUCCESSOR_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    const migration = fs.readFileSync(path.join(root, "db", "migrations", "041_reviewed_lifetime_grants.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO users (id, email, username, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      VALUES ('founder', 'founder@example.test', 'founder', 'hash', 'Founder', 'Test', 'Founder', 'full-name', 'free', '2026', '2026'),
+        ('target', 'target@example.test', 'target', 'hash', 'Target', 'Test', 'Target', 'full-name', 'free', '2026', '2026'),
+        ('stale', 'stale@example.test', 'stale', 'hash', 'Stale', 'Test', 'Stale', 'full-name', 'free', '2026', '2026');
+    `);
+    const sql = async (strings, ...values) => {
+      const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
+      return (await db.query(text, values)).rows;
+    };
+    const admin = { requireFounder: async () => ({ id: "founder" }) };
+    const env = { MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED: "true" };
+    const helper = loadModule("lib/lifetime-provisioning.ts", {
+      "server-only": {}, "@/lib/admin": admin, "@/lib/db": { getSql: () => sql },
+    }, env);
+    const revalidated = [];
+    const actions = loadModule("app/actions/lifetime-provisioning.ts", {
+      "next/cache": { revalidatePath: (path) => revalidated.push(path) },
+      "@/lib/admin": admin, "@/lib/account-validation": loadModule("lib/account-validation.ts", {}),
+      "@/lib/db": { getSql: () => sql }, "@/lib/lifetime-provisioning": helper,
+      "@/lib/membership-plans": loadModule("lib/membership-plans.ts", {}),
+    }, env);
+    const lookup = new FormData();
+    lookup.set("username", "missing");
+    assert.match((await actions.lookupLifetimeAccount({}, lookup)).error, /No account/);
+    lookup.set("username", "TARGET");
+    const { candidate } = await actions.lookupLifetimeAccount({}, lookup);
+    assert.equal(candidate.id, "target");
+    assert.equal(candidate.email, "target@example.test");
+    assert.equal(candidate.membership, "free");
+    assert.equal(candidate.ownsLifetime, false);
+    const grant = new FormData();
+    for (const [key, value] of Object.entries({
+      id: candidate.id, username: candidate.username, membership: candidate.membership, confirm: "on",
+    })) grant.set(key, value);
+    assert.match((await actions.grantLifetime({}, grant)).success, /granted and recorded/);
+    assert.equal((await db.query("SELECT successor_can_manage('target') AS eligible")).rows[0].eligible, true);
+    assert.equal((await db.query("SELECT granted_by_user_id FROM lifetime_provisioning_grants")).rows[0].granted_by_user_id, "founder");
+    assert.ok(revalidated.includes("/admin-dashboard/lifetime"));
+    assert.match((await actions.grantLifetime({}, grant)).success, /already has Lifetime/);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM lifetime_provisioning_grants")).rows[0].count, 1);
+    lookup.set("username", "stale");
+    const stale = (await actions.lookupLifetimeAccount({}, lookup)).candidate;
+    await db.query("UPDATE users SET membership = 'legacy-plus' WHERE id = 'stale'");
+    for (const [key, value] of Object.entries({ id: stale.id, username: stale.username, membership: stale.membership })) grant.set(key, value);
+    assert.match((await actions.grantLifetime({}, grant)).error, /changed/);
+    assert.equal((await db.query("SELECT membership FROM users WHERE id = 'stale'")).rows[0].membership, "legacy-plus");
+    await db.query("UPDATE users SET membership = 'free', username = 'renamed' WHERE id = 'stale'");
+    assert.match((await actions.grantLifetime({}, grant)).error, /changed/);
+  } finally {
+    await db.close();
+  }
+});
+
+test("Lifetime provisioning page authorizes access and hides controls while disabled", async () => {
+  let authorized = false, queries = 0;
+  const deps = {
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
+    "@/lib/admin": { requireFounder: async () => { if (!authorized) throw new Error("Not authorized"); } },
+    "@/lib/db": { getSql: () => async () => {
+      queries++;
+      return [{ recipientId: "target", recipientUsername: "target", founderId: "founder",
+        founderUsername: "founder", previousMembership: "free", grantedAt: "2026-01-01" }];
+    } },
+    "./grant-controls": { default: () => React.createElement("span", null, "Grant controls") },
+  };
+  const Page = loadModule("app/admin-dashboard/lifetime/page.tsx", deps).default;
+  await assert.rejects(Page(), /Not authorized/);
+  authorized = true;
+  const html = renderToStaticMarkup(await Page());
+  assert.match(html, /Lifetime provisioning is disabled/);
+  assert.doesNotMatch(html, /Grant controls/);
+  assert.equal(queries, 0);
+  const EnabledPage = loadModule("app/admin-dashboard/lifetime/page.tsx", deps, {
+    MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED: "true",
+  }).default;
+  const enabledHtml = renderToStaticMarkup(await EnabledPage());
+  assert.match(enabledHtml, /Grant controls/);
+  assert.match(enabledHtml, /@founder/);
+  assert.match(enabledHtml, /@target/);
+  assert.equal(queries, 1);
+});
+
+test("authorized Lifetime provisioning is atomic, retry-safe, and preserves the one-transfer rule", {
+  skip: process.env.SUCCESSOR_TEST_PGLITE ? false : "Set SUCCESSOR_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.SUCCESSOR_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    const migration = fs.readFileSync(path.join(root, "db", "migrations", "040_lifetime_provisioning.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO users (id, email, username, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      SELECT id, id || '@example.test', id, 'hash', id, 'Test', id, 'full-name',
+        CASE WHEN id = 'legacy' THEN 'tier-2' WHEN id = 'target' THEN 'legacy-plus' ELSE 'free' END, '2026', '2026'
+      FROM unnest(ARRAY['founder', 'target', 'recipient', 'other', 'legacy', 'rollback']) AS id;
+      INSERT INTO beta_access_reviews (user_id, status) VALUES ('target', 'grandfathered');
+    `);
+    const sql = async (strings, ...values) => {
+      const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
+      return (await db.query(text, values)).rows;
+    };
+    const provision = loadModule("lib/lifetime-provisioning.ts", {
+      "server-only": {},
+      "@/lib/admin": { requireFounder: async () => ({ id: "founder" }) },
+      "@/lib/db": { getSql: () => sql },
+    }, { MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED: "true" }).provisionLegacyForever;
+    assert.equal(await provision("target", "wrong", "legacy-plus"), "review_changed");
+    assert.equal(await provision("target", "target", "free"), "review_changed");
+    assert.equal(await provision("target", "target", "legacy-plus"), "provisioned");
+    assert.equal(await provision("target", "target", "legacy-plus"), "already_active");
+    const [grant] = (await db.query(`
+      SELECT u.membership, g.recipient_user_id, g.granted_by_user_id, g.previous_membership, r.status
+      FROM lifetime_provisioning_grants g JOIN users u ON u.id = g.recipient_user_id
+      JOIN beta_access_reviews r ON r.user_id = u.id WHERE u.id = 'target'
+    `)).rows;
+    assert.deepEqual(grant, {
+      membership: "legacy-forever", recipient_user_id: "target", granted_by_user_id: "founder",
+      previous_membership: "legacy-plus", status: "grandfathered",
+    });
+    assert.equal((await db.query("SELECT successor_can_manage('target') AS eligible")).rows[0].eligible, true);
+    assert.equal((await db.query("SELECT successor_transfer('target', 'recipient', false) AS result")).rows[0].result, "transferred");
+    await assert.rejects(provision("target", "target", "free"), /Previously transferred/);
+    assert.equal(await provision("recipient", "recipient", "legacy-forever"), "already_active");
+    assert.equal((await db.query("SELECT successor_can_manage('recipient') AS eligible")).rows[0].eligible, false);
+    await assert.rejects(provision("legacy", "legacy", "tier-2"), /requires explicit review/);
+    assert.equal(await provision("missing", "missing", "free"), "account_missing");
+    await db.exec(`
+      CREATE FUNCTION fail_lifetime_grant() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'simulated grant failure'; END $$;
+      CREATE TRIGGER fail_lifetime_grant BEFORE INSERT ON lifetime_provisioning_grants
+      FOR EACH ROW EXECUTE FUNCTION fail_lifetime_grant();
+    `);
+    await assert.rejects(provision("rollback", "rollback", "free"), /simulated grant failure/);
+    const [rolledBack] = (await db.query(`
+      SELECT membership, EXISTS (SELECT 1 FROM lifetime_memberships WHERE current_owner_user_id = 'rollback') AS owns
+      FROM users WHERE id = 'rollback'
+    `)).rows;
+    assert.equal(rolledBack.membership, "free");
+    assert.equal(rolledBack.owns, false);
+  } finally {
+    await db.close();
+  }
+});
+
 test("successor transfers enforce eligibility, inactivity, permanence and rollback", {
   skip: process.env.SUCCESSOR_TEST_PGLITE ? false : "Set SUCCESSOR_TEST_PGLITE to an installed PGlite package path.",
 }, async () => {

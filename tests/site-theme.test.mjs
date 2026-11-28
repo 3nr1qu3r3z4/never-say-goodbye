@@ -84,11 +84,13 @@ test("theme enforcement respects plans and preserves grandfathered and unreviewe
       CREATE TABLE beta_access_reviews (user_id TEXT PRIMARY KEY, status TEXT NOT NULL);
       INSERT INTO users VALUES
         ('free', 'free', 'classic', ''), ('plus', 'legacy-plus', 'classic', ''),
-        ('family', 'family-legacy', 'classic', ''), ('grandfathered', 'free', 'classic', ''),
+        ('family', 'family-legacy', 'classic', ''), ('forever', 'legacy-forever', 'classic', ''),
+        ('grandfathered', 'free', 'classic', ''),
         ('unreviewed', 'free', 'classic', ''), ('legacy', 'tier-2', 'classic', '');
       INSERT INTO beta_access_reviews VALUES
         ('free', 'not-grandfathered'), ('plus', 'not-grandfathered'),
-        ('family', 'not-grandfathered'), ('grandfathered', 'grandfathered'),
+        ('family', 'not-grandfathered'), ('forever', 'not-grandfathered'),
+        ('grandfathered', 'grandfathered'),
         ('legacy', 'not-grandfathered');
     `);
     let viewer = "free";
@@ -103,11 +105,19 @@ test("theme enforcement respects plans and preserves grandfathered and unreviewe
       "@/lib/site-themes": themes,
       "@/lib/membership-plans": loadModule("lib/membership-plans.ts"),
     }, { MEMBERSHIP_THEME_ENFORCEMENT_ENABLED: "true" });
-    assert.match((await actions.saveSiteTheme({}, themeForm("sunset"))).error, /not available/);
-    assert.ok((await actions.saveSiteTheme({}, themeForm("classic"))).success);
-    viewer = "plus";
-    assert.ok((await actions.saveSiteTheme({}, themeForm("ocean"))).success);
-    assert.match((await actions.saveSiteTheme({}, themeForm("sunset"))).error, /not available/);
+    for (const [plan, allowed] of [
+      ["free", ["classic"]],
+      ["plus", ["classic", "evergreen", "ocean"]],
+      ["family", themes.siteThemes.map((theme) => theme.id)],
+      ["forever", themes.siteThemes.map((theme) => theme.id)],
+    ]) {
+      viewer = plan;
+      for (const theme of themes.siteThemes) {
+        const result = await actions.saveSiteTheme({}, themeForm(theme.id));
+        if (allowed.includes(theme.id)) assert.ok(result.success, `${plan}: ${theme.id}`);
+        else assert.match(result.error, /not available/, `${plan}: ${theme.id}`);
+      }
+    }
     for (viewer of ["family", "grandfathered", "unreviewed", "legacy"]) {
       assert.ok((await actions.saveSiteTheme({}, themeForm("sunset"))).success, viewer);
     }
@@ -138,7 +148,9 @@ test("appearance presents accessible selections and explains beta and future pla
     "@/app/actions/appearance": { saveSiteTheme: async () => ({}) },
     "@/lib/site-themes": themes,
   }).default;
-  const html = renderToStaticMarkup(React.createElement(Appearance, { selectedTheme: "ocean" }));
+  const html = renderToStaticMarkup(React.createElement(Appearance, {
+    selectedTheme: "ocean", availableThemes: themes.siteThemes.map((theme) => theme.id), themeEnforced: false,
+  }));
   assert.match(html, /All themes are available during beta/);
   assert.match(html, /Available with Legacy Plus/);
   assert.match(html, /Available with Family Legacy/);
@@ -156,6 +168,12 @@ test("appearance presents accessible selections and explains beta and future pla
   assert.ok(ocean);
   assert.match(ocean, /checked=""/);
   assert.doesNotMatch(html, /disabled=""/);
+  const restricted = renderToStaticMarkup(React.createElement(Appearance, {
+    selectedTheme: "sunset", availableThemes: ["classic"], themeEnforced: true,
+  }));
+  assert.match(restricted, /current theme remains in place/);
+  assert.match(restricted, /<input(?=[^>]*disabled="")(?=[^>]*value="sunset")[^>]*>/);
+  assert.match(restricted, /<input(?![^>]*disabled="")(?=[^>]*value="classic")[^>]*>/);
 });
 
 test("theme sync uses the signed-in account and defaults guests to classic", async () => {

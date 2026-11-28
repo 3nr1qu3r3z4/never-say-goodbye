@@ -542,7 +542,11 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kin
                   </span>
                   {option.label}
                   {(option.value === "video" || option.value === "voice") && !uploadedMediaEnabled && (
-                    <span className="text-xs text-slate-400">(Shared Moments only)</span>
+                    <span className="text-xs text-slate-400">
+                      {kind === "cannot-open-until"
+                        ? "(Available to approved accounts)"
+                        : "(Shared Moments and approved Cannot Open Until™ accounts only)"}
+                    </span>
                   )}
                 </label>
               ))}

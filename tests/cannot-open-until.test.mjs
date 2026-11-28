@@ -129,8 +129,9 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
     const actionCode = ts.transpileModule(actionSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
     let viewer = "owner";
     vm.runInNewContext(actionCode, {
-      exports: actions, Date, Error,
+      exports: actions, Date, Error, process: { env: {} },
       require: (name) => {
+        if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
         if (name === "node:crypto") return createRequire(import.meta.url)("node:crypto");
         if (name === "next/cache") return { revalidatePath: () => {} };
         if (name === "@/lib/auth") return { getCurrentUser: async () => ({ id: viewer }) };
@@ -270,7 +271,8 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
     const creator = {};
     const creatorCode = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "moment-actions.ts"), "utf8"),
       { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
-    vm.runInNewContext(creatorCode, { exports: creator, Date, Error, require: (name) => {
+    vm.runInNewContext(creatorCode, { exports: creator, Date, Error, process: { env: {} }, require: (name) => {
+      if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
       if (name === "node:crypto") return { randomUUID: () => "created" };
       if (name === "@/lib/auth") return { getCurrentUser: async () => ({ id: "owner" }) };
       if (name === "@/lib/db") return { getSql: () => sql };

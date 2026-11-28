@@ -238,6 +238,14 @@ export default function Page() {
         </Link>
       </section>
 
+      <div className="mx-auto max-w-7xl px-6 sm:px-8">
+        <section className="mt-12 rounded-3xl border border-[color:var(--nsg-accent)]/25 bg-white/[0.03] p-6 sm:p-8">
+          <h2 className="font-serif text-3xl text-white">Never Forget™ Family Calendar</h2>
+          <p className="mt-4 max-w-3xl leading-7 text-slate-300">Keep track of shared birthdays, anniversaries, graduations, and family milestones.</p>
+          <Link href="/family-calendar" className="mt-6 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">Explore Family Calendar™</Link>
+        </section>
+      </div>
+
       <section
         id="features"
         className="mx-auto max-w-7xl px-6 py-20 text-center sm:px-8 sm:py-28"

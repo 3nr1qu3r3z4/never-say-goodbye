@@ -1,0 +1,329 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+import ts from "typescript";
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+function load(file, dependencies, env = {}) {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, {
+    exports, process: { env },
+    require: (name) => {
+      if (name === "@/lib/membership-quota" && !(name in dependencies)) {
+        return load("lib\\membership-quota.ts", {
+          "server-only": {}, "@/lib/membership-plans": load("lib\\membership-plans.ts", {}),
+        });
+      }
+      if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
+      return dependencies[name];
+    },
+  });
+  return exports;
+}
+
+test("family-only publication is gated and preserves beta access and saved drafts", {
+  skip: process.env.MEMBERSHIP_TEST_PGLITE ? false : "Set MEMBERSHIP_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.MEMBERSHIP_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    const migration = fs.readFileSync(path.join(root, "db", "migrations", "038_membership_family_audience.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+    for (const [id, membership, review] of [
+      ["free", "free", "not-grandfathered"],
+      ["plus", "legacy-plus", "not-grandfathered"],
+      ["family", "family-legacy", "not-grandfathered"],
+      ["forever", "legacy-forever", "not-grandfathered"],
+      ["grandfathered", "free", "grandfathered"],
+      ["unreviewed", "free", null],
+      ["legacy", "tier-2", "not-grandfathered"],
+      ["directed", "free", "not-grandfathered"],
+      ["friend", "free", "not-grandfathered"],
+    ]) {
+      await db.query(`INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+        VALUES ($1, $2, 'hash', 'Test', 'User', 'Test', 'full-name', $3, '2026', '2026')`,
+      [id, `${id}@example.test`, membership]);
+      if (review) await db.query("INSERT INTO beta_access_reviews (user_id, status) VALUES ($1, $2)", [id, review]);
+    }
+    const sql = (strings, ...values) => {
+      const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
+      return { text, values, then: (resolve, reject) => db.query(text, values).then((result) => result.rows).then(resolve, reject) };
+    };
+    sql.transaction = (queries) => db.transaction(async (tx) => {
+      const results = [];
+      for (const query of queries) results.push((await tx.query(query.text, query.values)).rows);
+      return results;
+    });
+
+    let viewer = "free";
+    const env = { MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED: "true" };
+    const actions = load("lib\\moment-actions.ts", {
+      "node:crypto": { randomUUID },
+      "@/lib/auth": { getCurrentUser: async () => ({ id: viewer }) },
+      "@/lib/db": { getSql: () => sql },
+      "@/lib/password": { hashSecret: async () => "hash" },
+      "@/lib/profile-photo": { validatePhoto: (photo) => photo },
+      "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
+      "@/lib/time-capsule-schedule": { timeCapsuleDelayMinutes: () => null },
+    }, env);
+    const initial = load("lib\\moment-types.ts", {}).initialMomentDraft;
+    const draft = { ...initial, title: "Test", story: "Memory", audience: "public" };
+    const saved = await actions.saveMomentDraft("shared", "", draft);
+    assert.ok(saved.draftId);
+    for (viewer of ["free", "plus", "family", "forever"]) {
+      const result = await actions.publishMoment("shared", "", draft);
+      assert.match(result.error, /Family Only/);
+    }
+    viewer = "free";
+    assert.match((await actions.publishMoment("shared", saved.draftId, draft)).error, /Family Only/);
+    assert.equal((await actions.loadMomentDraft("shared")).draftId, saved.draftId);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM moments")).rows[0].n, 0);
+    assert.equal((await actions.publishMoment("shared", saved.draftId, { ...draft, audience: "family" })).success, true);
+    for (viewer of ["grandfathered", "unreviewed", "legacy"]) {
+      assert.equal((await actions.publishMoment("shared", "", draft)).success, true, viewer);
+    }
+    await db.exec(`
+      INSERT INTO connected_lives (id, owner_user_id, connected_user_id, display_name, relationship, relationship_type, status, created_at, updated_at)
+      VALUES ('friend-connection', 'directed', 'friend', 'Friend', 'Close friend', 'close_friend', 'accepted', '2026', '2026');
+      INSERT INTO moment_videos (id, user_id, pathname, filename, content_type, size_bytes, state)
+      VALUES ('directed-video', 'directed', 'directed-path', 'video.mp4', 'video/mp4', 1, 'ready');
+    `);
+    viewer = "directed";
+    env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = "true";
+    const directedActions = load("lib\\moment-actions.ts", {
+      "node:crypto": { randomUUID },
+      "@/lib/auth": { getCurrentUser: async () => ({ id: viewer }) },
+      "@/lib/db": { getSql: () => sql },
+      "@/lib/password": { hashSecret: async () => "hash" },
+      "@/lib/profile-photo": { validatePhoto: (photo) => photo },
+      "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => true },
+      "@/lib/time-capsule-schedule": { timeCapsuleDelayMinutes: () => null },
+    }, env);
+    const delivered = await directedActions.publishMoment("cannot-open-until", "", {
+      ...initial, title: "Future message", content: ["video"], videoUploadId: "directed-video",
+      timeCapsuleRecipientKind: "current", timeCapsuleRecipientId: "friend", releaseDate: "2099-01-01",
+    });
+    assert.equal(delivered.success, true);
+    const [delivery] = (await db.query(`
+      SELECT s.intended_user_id, s.status, v.state FROM cannot_open_until_settings s
+      JOIN moments m ON m.id = s.moment_id JOIN moment_videos v ON v.moment_id = m.id
+      WHERE m.user_id = 'directed'
+    `)).rows;
+    assert.equal(delivery.intended_user_id, "friend");
+    assert.equal(delivery.status, "active");
+    assert.equal(delivery.state, "attached");
+    viewer = "free";
+    env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED = "false";
+    assert.equal((await actions.publishMoment("shared", "", draft)).success, true);
+    for (let i = 0; i < 8; i++) {
+      await db.query(`INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
+        VALUES ($1, 'free', 'shared', 'Story', 'Memory', 'family', '2026', '2026')`, [`story-${i}`]);
+    }
+    env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = "true";
+    const overLimit = await actions.saveMomentDraft("shared", "", { ...draft, title: "Over limit" });
+    assert.match((await actions.publishMoment("shared", overLimit.draftId, draft)).error, /story limit/);
+    assert.equal((await actions.loadMomentDraft("shared")).draftId, overLimit.draftId);
+    await db.query("UPDATE moments SET archived_at = CURRENT_TIMESTAMP WHERE id = 'story-0'");
+    assert.equal((await actions.publishMoment("shared", overLimit.draftId, draft)).success, true);
+    const archive = load("app\\actions\\content-archive.ts", {
+      "next/cache": { revalidatePath() {} },
+      "@/lib/auth": { getCurrentUser: async () => ({ id: viewer }) },
+      "@/lib/db": { getSql: () => sql },
+    }, env);
+    const restore = new FormData();
+    restore.set("id", "story-0");
+    restore.set("kind", "moment");
+    restore.set("operation", "restore");
+    assert.match((await archive.changeArchiveState({}, restore)).error, /story limit/);
+    assert.notEqual((await db.query("SELECT archived_at FROM moments WHERE id = 'story-0'")).rows[0].archived_at, null);
+    viewer = "grandfathered";
+    assert.equal((await actions.publishMoment("shared", "", draft)).success, true);
+
+    await db.exec(`
+      INSERT INTO moments (id, user_id, kind, title, story, details_json, audience, created_at, updated_at)
+      SELECT 'photo-' || n, 'free', 'shared', 'Photo', '', '{"photoData":"photo"}', 'family', '2026', '2026'
+        FROM generate_series(1, 25) n;
+      INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
+      SELECT 'media-' || n, 'free', 'shared', 'Media', '', 'family', '2026', '2026'
+        FROM generate_series(1, 5) n;
+      INSERT INTO moment_audio (id, user_id, moment_id, pathname, filename, content_type, size_bytes, state)
+      SELECT 'audio-' || n, 'free', 'media-' || n, 'audio-path-' || n, 'a.mp3', 'audio/mpeg', 1, 'attached'
+        FROM generate_series(1, 5) n;
+      INSERT INTO moment_videos (id, user_id, moment_id, pathname, filename, content_type, size_bytes, state)
+      SELECT 'video-' || n, 'free', 'media-' || n, 'video-path-' || n, 'v.mp4', 'video/mp4', 1, 'attached'
+        FROM generate_series(1, 5) n;
+      INSERT INTO moment_audio (id, user_id, pathname, filename, content_type, size_bytes, state)
+      VALUES ('new-audio', 'free', 'new-audio-path', 'a.mp3', 'audio/mpeg', 1, 'ready');
+      INSERT INTO moment_videos (id, user_id, pathname, filename, content_type, size_bytes, state)
+      VALUES ('new-video', 'free', 'new-video-path', 'v.mp4', 'video/mp4', 1, 'ready');
+      INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
+      VALUES ('capsule-1', 'free', 'cannot-open-until', 'One', '', 'private', '2026', '2026'),
+        ('capsule-2', 'free', 'cannot-open-until', 'Two', '', 'private', '2026', '2026');
+    `);
+    viewer = "free";
+    const empty = { ...draft, story: "", writtenMessage: "", audience: "family" };
+    assert.match((await actions.publishMoment("shared", "", {
+      ...empty, content: ["photo"], photoData: "photo",
+    })).error, /photo limit/);
+    assert.match((await actions.publishMoment("shared", "", {
+      ...empty, content: ["voice"], audioUploadId: "new-audio",
+    })).error, /audio Moment limit/);
+    assert.match((await actions.publishMoment("shared", "", {
+      ...empty, content: ["video"], videoUploadId: "new-video",
+    })).error, /video limit/);
+    assert.match((await actions.publishMoment("cannot-open-until", "", {
+      ...empty, writtenMessage: "A message", releaseDate: "2099-01-01",
+    })).error, /Cannot Open Until™ Moment limit/);
+    assert.equal((await db.query("SELECT state FROM moment_audio WHERE id = 'new-audio'")).rows[0].state, "ready");
+    assert.equal((await db.query("SELECT state FROM moment_videos WHERE id = 'new-video'")).rows[0].state, "ready");
+    const capsule = load("app\\actions\\cannot-open-until.ts", {
+      "node:crypto": { randomUUID },
+      "next/cache": { revalidatePath() {} },
+      "@/lib/auth": { getCurrentUser: async () => ({ id: viewer }) },
+      "@/lib/db": { getSql: () => sql },
+      "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => true },
+      "@/lib/profile-photo": { validatePhoto: (photo) => photo },
+    }, env);
+    const edit = new FormData();
+    for (const [key, value] of Object.entries({
+      id: "capsule-1", version: "2026", title: "Capsule", story: "New story",
+      photoAction: "keep", audioAction: "keep", videoAction: "keep",
+    })) edit.set(key, value);
+    assert.match((await capsule.saveTimeCapsuleContent({}, edit)).error, /story limit/);
+    edit.set("story", "");
+    edit.set("photoAction", "replace");
+    edit.set("photoData", "photo");
+    edit.set("photoName", "photo.png");
+    assert.match((await capsule.saveTimeCapsuleContent({}, edit)).error, /photo limit/);
+    edit.set("photoAction", "keep");
+    edit.set("audioAction", "replace");
+    edit.set("audioId", "new-audio");
+    assert.match((await capsule.saveTimeCapsuleContent({}, edit)).error, /audio Moment limit/);
+    edit.set("audioAction", "keep");
+    edit.set("videoAction", "replace");
+    edit.set("videoId", "new-video");
+    assert.match((await capsule.saveTimeCapsuleContent({}, edit)).error, /video limit/);
+    assert.equal((await db.query("SELECT story FROM moments WHERE id = 'capsule-1'")).rows[0].story, "");
+
+    await db.exec(`
+      UPDATE moments SET story = 'Existing story', details_json = '{"photoData":"old photo"}'
+        WHERE id = 'capsule-2';
+      UPDATE moment_audio SET moment_id = 'capsule-2' WHERE id = 'audio-1';
+      UPDATE moment_videos SET moment_id = 'capsule-2' WHERE id = 'video-1';
+    `);
+    for (const [key, value] of Object.entries({
+      id: "capsule-2", story: "Replacement story", photoAction: "replace", photoData: "replacement",
+      audioAction: "replace", audioId: "new-audio", videoAction: "replace", videoId: "new-video",
+    })) edit.set(key, value);
+    assert.match((await capsule.saveTimeCapsuleContent({}, edit)).success, /saved/i);
+    assert.equal((await db.query("SELECT story FROM moments WHERE id = 'capsule-2'")).rows[0].story, "Replacement story");
+
+    await db.exec(`
+      INSERT INTO moments (id, user_id, kind, title, story, details_json, audience, created_at, updated_at)
+      SELECT 'plus-photo-' || n, 'plus', 'shared', 'Photo', 'Story', '{"photoData":"photo"}', 'family', '2026', '2026'
+        FROM generate_series(1, 26) n;
+      INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
+      SELECT plan || '-video-moment-' || n, plan, 'shared', 'Video', '', 'family', '2026', '2026'
+      FROM (VALUES ('plus', 50), ('family', 250), ('forever', 1000)) AS plans(plan, maximum)
+      CROSS JOIN LATERAL generate_series(1, maximum) n;
+      INSERT INTO moment_videos (id, user_id, moment_id, pathname, filename, content_type, size_bytes, state)
+      SELECT plan || '-video-' || n, plan, plan || '-video-moment-' || n, plan || '-video-path-' || n,
+        'v.mp4', 'video/mp4', 1, 'attached'
+      FROM (VALUES ('plus', 50), ('family', 250), ('forever', 1000)) AS plans(plan, maximum)
+      CROSS JOIN LATERAL generate_series(1, maximum) n;
+      INSERT INTO moment_videos (id, user_id, pathname, filename, content_type, size_bytes, state)
+      SELECT plan || '-new-video', plan, plan || '-new-video-path', 'v.mp4', 'video/mp4', 1, 'ready'
+      FROM (VALUES ('plus'), ('family'), ('forever')) AS plans(plan);
+      INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
+      SELECT 'plus-audio-moment-' || n, 'plus', 'shared', 'Audio', '', 'family', '2026', '2026'
+        FROM generate_series(1, 50) n;
+      INSERT INTO moment_audio (id, user_id, moment_id, pathname, filename, content_type, size_bytes, state)
+      SELECT 'plus-audio-' || n, 'plus', 'plus-audio-moment-' || n, 'plus-audio-path-' || n,
+        'a.mp3', 'audio/mpeg', 1, 'attached' FROM generate_series(1, 50) n;
+      INSERT INTO moment_audio (id, user_id, pathname, filename, content_type, size_bytes, state)
+      VALUES ('plus-new-audio', 'plus', 'plus-new-audio-path', 'a.mp3', 'audio/mpeg', 1, 'ready');
+      INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
+      SELECT 'plus-capsule-' || n, 'plus', 'cannot-open-until', 'Capsule', '', 'private', '2026', '2026'
+        FROM generate_series(1, 25) n;
+    `);
+    viewer = "plus";
+    assert.equal((await actions.publishMoment("shared", "", {
+      ...empty, story: "Unlimited story", content: ["photo"], photoData: "photo",
+    })).success, true);
+    assert.match((await actions.publishMoment("shared", "", {
+      ...empty, content: ["voice"], audioUploadId: "plus-new-audio",
+    })).error, /audio Moment limit/);
+    assert.match((await actions.publishMoment("cannot-open-until", "", {
+      ...empty, writtenMessage: "A message", releaseDate: "2099-01-01",
+    })).error, /Cannot Open Until™ Moment limit/);
+    for (viewer of ["plus", "family", "forever"]) {
+      assert.match((await actions.publishMoment("shared", "", {
+        ...empty, content: ["video"], videoUploadId: `${viewer}-new-video`,
+      })).error, /video limit/, viewer);
+    }
+  } finally {
+    await db.close();
+  }
+});
+
+test("signup enrolls only new accounts after the family-audience rollout is enabled", {
+  skip: process.env.MEMBERSHIP_TEST_PGLITE ? false : "Set MEMBERSHIP_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.MEMBERSHIP_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    const sql = (strings, ...values) => {
+      const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
+      return { text, values, then: (resolve, reject) => db.query(text, values).then((result) => result.rows).then(resolve, reject) };
+    };
+    sql.transaction = (queries) => db.transaction(async (tx) => {
+      const results = [];
+      for (const query of queries) results.push((await tx.query(query.text, query.values)).rows);
+      return results;
+    });
+    const env = {};
+    const actions = load("app\\actions\\auth.ts", {
+      "node:crypto": { randomUUID },
+      "next/navigation": { redirect: () => { throw new Error("redirect"); } },
+      "@/lib/auth": { createSession: async () => {}, deleteCurrentSession: async () => {} },
+      "@/lib/db": { getSql: () => sql },
+      "@/lib/password": { hashSecret: async () => "hash", verifySecret: async () => false },
+      "@/lib/site-analytics": { attributeSignup: async () => {} },
+      "@/lib/account-validation": load("lib\\account-validation.ts", {}),
+    }, env);
+    async function signup(username) {
+      const form = new FormData();
+      for (const [key, value] of Object.entries({
+        firstName: "Jane", lastName: "Doe", email: `${username}@example.test`, username,
+        password: "password1", confirmPassword: "password1", displayStyle: "full-name",
+        membership: "free", discoverability: "private", visibilityAcknowledgment: "on", terms: "on",
+      })) form.set(key, value);
+      await assert.rejects(actions.signupAction({}, form), /redirect/);
+    }
+    await signup("beta_user");
+    env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED = "true";
+    await signup("launch_user");
+    const rows = (await db.query(`
+      SELECT u.username, r.status FROM users u LEFT JOIN beta_access_reviews r ON r.user_id = u.id
+      ORDER BY u.username
+    `)).rows;
+    assert.deepEqual(rows.map(({ username, status }) => ({ username, status })), [
+      { username: "beta_user", status: null },
+      { username: "launch_user", status: "not-grandfathered" },
+    ]);
+  } finally {
+    await db.close();
+  }
+});

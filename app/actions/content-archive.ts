@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
+import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
 
 export type ArchiveState = { error?: string; success?: string };
 
@@ -19,7 +20,23 @@ export async function changeArchiveState(_state: ArchiveState, form: FormData): 
   }
 
   const sql = getSql();
-  const rows = kind === "moment"
+  let rows: unknown[];
+  if (kind === "moment" && operation === "restore" && process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
+    try {
+      const [, restored] = await sql.transaction([
+        sql`SELECT enforce_membership_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb,
+          'restore', ${id}, ${null}, ${null}, ${null}, ${null}, ${null})`,
+        sql`UPDATE moments SET archived_at = NULL
+          WHERE id = ${id} AND user_id = ${user.id} AND archived_at IS NOT NULL RETURNING id`,
+      ]);
+      rows = restored;
+    } catch (error) {
+      const quotaError = membershipQuotaError(error);
+      if (quotaError) return { error: quotaError };
+      throw error;
+    }
+  } else {
+    rows = kind === "moment"
     ? operation === "archive"
       ? await sql`UPDATE moments SET archived_at = CURRENT_TIMESTAMP
           WHERE id = ${id} AND user_id = ${user.id} AND archived_at IS NULL RETURNING id`
@@ -33,6 +50,7 @@ export async function changeArchiveState(_state: ArchiveState, form: FormData): 
           SET archived_at = NULL, status = CASE WHEN status = 'archived' THEN 'awaiting-claim' ELSE status END
           WHERE id = ${id} AND owner_user_id = ${user.id}
             AND (archived_at IS NOT NULL OR status = 'archived') RETURNING id`;
+  }
   if (!rows.length) return { error: "This item is no longer available for that action." };
 
   for (const path of ["/my-profile/membership", "/my-profile/membership/content", "/dashboard",

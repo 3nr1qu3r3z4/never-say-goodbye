@@ -1440,3 +1440,186 @@ ON CONFLICT (version) DO NOTHING;
 
 INSERT INTO schema_migrations (version) VALUES ('037_family_event_updates')
 ON CONFLICT (version) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION enforce_membership_family_audience(p_owner TEXT, p_audience TEXT)
+RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE
+  v_membership TEXT;
+BEGIN
+  SELECT membership INTO v_membership FROM users WHERE id = p_owner FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Membership account is unavailable';
+  END IF;
+  IF p_audience <> 'family'
+      AND v_membership IN ('free', 'legacy-plus', 'family-legacy', 'legacy-forever')
+      AND EXISTS (
+        SELECT 1 FROM beta_access_reviews
+        WHERE user_id = p_owner AND status = 'not-grandfathered'
+      ) THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'NSG_MEMBERSHIP_FAMILY_ONLY';
+  END IF;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('038_membership_family_audience')
+ON CONFLICT (version) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION enforce_membership_quota(
+  p_owner TEXT, p_policies JSONB, p_operation TEXT, p_moment_id TEXT,
+  p_kind TEXT, p_story TEXT, p_photo TEXT, p_audio TEXT, p_video TEXT
+) RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE
+  v_membership TEXT;
+  v_policy JSONB;
+  v_item moments%ROWTYPE;
+  v_photo INTEGER := 0;
+  v_story INTEGER := 0;
+  v_audio INTEGER := 0;
+  v_video INTEGER := 0;
+  v_capsule INTEGER := 0;
+  v_current INTEGER;
+  v_limit INTEGER;
+  v_entry RECORD;
+BEGIN
+  SELECT membership INTO v_membership FROM users WHERE id = p_owner FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Membership account is unavailable'; END IF;
+  IF v_membership IN ('tier-2', 'tier-3') OR NOT EXISTS (
+    SELECT 1 FROM beta_access_reviews WHERE user_id = p_owner AND status = 'not-grandfathered'
+  ) THEN RETURN; END IF;
+  v_policy := p_policies -> v_membership;
+  IF v_policy IS NULL OR NOT (v_policy ?& ARRAY['photos', 'stories', 'audioMoments', 'videos', 'cannotOpenUntil'])
+      OR v_policy -> 'videos' ->> 'kind' IS DISTINCT FROM 'total'
+      OR NOT (v_policy -> 'videos' ? 'total') THEN
+    RAISE EXCEPTION 'Membership quota policy is unavailable';
+  END IF;
+
+  IF p_operation = 'publish' THEN
+    v_photo := CASE WHEN p_photo = 'replace' THEN 1 ELSE 0 END;
+    v_story := CASE WHEN COALESCE(p_story, '') ~ '[^[:space:]]' THEN 1 ELSE 0 END;
+    v_audio := CASE WHEN p_audio = 'replace' THEN 1 ELSE 0 END;
+    v_video := CASE WHEN p_video = 'replace' THEN 1 ELSE 0 END;
+    v_capsule := CASE WHEN p_kind = 'cannot-open-until' THEN 1 ELSE 0 END;
+  ELSIF p_operation IN ('restore', 'edit') THEN
+    SELECT * INTO v_item FROM moments WHERE id = p_moment_id AND user_id = p_owner FOR UPDATE;
+    IF NOT FOUND THEN RETURN; END IF;
+    IF p_operation = 'restore' AND v_item.archived_at IS NULL THEN RETURN; END IF;
+    IF p_operation = 'edit' AND v_item.archived_at IS NOT NULL THEN RETURN; END IF;
+    IF p_operation = 'restore' THEN
+      v_photo := CASE WHEN COALESCE(v_item.details_json::jsonb ->> 'photoData', '') <> '' THEN 1 ELSE 0 END;
+      v_story := CASE WHEN v_item.story ~ '[^[:space:]]' THEN 1 ELSE 0 END;
+      v_audio := (SELECT COUNT(*)::int FROM moment_audio WHERE moment_id = v_item.id AND state = 'attached');
+      v_video := (SELECT COUNT(*)::int FROM moment_videos WHERE moment_id = v_item.id AND state = 'attached');
+      v_capsule := CASE WHEN v_item.kind = 'cannot-open-until' THEN 1 ELSE 0 END;
+    ELSE
+      v_photo := CASE WHEN p_photo = 'replace' AND COALESCE(v_item.details_json::jsonb ->> 'photoData', '') = '' THEN 1 ELSE 0 END;
+      v_story := CASE WHEN COALESCE(p_story, '') ~ '[^[:space:]]' AND v_item.story !~ '[^[:space:]]' THEN 1 ELSE 0 END;
+      v_audio := CASE WHEN p_audio = 'replace' AND NOT EXISTS (
+        SELECT 1 FROM moment_audio WHERE moment_id = v_item.id AND state = 'attached') THEN 1 ELSE 0 END;
+      v_video := CASE WHEN p_video = 'replace' AND NOT EXISTS (
+        SELECT 1 FROM moment_videos WHERE moment_id = v_item.id AND state = 'attached') THEN 1 ELSE 0 END;
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Unknown membership quota operation';
+  END IF;
+
+  FOR v_entry IN SELECT * FROM (VALUES
+    ('photos', v_photo), ('stories', v_story), ('audioMoments', v_audio),
+    ('videos', v_video), ('cannotOpenUntil', v_capsule)
+  ) AS increments(feature, amount) WHERE amount > 0 LOOP
+    v_limit := CASE WHEN v_entry.feature = 'videos' THEN (v_policy -> 'videos' ->> 'total')::integer
+      ELSE (v_policy ->> v_entry.feature)::integer END;
+    IF v_limit IS NULL THEN CONTINUE; END IF;
+    CASE v_entry.feature
+      WHEN 'photos' THEN SELECT COUNT(*)::int INTO v_current FROM moments
+        WHERE user_id = p_owner AND archived_at IS NULL AND COALESCE(details_json::jsonb ->> 'photoData', '') <> '';
+      WHEN 'stories' THEN SELECT COUNT(*)::int INTO v_current FROM moments
+        WHERE user_id = p_owner AND archived_at IS NULL AND story ~ '[^[:space:]]';
+      WHEN 'audioMoments' THEN SELECT COUNT(*)::int INTO v_current FROM moment_audio a JOIN moments m ON m.id = a.moment_id
+        WHERE m.user_id = p_owner AND m.archived_at IS NULL AND a.state = 'attached';
+      WHEN 'videos' THEN SELECT COUNT(*)::int INTO v_current FROM moment_videos v JOIN moments m ON m.id = v.moment_id
+        WHERE m.user_id = p_owner AND m.archived_at IS NULL AND v.state = 'attached';
+      WHEN 'cannotOpenUntil' THEN SELECT COUNT(*)::int INTO v_current FROM moments
+        WHERE user_id = p_owner AND archived_at IS NULL AND kind = 'cannot-open-until';
+    END CASE;
+    IF v_current + v_entry.amount > v_limit THEN
+      RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'NSG_MEMBERSHIP_QUOTA:' || v_entry.feature;
+    END IF;
+  END LOOP;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('039_membership_quotas')
+ON CONFLICT (version) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS lifetime_provisioning_grants (
+  membership_id UUID PRIMARY KEY REFERENCES lifetime_memberships(id),
+  recipient_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  granted_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  previous_membership TEXT NOT NULL,
+  granted_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE OR REPLACE FUNCTION provision_legacy_forever(p_owner TEXT, p_granted_by TEXT)
+RETURNS TEXT LANGUAGE plpgsql AS $$
+DECLARE
+  v_previous TEXT;
+  v_membership UUID;
+BEGIN
+  IF p_owner IS NULL OR p_granted_by IS NULL THEN
+    RAISE EXCEPTION 'Lifetime grant requires an account and an authorizer';
+  END IF;
+  SELECT membership INTO v_previous FROM users WHERE id = p_owner FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Lifetime grant account is unavailable'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM users WHERE id = p_granted_by) THEN
+    RAISE EXCEPTION 'Lifetime grant authorizer is unavailable';
+  END IF;
+  IF v_previous IN ('tier-2', 'tier-3') THEN
+    RAISE EXCEPTION 'Legacy membership requires explicit review';
+  END IF;
+  SELECT id INTO v_membership FROM lifetime_memberships WHERE current_owner_user_id = p_owner;
+  IF FOUND THEN
+    IF v_previous <> 'legacy-forever' THEN
+      RAISE EXCEPTION 'Lifetime membership ownership is inconsistent';
+    END IF;
+    RETURN 'already_active';
+  END IF;
+  IF EXISTS (SELECT 1 FROM successor_transfers WHERE original_owner_user_id = p_owner) THEN
+    RAISE EXCEPTION 'Previously transferred membership requires explicit review';
+  END IF;
+  INSERT INTO lifetime_memberships (current_owner_user_id)
+    VALUES (p_owner) RETURNING id INTO v_membership;
+  UPDATE users SET membership = 'legacy-forever' WHERE id = p_owner;
+  INSERT INTO lifetime_provisioning_grants
+    (membership_id, recipient_user_id, granted_by_user_id, previous_membership)
+  VALUES (v_membership, p_owner, p_granted_by, v_previous);
+  RETURN 'provisioned';
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('040_lifetime_provisioning')
+ON CONFLICT (version) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION provision_reviewed_legacy_forever(
+  p_owner TEXT, p_granted_by TEXT, p_username TEXT, p_membership TEXT
+) RETURNS TEXT LANGUAGE plpgsql AS $$
+DECLARE
+  v_username TEXT;
+  v_membership TEXT;
+BEGIN
+  IF p_owner IS NULL OR p_granted_by IS NULL OR p_username IS NULL OR p_membership IS NULL THEN
+    RAISE EXCEPTION 'Lifetime grant requires a reviewed account and an authorizer';
+  END IF;
+  SELECT username, membership INTO v_username, v_membership FROM users WHERE id = p_owner FOR UPDATE;
+  IF NOT FOUND THEN RETURN 'account_missing'; END IF;
+  IF v_username <> p_username THEN RETURN 'review_changed'; END IF;
+  IF v_membership <> p_membership AND NOT (
+    v_membership = 'legacy-forever' AND EXISTS (
+      SELECT 1 FROM lifetime_memberships WHERE current_owner_user_id = p_owner
+    )
+  ) THEN RETURN 'review_changed'; END IF;
+  RETURN provision_legacy_forever(p_owner, p_granted_by);
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('041_reviewed_lifetime_grants')
+ON CONFLICT (version) DO NOTHING;

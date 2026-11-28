@@ -235,7 +235,7 @@ test("pricing preserves plan comparisons without advertising automatic reminders
     "25 Photos", "10 Stories", "5 Audio Moments", "2 Cannot Open Until™ Messages",
     "50 Total Videos", "50 Audio Moments", "25 Cannot Open Until™ Messages",
     "250 Videos", "1,000 Videos",
-    "Never Forget™ Family Calendar", "Printable Legacy Tree™ PDF Export", "Successor Assignment",
+    "Printable Legacy Tree™ PDF Export", "Successor Assignment",
   ]) assert.ok(html.includes(text), text);
   assert.match(html, /current access without the listed plan limits/);
   assert.match(html, /paid plans are coming soon/);
@@ -255,7 +255,7 @@ test("pricing preserves plan comparisons without advertising automatic reminders
   }
   assert.doesNotMatch(html, /Priority (Support|Preservation Services)|preferences can be saved|notifications not sent|audio uploads not available|delivery not available|unlocking not available/i);
   assert.doesNotMatch(html, /Personal Never Forget™ Calendar|Full Never Forget™ Family Calendar|Basic Legacy Tree™|Full Legacy Tree™|Legacy Tree™ Preview|Family Sharing &amp; Management|Legacy Vault Export|Expanded Preservation Storage|Future Theme Packs|Digital Executor Designation|Permanent Family Stewardship|Early Access to Premium|Custom milestone scheduling|Unlimited Future Deliveries|Birthday video delivery|Anniversary message delivery/i);
-  assert.match(html, /shared birthdays, anniversaries, graduations, and family milestones/);
+  assert.doesNotMatch(html, /Never Forget™ Family Calendar|Explore Family Calendar™/);
   assert.match(html, /href="\/signup"[^>]*>Create a Free Account/);
   assert.equal((html.match(/Create a Free Account/g) ?? []).length, 1);
   const [free, plus, family, forever] = planExports.membershipPlans;
@@ -342,6 +342,15 @@ test("the discovery showcase link opens John's profile without the message fragm
   const html = renderPage(["app", "what-nsg-offers", "page.tsx"]);
   assert.match(html, /<a href="\/profile-preview"[^>]*>View Profile<\/a>/);
   assert.doesNotMatch(html, /profile-preview#first-message/);
+});
+
+test("the Family Calendar spotlight appears on discovery instead of pricing", () => {
+  const html = renderPage(["app", "what-nsg-offers", "page.tsx"]);
+  const section = html.match(/<section\b[^>]*>[\s\S]*?<\/section>/g)
+    ?.find((item) => item.includes("Never Forget™ Family Calendar"));
+  assert.ok(section);
+  assert.match(section, /Keep track of shared birthdays, anniversaries, graduations, and family milestones\./);
+  assert.match(section, /<a href="\/family-calendar"[^>]*>Explore Family Calendar™<\/a>/);
 });
 
 test("the discovery page preserves the promotional video and Moment Makers section", () => {

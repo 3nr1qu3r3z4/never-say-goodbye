@@ -24,6 +24,7 @@ function loadModule(relativePath, dependencies, globals = {}) {
     Buffer, ...globals,
     process, Request, Response, console,
     require: (name) => {
+      if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },

@@ -28,7 +28,7 @@ export type Entitlements = {
   plan: PlanId | null;
   legacyMembership: "tier-2" | "tier-3" | null;
   betaAccess: BetaAccess;
-  enforcementEnabled: false;
+  enforcementEnabled: boolean;
   currentThemes: readonly SiteTheme[];
   planThemes: readonly SiteTheme[] | null;
   futureThemes: readonly SiteTheme[] | null;
@@ -45,12 +45,14 @@ export function resolveEntitlements(plan: PlanId, betaAccess: BetaAccess): Entit
   const policy = membershipPlans.find((candidate) => candidate.id === plan)?.limits;
   if (!policy) throw new Error(`Unknown membership plan: ${plan}`);
   validateBetaAccess(betaAccess);
+  const eligible = betaAccess === "not-grandfathered";
+  const themesEnforced = eligible && process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true";
   return {
     plan,
     legacyMembership: null,
     betaAccess,
-    enforcementEnabled: false,
-    currentThemes: siteThemes.map((theme) => theme.id),
+    enforcementEnabled: eligible && process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true",
+    currentThemes: themesEnforced ? policy.themes : siteThemes.map((theme) => theme.id),
     planThemes: policy.themes,
     futureThemes: betaAccess === "unreviewed" ? null
       : betaAccess === "grandfathered" ? familyThemes : policy.themes,
@@ -178,11 +180,12 @@ export type QuotaStatus = {
 
 function quotaStatus(
   current: number, planLimit: number | null | "unreviewed", betaAccess: BetaAccess,
+  enforcementEnabled: boolean,
 ): QuotaStatus {
   const planRemaining = planLimit === "unreviewed" ? "unreviewed"
     : planLimit === null ? null : Math.max(0, planLimit - current);
-  const effectiveLimit = betaAccess === "grandfathered" ? null
-    : betaAccess === "unreviewed" ? "unreviewed" : planLimit;
+  const effectiveLimit = betaAccess === "unreviewed" ? "unreviewed"
+    : !enforcementEnabled ? null : planLimit;
   const effectiveRemaining = effectiveLimit === "unreviewed" ? "unreviewed"
     : effectiveLimit === null ? null : Math.max(0, effectiveLimit - current);
   return {
@@ -193,18 +196,18 @@ function quotaStatus(
 }
 
 export function createUsageReport(entitlements: Entitlements, usage: UsageCounts) {
-  const { limits, betaAccess } = entitlements;
+  const { limits, betaAccess, enforcementEnabled } = entitlements;
   const videoLimit = limits?.videos;
   return {
     plan: entitlements.plan,
     legacyMembership: entitlements.legacyMembership,
     betaAccess,
-    enforcementEnabled: false as const,
-    photos: quotaStatus(usage.photos, limits ? limits.photos : "unreviewed", betaAccess),
-    stories: quotaStatus(usage.stories, limits ? limits.stories : "unreviewed", betaAccess),
-    audioMoments: quotaStatus(usage.audioMoments, limits ? limits.audioMoments : "unreviewed", betaAccess),
-    futureMomentMakers: quotaStatus(usage.futureMomentMakers, limits ? limits.futureMomentMakers : "unreviewed", betaAccess),
-    cannotOpenUntil: quotaStatus(usage.cannotOpenUntil, limits?.cannotOpenUntil ?? "unreviewed", betaAccess),
+    enforcementEnabled,
+    photos: quotaStatus(usage.photos, limits ? limits.photos : "unreviewed", betaAccess, enforcementEnabled),
+    stories: quotaStatus(usage.stories, limits ? limits.stories : "unreviewed", betaAccess, enforcementEnabled),
+    audioMoments: quotaStatus(usage.audioMoments, limits ? limits.audioMoments : "unreviewed", betaAccess, enforcementEnabled),
+    futureMomentMakers: quotaStatus(usage.futureMomentMakers, limits ? limits.futureMomentMakers : "unreviewed", betaAccess, enforcementEnabled),
+    cannotOpenUntil: quotaStatus(usage.cannotOpenUntil, limits?.cannotOpenUntil ?? "unreviewed", betaAccess, enforcementEnabled),
     videos: !videoLimit
       ? {
           kind: "unreviewed" as const,
@@ -215,12 +218,12 @@ export function createUsageReport(entitlements: Entitlements, usage: UsageCounts
       : videoLimit.kind === "audience"
       ? {
           kind: "audience" as const,
-          public: quotaStatus(usage.publicVideos, videoLimit.public, betaAccess),
-          nonPublic: quotaStatus(usage.nonPublicVideos, videoLimit.nonPublic, betaAccess),
+          public: quotaStatus(usage.publicVideos, videoLimit.public, betaAccess, enforcementEnabled),
+          nonPublic: quotaStatus(usage.nonPublicVideos, videoLimit.nonPublic, betaAccess, enforcementEnabled),
         }
       : {
           kind: "total" as const,
-          total: quotaStatus(usage.publicVideos + usage.nonPublicVideos, videoLimit.total, betaAccess),
+          total: quotaStatus(usage.publicVideos + usage.nonPublicVideos, videoLimit.total, betaAccess, enforcementEnabled),
         },
   };
 }

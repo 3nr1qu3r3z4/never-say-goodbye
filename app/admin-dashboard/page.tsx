@@ -27,7 +27,8 @@ export default async function AdminDashboardPage() {
         <header>
           <Link href="/dashboard" className="text-sm text-[color:var(--nsg-accent-light)] hover:underline">← My Legacy</Link>
           <h1 className="mt-5 font-serif text-4xl text-white">Admin Dashboard</h1>
-          <p className="mt-3 text-slate-400">A read-only view of platform health.</p>
+          <p className="mt-3 text-slate-400">Platform health and founder controls.</p>
+          <Link href="/admin-dashboard/lifetime" className="mt-4 inline-block text-sm text-[color:var(--nsg-accent-light)] underline">Legacy Forever Provisioning</Link>
         </header>
 
         <section aria-labelledby="overview-heading">

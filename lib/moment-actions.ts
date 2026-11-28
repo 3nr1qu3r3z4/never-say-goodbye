@@ -7,6 +7,7 @@ import { hashSecret } from "@/lib/password";
 import { validatePhoto } from "@/lib/profile-photo";
 import { cannotOpenUntilEnabled } from "@/lib/cannot-open-until";
 import { timeCapsuleDelayMinutes } from "@/lib/time-capsule-schedule";
+import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
 import type {
   Audience,
   ContentKind,
@@ -133,7 +134,8 @@ export async function getFamilyPlaceholders() {
 
 export async function getTimeCapsuleRecipients() {
   const user = await getCurrentUser();
-  if (!user || !cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is not available." };
+  if (!user) return { error: "Sign in to use Cannot Open Until™." };
+  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is currently limited to approved accounts." };
   const sql = getSql();
   const [current, future, placeholders] = await sql.transaction([
     sql`SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
@@ -382,6 +384,16 @@ export async function publishMoment(
   };
 
   const statements = [];
+  if (process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
+    statements.push(sql`SELECT enforce_membership_quota(
+      ${user.id}, ${membershipQuotaPolicies()}::jsonb, 'publish', ${null}, ${kind},
+      ${draft.story.trim()}, ${draft.content.includes("photo") ? "replace" : "keep"},
+      ${audioUploadId ? "replace" : "keep"}, ${videoUploadId ? "replace" : "keep"}
+    )`);
+  }
+  if (kind === "shared" && process.env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED === "true") {
+    statements.push(sql`SELECT enforce_membership_family_audience(${user.id}, ${draft.audience})`);
+  }
   if (futureMakerId) {
     const [tree] = await sql`
       SELECT id FROM legacy_trees
@@ -455,6 +467,12 @@ export async function publishMoment(
   try {
     results = await sql.transaction(statements);
   } catch (error) {
+    const quotaError = membershipQuotaError(error);
+    if (quotaError) return { error: quotaError };
+    if (error && typeof error === "object" && "code" in error && error.code === "P0001" &&
+        "message" in error && error.message === "NSG_MEMBERSHIP_FAMILY_ONLY") {
+      return { error: "Shared Moments can only be published with the Family Only audience." };
+    }
     if (error instanceof Error && error.message.includes("Moment is unavailable") && (videoUploadId || audioUploadId)) {
       return { error: "An attached audio or video file is no longer available. Please upload it again." };
     }
