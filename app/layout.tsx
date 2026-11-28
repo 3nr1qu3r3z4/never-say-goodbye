@@ -6,6 +6,8 @@ import SiteNavigation from "./site-navigation";
 import SiteVisitTracker from "./site-visit-tracker";
 import AccountActivityTracker from "./account-activity-tracker";
 import CurrentTheme from "./current-theme";
+import GlobalFamilyFeed from "./global-family-feed";
+import { getCurrentUser } from "@/lib/auth";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -24,6 +26,10 @@ export const metadata: Metadata = {
     "Build it today. Leave it forever. Preserve your presence. Share your moments.",
 };
 
+async function AuthenticatedFamilyFeed() {
+  return (await getCurrentUser()) ? <GlobalFamilyFeed /> : null;
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -36,6 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}><AccountActivityTracker /></Suspense>
         <SiteNavigation />
         {children}
+        <Suspense fallback={null}><AuthenticatedFamilyFeed /></Suspense>
         <footer className="mt-auto bg-[color:var(--nsg-background)] px-6 py-4 text-center">
           <nav aria-label="Footer navigation" className="flex flex-wrap justify-center gap-x-6">
             <Link href="/pricing" className="inline-flex min-h-11 items-center text-sm text-slate-400 transition hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">

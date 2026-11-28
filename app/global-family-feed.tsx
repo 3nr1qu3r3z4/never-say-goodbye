@@ -1,0 +1,19 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import FamilyFeed from "./family-feed";
+
+const publicPages = new Set([
+  "/", "/about", "/what-nsg-offers", "/pricing", "/help", "/legacy-frame",
+  "/login", "/signup", "/forgot-password", "/forgot-username", "/reset-password",
+  "/profile-preview", "/future-moment-maker", "/bobby-hayes", "/emma-doe", "/james-doe", "/mary-doe",
+  "/cannot-open-until/preview",
+]);
+
+export default function GlobalFamilyFeed() {
+  const pathname = usePathname();
+  if (!pathname) return null;
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (publicPages.has(path) || path === "/moment-maker" || path.startsWith("/moment-maker/")) return null;
+  return <FamilyFeed preferOwnedTree={path === "/family-calendar"} />;
+}

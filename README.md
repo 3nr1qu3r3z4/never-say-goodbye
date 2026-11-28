@@ -216,12 +216,14 @@ The generation count is omitted when relationships remain unpositioned.
 
 ## Family Shout-Outs
 
-Apply migration 022 before deploying. Family Feed™ is available from My Legacy™,
-Family Calendar™, Legacy Tree™, and Connected Lives™. Members select a Legacy Tree
+Apply migration 022 before deploying. Family Feed™ is available throughout the
+signed-in experience, except on public profiles, marketing, and example pages. Members select a Legacy Tree
 to read or post shout-outs of up to 300 characters; only current members of that
 tree can access them. Shout-outs include their author and timestamp and appear
 in Moments in the Making. Family Updates appear here across accessible trees,
 independently of the shout-out tree selector. Posting does not send email notifications.
+Add new public, marketing, or example routes to the exclusions in
+`app/global-family-feed.tsx`.
 
 ## Run locally and deploy
 

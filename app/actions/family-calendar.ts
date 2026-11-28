@@ -185,7 +185,7 @@ export async function createFamilyBulletin(
   return { success: "Family Shout-Out shared!" };
 }
 
-export async function loadFamilyFeed(treeId: string | null): Promise<
+export async function loadFamilyFeed(treeId: string | null, preferOwnedTree = false): Promise<
   { error: string; signIn?: boolean } |
   { trees: CalendarTree[]; selectedTreeId: string | null; bulletins: FamilyBulletin[]; updates: FamilyEventActivity[] }
 > {
@@ -195,7 +195,9 @@ export async function loadFamilyFeed(treeId: string | null): Promise<
     return { error: "Choose an available family tree." } as const;
   }
   const { trees } = await getCalendarSettings(user.id);
-  const selected = treeId === null ? trees[0] : trees.find((tree) => tree.id === treeId);
+  const selected = treeId === null
+    ? (preferOwnedTree ? trees.find((tree) => tree.ownerId === user.id) : undefined) ?? trees[0]
+    : trees.find((tree) => tree.id === treeId);
   if (treeId !== null && !selected) return { error: "This family tree is no longer available." } as const;
   const [bulletins, activity] = await Promise.all([
     selected ? getFamilyBulletins(user.id, selected.id) : Promise.resolve([]),

@@ -21,11 +21,11 @@ export function FamilyFeedLink({ treeId, bulletinId, className }: { treeId: stri
   return <a href={href} onClick={open} className={className}>View Shout-Out</a>;
 }
 
-export default function FamilyFeed({ initialTreeId = null }: { initialTreeId?: string | null }) {
+export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTree?: boolean }) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const requestId = useRef(0);
-  const lastTreeId = useRef<string | null>(initialTreeId);
+  const lastTreeId = useRef<string | null>(null);
   const [data, setData] = useState<FeedData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -39,7 +39,7 @@ export default function FamilyFeed({ initialTreeId = null }: { initialTreeId?: s
     setError("");
     setSignIn(false);
     try {
-      const result = await loadFamilyFeed(treeId);
+      const result = await loadFamilyFeed(treeId, preferOwnedTree);
       if (request !== requestId.current) return;
       if ("error" in result) {
         setData(null);
@@ -56,7 +56,7 @@ export default function FamilyFeed({ initialTreeId = null }: { initialTreeId?: s
     } finally {
       if (request === requestId.current) setLoading(false);
     }
-  }, []);
+  }, [preferOwnedTree]);
 
   const open = useCallback((treeId: string | null, bulletinId: string | null = null) => {
     setTarget(bulletinId);
@@ -79,7 +79,7 @@ export default function FamilyFeed({ initialTreeId = null }: { initialTreeId?: s
         console.error("Could not open the Family Feed link.", cause);
         return;
       }
-      open(new URLSearchParams(window.location.search).get("tree") ?? initialTreeId, bulletinId);
+      open(new URLSearchParams(window.location.search).get("tree"), bulletinId);
     }
     window.addEventListener(feedEvent, openFromLink);
     window.addEventListener("hashchange", openFromHash);
@@ -88,7 +88,7 @@ export default function FamilyFeed({ initialTreeId = null }: { initialTreeId?: s
       window.removeEventListener(feedEvent, openFromLink);
       window.removeEventListener("hashchange", openFromHash);
     };
-  }, [initialTreeId, open]);
+  }, [open]);
 
   useEffect(() => {
     if (!loading && data && target) {
@@ -112,7 +112,7 @@ export default function FamilyFeed({ initialTreeId = null }: { initialTreeId?: s
 
   return (
     <>
-      <button type="button" onClick={() => open(initialTreeId)} className="fixed bottom-5 right-5 z-40 min-h-12 rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+      <button type="button" onClick={() => open(null)} className="fixed bottom-5 right-5 z-40 min-h-12 rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
         Family Feed™
       </button>
       <dialog ref={dialogRef} aria-labelledby="family-feed-heading"

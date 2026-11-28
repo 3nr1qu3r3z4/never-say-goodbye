@@ -74,12 +74,12 @@ export default function Page() {
           </Link>
         </p>
         <p className="mt-5 text-sm text-slate-400">
-          What NSG Offers<br />
+          Learn How,<br />
           <Link
             href="/what-nsg-offers"
             className="font-medium text-[color:var(--nsg-accent-light)] underline decoration-[color:var(--nsg-accent)]/40 underline-offset-4 transition hover:text-white"
           >
-            See all our features here.
+            We Keep Families Connected
           </Link>
         </p>
         <p className="mt-16 text-xs uppercase tracking-[0.24em] text-slate-500">

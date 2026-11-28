@@ -74,13 +74,13 @@ test("homepage hero preserves guest actions and removes the signed-in duplicate"
 test("homepage keeps its hero and footer, with matching links to mission and discovery", () => {
   const html = renderPage(["app", "page.tsx"]);
   const mission = html.match(/<p class="([^"]+)">Not quite ready\?<br\/><a href="\/about" class="([^"]+)">Learn why Never Say Goodbye exists\.<\/a><\/p>/);
-  const discovery = html.match(/<p class="([^"]+)">What NSG Offers<br\/><a href="\/what-nsg-offers" class="([^"]+)">See all our features here\.<\/a><\/p>/);
+  const discovery = html.match(/<p class="([^"]+)">Learn How,<br\/><a href="\/what-nsg-offers" class="([^"]+)">We Keep Families Connected<\/a><\/p>/);
   assert.ok(mission);
   assert.ok(discovery);
   assert.equal(mission[2], discovery[2]);
   assert.ok(mission[1].includes("text-sm text-slate-400"));
   assert.ok(discovery[1].includes("text-sm text-slate-400"));
-  assert.ok(html.indexOf("Not quite ready?") < html.indexOf("What NSG Offers"));
+  assert.ok(html.indexOf("Not quite ready?") < html.indexOf("Learn How,"));
   assert.doesNotMatch(html, /Explore Legacy Tree™|A Message For The Future|How It Works|Meet Our Moment Makers™|id="features"/);
   assert.match(html, /<footer\b/);
 });
@@ -140,6 +140,7 @@ test("the shared layout provides Help Center in footer navigation", () => {
     "./site-visit-tracker": { default: () => null },
     "./account-activity-tracker": { default: () => null },
     "./current-theme": { default: () => null },
+    "./global-family-feed": { default: () => null },
     "./globals.css": {},
   });
   const html = renderToStaticMarkup(React.createElement(layout, null, React.createElement("main", null, "Page content")));

@@ -6,7 +6,6 @@ import { getCalendarEvents, getCalendarSettings } from "@/lib/family-calendar-da
 import { getTreeMilestones } from "@/lib/tree-milestones-data";
 import { milestoneDate } from "@/lib/tree-milestones";
 import { calendarEventIcon, datedCalendarMilestones, occurrences, upcomingOccurrences, validCalendarDate, type CalendarEvent } from "@/lib/family-calendar";
-import FamilyFeed from "@/app/family-feed";
 import { CalendarActions } from "./calendar-forms";
 import UpcomingFamilyMoments from "./upcoming-family-moments";
 
@@ -148,7 +147,6 @@ export default async function FamilyCalendarPage({
           </div>
         </div>
       </div>
-      <FamilyFeed initialTreeId={selected?.id ?? null} />
     </main>
   );
 }

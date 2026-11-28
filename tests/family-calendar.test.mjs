@@ -535,7 +535,6 @@ test("empty calendar directs milestone management to the tree", async () => {
   assert.doesNotMatch(html, /Remember the dates and milestones that bring your family together/);
   assert.match(html, /Upcoming Family Moments/);
   assert.match(html, /No upcoming family moments/);
-  assert.match(html, /Family Feed™/);
   assert.match(html, /Your Family Calendar is waiting for family dates/);
   assert.match(html, /Add milestones in your Legacy Tree/);
   assert.doesNotMatch(html, /Enable Family Date Sync/);
@@ -609,7 +608,81 @@ test("calendar no longer renders shout-outs in its page content", async () => {
   }).default;
   const html = renderToStaticMarkup(await page({ searchParams: Promise.resolve({ tree: "tree", date: "2026-11-19" }) }));
   assert.doesNotMatch(html, /Recent Family Shout-Outs|Happy Birthday!|bulletin-note/);
-  assert.match(html, /Family Feed™/);
+});
+
+test("global Family Feed appears on signed-in routes but not public or example pages", () => {
+  let pathname = "/dashboard";
+  const globalFeed = loadModule("app/global-family-feed.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/navigation": { usePathname: () => pathname },
+    "./family-feed": { default: ({ preferOwnedTree }) => React.createElement("button", {
+      "data-owned": String(preferOwnedTree),
+    }, "Family Feed™") },
+  }).default;
+  for (const path of [
+    "/dashboard", "/connected-lives", "/legacy-tree", "/family-calendar", "/future-moment-maker/abc",
+    "/cannot-open-until", "/cannot-open-until/inbox/one", "/my-profile", "/my-profile/membership",
+    "/my-profile/preview", "/search", "/future-authenticated-feature",
+  ]) {
+    pathname = path;
+    const html = renderToStaticMarkup(globalFeed());
+    assert.match(html, /Family Feed™/, path);
+    assert.match(html, path === "/family-calendar" ? /data-owned="true"/ : /data-owned="false"/, path);
+  }
+  for (const path of [
+    "/", "/about", "/what-nsg-offers", "/pricing", "/help", "/legacy-frame", "/login", "/signup",
+    "/forgot-password", "/forgot-username", "/reset-password", "/moment-maker/one", "/profile-preview",
+    "/future-moment-maker", "/bobby-hayes", "/emma-doe", "/james-doe", "/mary-doe", "/cannot-open-until/preview",
+  ]) {
+    pathname = path;
+    assert.equal(globalFeed(), null, path);
+  }
+});
+
+test("shared layout mounts Family Feed only for authenticated users", async () => {
+  let user = null;
+  const layout = loadModule("app/layout.tsx", {
+    "react/jsx-runtime": jsxRuntime, react: React,
+    "next/font/google": { Geist: () => ({ variable: "sans" }), Geist_Mono: () => ({ variable: "mono" }) },
+    "next/link": { default: ({ children }) => React.createElement("a", null, children) },
+    "./site-navigation": { default: () => null },
+    "./site-visit-tracker": { default: () => null },
+    "./account-activity-tracker": { default: () => null },
+    "./current-theme": { default: () => null },
+    "./global-family-feed": { default: () => React.createElement("button", null, "Family Feed™") },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "./globals.css": {},
+  }).default;
+  const body = layout({ children: null }).props.children;
+  const boundary = React.Children.toArray(body.props.children).find((child) =>
+    child.type === React.Suspense && child.props.children.type.name === "AuthenticatedFamilyFeed");
+  assert.ok(boundary);
+  assert.equal(await boundary.props.children.type(), null);
+  user = { id: "member" };
+  assert.match(renderToStaticMarkup(await boundary.props.children.type()), /Family Feed™/);
+});
+
+test("calendar defaults Family Feed to the owned tree without changing other feed defaults", async () => {
+  let trees = [{ id: "joined", ownerId: "other" }, { id: "owned", ownerId: "owner" }];
+  const actions = loadModule("app/actions/family-calendar.ts", {
+    "node:crypto": { randomUUID: () => "id" },
+    "next/cache": { revalidatePath: () => {} },
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "owner" }), requireUser: async () => ({ id: "owner" }) },
+    "@/lib/db": { getSql: () => {} },
+    "@/lib/family-calendar": calendar,
+    "@/lib/family-calendar-data": {
+      getCalendarSettings: async () => ({ trees }),
+      getFamilyBulletins: async () => [],
+      getFamilyEventUpdates: async () => [],
+    },
+    "@/lib/tree-milestones-data": {},
+  });
+  assert.equal((await actions.loadFamilyFeed(null)).selectedTreeId, "joined");
+  assert.equal((await actions.loadFamilyFeed(null, true)).selectedTreeId, "owned");
+  assert.equal((await actions.loadFamilyFeed("joined", true)).selectedTreeId, "joined");
+  assert.ok((await actions.loadFamilyFeed("outside", true)).error);
+  trees = trees.slice(0, 1);
+  assert.equal((await actions.loadFamilyFeed(null, true)).selectedTreeId, "joined");
 });
 
 test("family feed opens linked shout-outs and updates, switches trees, refreshes, and ignores stale loads", async () => {

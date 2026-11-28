@@ -15,7 +15,7 @@ import { canManageSuccessor, getOwnSuccessor, hasTransferredSuccessor } from "@/
 import MomentCard from "@/app/moments/moment-card";
 import SignupWelcome from "./signup-welcome";
 import FrequentVisits from "./frequent-visits";
-import FamilyFeed, { FamilyFeedLink } from "@/app/family-feed";
+import { FamilyFeedLink } from "@/app/family-feed";
 
 export const metadata: Metadata = {
   title: "My Legacy | Never Say Goodbye",
@@ -484,7 +484,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           NeverSayGoodbye.life
         </p>
       </footer>
-      <FamilyFeed />
     </main>
   );
 }
