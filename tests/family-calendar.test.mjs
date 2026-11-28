@@ -717,6 +717,7 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
   const feed = loadModule("app/family-feed.tsx", {
     react,
     "react/jsx-runtime": { ...jsxRuntime, jsx: capture(jsxRuntime.jsx), jsxs: capture(jsxRuntime.jsxs) },
+    "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/navigation": { useRouter: () => ({ refresh: () => { refreshes++; } }) },
     "@/app/actions/family-calendar": { loadFamilyFeed: (tree) => new Promise((resolve) => pending.push({ tree, resolve })) },
     "@/app/family-calendar/calendar-forms": { BulletinForm },
@@ -747,6 +748,7 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
   effects[1]();
   assert.equal(scrolled, "bulletin-note");
   assert.match(html, /Enrique[\s\S]*?dateTime="2026-11-19T19:21:00Z"[\s\S]*?Hello family/);
+  assert.match(html, /href="\/dashboard"[^>]*>View My Legacy™<\/a>/);
   assert.match(html, /Family Updates[\s\S]*Courtney updated Reunion\.[\s\S]*Bring cake[\s\S]*View Event/);
   assert.ok(html.indexOf("Family Updates") < html.indexOf("Recent Family Shout-Outs"));
   controls.find((control) => control.type === "button" && control["aria-label"] === "View Event: Reunion").onClick();

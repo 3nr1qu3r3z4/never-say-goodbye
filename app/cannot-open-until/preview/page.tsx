@@ -29,13 +29,13 @@ export default async function FounderPreviewPage() {
 
   return <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-12 text-slate-100">
     <div className="mx-auto max-w-3xl">
-      <h1 className="font-serif text-4xl text-white">Cannot Open Until™ Founder Preview</h1>
+      <h1 className="font-serif text-4xl text-white">Cannot Open Until™ Deployment Status</h1>
       <p className="mt-4 leading-7 text-slate-300">
-        This preview uses real accounts and saves real Moments. Only approved preview accounts can use it while public rollout is disabled.
+        This environment uses real accounts and saves real Moments.
       </p>
       <p className="mt-3 text-sm text-slate-300">
         Public rollout: {process.env.CANNOT_OPEN_UNTIL_ENABLED === "true" ? "enabled" : "disabled"}.
-        Recipients and claimants must also be approved preview accounts while it is disabled.
+        Recipients and claimants must also be approved accounts while it is disabled.
       </p>
       <h2 className="mt-8 font-serif text-2xl text-white">Database migration records</h2>
       <ul className="mt-3 space-y-2 text-sm text-slate-300">
@@ -46,7 +46,7 @@ export default async function FounderPreviewPage() {
         <Link className="underline" href="/create-moment/cannot-open-until">Create a Moment</Link>
         <Link className="underline" href="/cannot-open-until">Manage Moments</Link>
         <Link className="underline" href="/cannot-open-until/inbox">Recipient inbox</Link>
-      </nav> : <p role="alert" className="mt-8 text-amber-300">Install the missing migrations before using the preview.</p>}
+      </nav> : <p role="alert" className="mt-8 text-amber-300">Install the missing migrations before using Cannot Open Until™.</p>}
     </div>
   </main>;
 }

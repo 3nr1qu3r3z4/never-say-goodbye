@@ -133,6 +133,7 @@ test("archive actions, visibility, usage and recovery preserve owned content", {
     const entitlements = loadModule("lib/entitlements.ts", {
       "server-only": {}, "@/lib/db": dbImport,
       "@/lib/site-themes": loadModule("lib/site-themes.ts", {}),
+      "@/lib/membership-plans": loadModule("lib/membership-plans.ts", {}),
     });
     const access = loadModule("lib/moment-access.ts", { "server-only": {}, "@/lib/db": dbImport });
     const calendar = loadModule("lib/family-calendar-data.ts", { "server-only": {}, "@/lib/db": dbImport });

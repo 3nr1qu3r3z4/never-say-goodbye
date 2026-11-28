@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { loadFamilyFeed } from "@/app/actions/family-calendar";
 import { BulletinForm } from "@/app/family-calendar/calendar-forms";
@@ -126,6 +127,10 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
           <button type="button" onClick={() => dialogRef.current?.close()} aria-label="Close Family Feed"
             className="flex h-11 w-11 items-center justify-center rounded-full text-2xl text-slate-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]">×</button>
         </div>
+        <Link href="/dashboard" onClick={() => dialogRef.current?.close()}
+          className="mt-4 inline-flex min-h-11 items-center rounded-full border border-[color:var(--nsg-accent)]/60 px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+          View My Legacy™
+        </Link>
         {loading ? <p role="status" className="mt-6 text-sm text-slate-400">Loading…</p> : error ? (
           <div className="mt-6 text-sm text-rose-300" role="alert">
             <p>{error}</p>

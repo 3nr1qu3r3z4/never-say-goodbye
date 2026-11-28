@@ -96,6 +96,7 @@ test("owner deletion removes active, archived and released Moments and retries f
     const entitlements = loadModule("lib/entitlements.ts", {
       "server-only": {}, "@/lib/db": { getSql: () => sql },
       "@/lib/site-themes": loadModule("lib/site-themes.ts", {}),
+      "@/lib/membership-plans": loadModule("lib/membership-plans.ts", {}),
     });
 
     assert.ok((await actions.deleteManagedMoment("active")).error);

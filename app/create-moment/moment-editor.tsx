@@ -90,7 +90,7 @@ const config: Record<
   "cannot-open-until": {
     title: "Cannot Open Until™",
     icon: "⏳",
-    subtitle: "Save a message with a future date or milestone. Timed unlocking and delivery are not yet available.",
+    subtitle: "Save a message with a future date or milestone. Timed opening and recipient access are currently limited to approved accounts.",
     prompt: "What would you like to tell them when that day arrives?",
   },
   "future-moment-maker": {

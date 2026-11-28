@@ -13,7 +13,7 @@ import ts from "typescript";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-function loadModule(relativePath, dependencies = {}) {
+function loadModule(relativePath, dependencies = {}, env = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), "utf8");
   const output = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -26,7 +26,7 @@ function loadModule(relativePath, dependencies = {}) {
       return dependencies[name];
     },
     Date,
-    process: { env: { NODE_ENV: "test" } },
+    process: { env: { NODE_ENV: "test", ...env } },
     console,
   });
   return exports;
@@ -48,6 +48,7 @@ function actionFixture(user = { id: "alice" }, exists = true) {
       return exists ? [{ id: user.id }] : [];
     } },
     "@/lib/site-themes": themes,
+    "@/lib/membership-plans": loadModule("lib/membership-plans.ts"),
   });
   return { actions, queries, revalidated };
 }
@@ -69,6 +70,50 @@ test("each curated theme can be saved for the signed-in user regardless of beta 
     assert.equal(queries[0].values[0], theme.id);
     assert.equal(queries[0].values.at(-1), "alice");
     assert.deepEqual(revalidated, [["/", "layout"]]);
+  }
+});
+
+test("theme enforcement respects plans and preserves grandfathered and unreviewed accounts", {
+  skip: process.env.THEME_TEST_PGLITE ? false : "Set THEME_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.THEME_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE users (id TEXT PRIMARY KEY, membership TEXT NOT NULL, site_theme TEXT NOT NULL, updated_at TEXT);
+      CREATE TABLE beta_access_reviews (user_id TEXT PRIMARY KEY, status TEXT NOT NULL);
+      INSERT INTO users VALUES
+        ('free', 'free', 'classic', ''), ('plus', 'legacy-plus', 'classic', ''),
+        ('family', 'family-legacy', 'classic', ''), ('grandfathered', 'free', 'classic', ''),
+        ('unreviewed', 'free', 'classic', ''), ('legacy', 'tier-2', 'classic', '');
+      INSERT INTO beta_access_reviews VALUES
+        ('free', 'not-grandfathered'), ('plus', 'not-grandfathered'),
+        ('family', 'not-grandfathered'), ('grandfathered', 'grandfathered'),
+        ('legacy', 'not-grandfathered');
+    `);
+    let viewer = "free";
+    const sql = async (strings, ...values) => {
+      const query = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
+      return (await db.query(query, values)).rows;
+    };
+    const actions = loadModule("app/actions/appearance.ts", {
+      "next/cache": { revalidatePath: () => {} },
+      "@/lib/auth": { requireUser: async () => ({ id: viewer }) },
+      "@/lib/db": { getSql: () => sql },
+      "@/lib/site-themes": themes,
+      "@/lib/membership-plans": loadModule("lib/membership-plans.ts"),
+    }, { MEMBERSHIP_THEME_ENFORCEMENT_ENABLED: "true" });
+    assert.match((await actions.saveSiteTheme({}, themeForm("sunset"))).error, /not available/);
+    assert.ok((await actions.saveSiteTheme({}, themeForm("classic"))).success);
+    viewer = "plus";
+    assert.ok((await actions.saveSiteTheme({}, themeForm("ocean"))).success);
+    assert.match((await actions.saveSiteTheme({}, themeForm("sunset"))).error, /not available/);
+    for (viewer of ["family", "grandfathered", "unreviewed", "legacy"]) {
+      assert.ok((await actions.saveSiteTheme({}, themeForm("sunset"))).success, viewer);
+    }
+    assert.equal((await db.query("SELECT site_theme FROM users WHERE id = 'free'")).rows[0].site_theme, "classic");
+  } finally {
+    await db.close();
   }
 });
 
@@ -226,6 +271,7 @@ test("saved theme follows the account across sessions without leaking to another
       "@/lib/auth": auth,
       "@/lib/db": { getSql: () => sql },
       "@/lib/site-themes": themes,
+      "@/lib/membership-plans": loadModule("lib/membership-plans.ts"),
     });
     const currentTheme = loadModule("app/current-theme.tsx", {
       "react/jsx-runtime": jsxRuntime,

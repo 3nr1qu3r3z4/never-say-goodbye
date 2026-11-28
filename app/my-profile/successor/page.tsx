@@ -25,7 +25,7 @@ export default async function SuccessorPage({ searchParams }: {
         <p className="mt-4 leading-7 text-slate-300">
           Choose one trusted person to inherit your Never Say Goodbye™ Lifetime Membership if you stop using your account.
         </p>
-        <p className="mt-3 text-sm text-slate-300">A Lifetime Membership can be transferred once.</p>
+        <p className="mt-3 text-sm text-slate-300">A Lifetime Membership can be transferred once. After the transfer, the recipient cannot transfer that membership again.</p>
         <form className="mt-6 flex flex-wrap gap-2">
           <label htmlFor="search" className="sr-only">Find a person</label>
           <input id="search" name="search" defaultValue={search} placeholder="Find a person by name or username"

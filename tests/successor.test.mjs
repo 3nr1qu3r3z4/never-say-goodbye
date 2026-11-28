@@ -43,6 +43,23 @@ test("successor controls show the four transfer choices and invalid-recipient gu
   assert.match(html, /Alex \(@alex\)/);
 });
 
+test("successor page discloses the transfer restriction before selection", async () => {
+  const Page = loadModule("app/my-profile/successor/page.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
+    "next/navigation": { notFound: () => { throw new Error("Not found"); } },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/successor": {
+      canManageSuccessor: async () => true,
+      getOwnSuccessor: async () => null,
+      getSuccessorCandidates: async () => [],
+    },
+    "./successor-controls": { default: () => null },
+  }).default;
+  const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
+  assert.match(html, /After the transfer, the recipient cannot transfer that membership again/);
+});
+
 test("successor actions authenticate, validate and require immediate transfer confirmation", async () => {
   let user = null;
   let result = "saved";

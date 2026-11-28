@@ -2,7 +2,7 @@ import "server-only";
 
 import { getSql } from "@/lib/db";
 import { siteThemes, type SiteTheme } from "@/lib/site-themes";
-import type { MembershipPlan } from "@/lib/membership-plans";
+import { membershipPlans, type MembershipPlan, type PlanLimits } from "@/lib/membership-plans";
 
 export type PlanId = MembershipPlan["id"];
 export type BetaAccess = "grandfathered" | "not-grandfathered" | "unreviewed";
@@ -19,52 +19,10 @@ export type Feature =
   | "familySharing"
   | "futureMomentMakers"
   | "cannotOpenUntil"
-  | "familyReminders"
   | "scheduledDelivery"
   | "successorAssignment";
 
-type VideoLimit =
-  | { kind: "audience"; public: number; nonPublic: number }
-  | { kind: "total"; total: number };
-
-type PlanPolicy = {
-  themes: readonly SiteTheme[];
-  videos: VideoLimit;
-  photos: number;
-  stories: number;
-  audioMoments: number;
-  futureMomentMakers: number | null;
-  cannotOpenUntil: number;
-  familyReminders: boolean;
-  scheduledDelivery: boolean;
-  successorAssignment: boolean;
-};
-
-const plusThemes: readonly SiteTheme[] = ["classic", "evergreen", "ocean"];
-const familyThemes: readonly SiteTheme[] = ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"];
-
-const policies: Record<PlanId, PlanPolicy> = {
-  free: {
-    themes: ["classic"], videos: { kind: "audience", public: 3, nonPublic: 2 },
-    photos: 25, stories: 10, audioMoments: 5, futureMomentMakers: 3,
-    cannotOpenUntil: 2, familyReminders: false, scheduledDelivery: false, successorAssignment: false,
-  },
-  "legacy-plus": {
-    themes: plusThemes, videos: { kind: "total", total: 50 },
-    photos: 500, stories: 500, audioMoments: 50, futureMomentMakers: 10,
-    cannotOpenUntil: 25, familyReminders: true, scheduledDelivery: true, successorAssignment: false,
-  },
-  "family-legacy": {
-    themes: familyThemes, videos: { kind: "total", total: 250 },
-    photos: 2500, stories: 2500, audioMoments: 250, futureMomentMakers: 25,
-    cannotOpenUntil: 25, familyReminders: true, scheduledDelivery: true, successorAssignment: false,
-  },
-  "legacy-forever": {
-    themes: familyThemes, videos: { kind: "total", total: 1000 },
-    photos: 10000, stories: 10000, audioMoments: 1000, futureMomentMakers: null,
-    cannotOpenUntil: 25, familyReminders: true, scheduledDelivery: true, successorAssignment: true,
-  },
-};
+const familyThemes = siteThemes.map((theme) => theme.id);
 
 export type Entitlements = {
   plan: PlanId | null;
@@ -74,7 +32,7 @@ export type Entitlements = {
   currentThemes: readonly SiteTheme[];
   planThemes: readonly SiteTheme[] | null;
   futureThemes: readonly SiteTheme[] | null;
-  limits: PlanPolicy | null;
+  limits: PlanLimits | null;
 };
 
 function validateBetaAccess(betaAccess: BetaAccess) {
@@ -84,7 +42,7 @@ function validateBetaAccess(betaAccess: BetaAccess) {
 }
 
 export function resolveEntitlements(plan: PlanId, betaAccess: BetaAccess): Entitlements {
-  const policy = policies[plan];
+  const policy = membershipPlans.find((candidate) => candidate.id === plan)?.limits;
   if (!policy) throw new Error(`Unknown membership plan: ${plan}`);
   validateBetaAccess(betaAccess);
   return {
@@ -118,9 +76,8 @@ function resolveLegacyEntitlements(
 
 export function getFeatureAccess(entitlements: Entitlements, feature: Feature) {
   switch (feature) {
-    case "familyReminders":
     case "scheduledDelivery":
-      return { eligible: entitlements.limits?.[feature] ?? null, available: false };
+      return { eligible: entitlements.limits ? true : null, available: false };
     case "successorAssignment":
       return { eligible: entitlements.limits?.successorAssignment ?? null, available: true };
     case "cannotOpenUntil":
@@ -243,9 +200,9 @@ export function createUsageReport(entitlements: Entitlements, usage: UsageCounts
     legacyMembership: entitlements.legacyMembership,
     betaAccess,
     enforcementEnabled: false as const,
-    photos: quotaStatus(usage.photos, limits?.photos ?? "unreviewed", betaAccess),
-    stories: quotaStatus(usage.stories, limits?.stories ?? "unreviewed", betaAccess),
-    audioMoments: quotaStatus(usage.audioMoments, limits?.audioMoments ?? "unreviewed", betaAccess),
+    photos: quotaStatus(usage.photos, limits ? limits.photos : "unreviewed", betaAccess),
+    stories: quotaStatus(usage.stories, limits ? limits.stories : "unreviewed", betaAccess),
+    audioMoments: quotaStatus(usage.audioMoments, limits ? limits.audioMoments : "unreviewed", betaAccess),
     futureMomentMakers: quotaStatus(usage.futureMomentMakers, limits ? limits.futureMomentMakers : "unreviewed", betaAccess),
     cannotOpenUntil: quotaStatus(usage.cannotOpenUntil, limits?.cannotOpenUntil ?? "unreviewed", betaAccess),
     videos: !videoLimit

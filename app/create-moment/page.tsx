@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
+import { cannotOpenUntilEnabled } from "@/lib/cannot-open-until";
 
 export const metadata: Metadata = {
   title: "Create A Moment | Never Say Goodbye",
@@ -27,7 +28,7 @@ const momentTypes = [
     href: "/create-moment/cannot-open-until",
     icon: "⏳",
     title: "Cannot Open Until™",
-    description: "Save a moment with a future date or milestone. Timed unlocking and delivery are not yet available.",
+    description: "Create a Moment for a recipient to open at a chosen future time.",
   },
   {
     href: "/create-moment/future-moment-maker",
@@ -39,7 +40,8 @@ const momentTypes = [
 ];
 
 export default async function CreateMomentPage() {
-  await requireUser();
+  const user = await requireUser();
+  const timeCapsuleEnabled = cannotOpenUntilEnabled(user.id);
   return (
     <main className="relative min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
       <div
@@ -86,7 +88,9 @@ export default async function CreateMomentPage() {
                 {type.title}
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-400">
-                {type.description}
+                {type.href === "/create-moment/cannot-open-until" && !timeCapsuleEnabled
+                  ? "Save a Moment with a future date or milestone. Timed opening and recipient access are currently limited to approved accounts."
+                  : type.description}
               </p>
             </Link>
           ))}

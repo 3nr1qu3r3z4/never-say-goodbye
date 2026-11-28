@@ -42,7 +42,7 @@ export default function SuccessorControls({ assignment, candidates }: {
         </fieldset>
         {trigger === "now" && <label className="flex items-start gap-3 text-sm text-slate-200">
           <input type="checkbox" name="confirmTransfer" required className="mt-1 accent-[color:var(--nsg-accent)]" />
-          I understand this transfer is permanent and my account will become Free.
+          I understand this transfer is permanent, my account will become Free, and the recipient cannot transfer this membership again.
         </label>}
         <button disabled={saving || removing} className="rounded-full bg-[color:var(--nsg-accent)] px-6 py-3 font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">
           {saving ? "Saving…" : trigger === "now" ? "Transfer Lifetime Membership" : "Save successor"}

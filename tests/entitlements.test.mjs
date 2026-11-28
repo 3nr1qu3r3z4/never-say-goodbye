@@ -30,16 +30,17 @@ function loadEntitlements(sql = () => { throw new Error("Unexpected database acc
     "server-only": {},
     "@/lib/db": { getSql: () => sql },
     "@/lib/site-themes": loadModule("lib/site-themes.ts"),
+    "@/lib/membership-plans": loadModule("lib/membership-plans.ts"),
   });
 }
 
-test("approved limits, themes and planned features are resolved independently of beta access", () => {
+test("catalog limits and themes are resolved independently of beta access", () => {
   const service = loadEntitlements();
   for (const [plan, photos, stories, audio, makers, cannot] of [
-    ["free", 25, 10, 5, 3, 2],
-    ["legacy-plus", 500, 500, 50, 10, 25],
-    ["family-legacy", 2500, 2500, 250, 25, 25],
-    ["legacy-forever", 10000, 10000, 1000, null, 25],
+    ["free", 25, 10, 5, null, 2],
+    ["legacy-plus", null, null, 50, null, 25],
+    ["family-legacy", null, null, null, null, 25],
+    ["legacy-forever", null, null, null, null, 25],
   ]) {
     const policy = service.resolveEntitlements(plan, "grandfathered");
     assert.equal(policy.limits.photos, photos);
@@ -51,7 +52,7 @@ test("approved limits, themes and planned features are resolved independently of
     assert.equal(service.getThemeAccess(policy, "sunset").eligibleAfterBeta, true);
     assert.equal(service.getFeatureAccess(policy, "successorAssignment").eligible, plan === "legacy-forever");
     assert.equal(service.getFeatureAccess(policy, "successorAssignment").available, true);
-    assert.equal(service.getFeatureAccess(policy, "scheduledDelivery").eligible, plan !== "free");
+    assert.equal(service.getFeatureAccess(policy, "scheduledDelivery").eligible, true);
     assert.equal(service.getFeatureAccess(policy, "cannotOpenUntil").available, false);
   }
   const unreviewed = service.resolveEntitlements("free", "unreviewed");
@@ -71,9 +72,9 @@ test("usage reports distinguish plan, grandfathered, and unreviewed limits witho
   assert.equal(free.photos.planRemaining, 0);
   assert.equal(free.photos.wouldExceedOnAdd, true);
   assert.equal(free.stories.planRemaining, 1);
-  assert.equal(free.videos.kind, "audience");
-  assert.equal(free.videos.public.wouldExceedOnAdd, true);
-  assert.equal(free.videos.nonPublic.wouldExceedOnAdd, true);
+  assert.equal(free.videos.kind, "total");
+  assert.equal(free.videos.total.planLimit, 5);
+  assert.equal(free.videos.total.wouldExceedOnAdd, true);
   assert.equal(free.enforcementEnabled, false);
 
   const beta = service.createUsageReport(service.resolveEntitlements("free", "grandfathered"), usage);
@@ -89,6 +90,13 @@ test("usage reports distinguish plan, grandfathered, and unreviewed limits witho
   assert.equal(forever.futureMomentMakers.wouldExceedOnAdd, false);
   assert.equal(forever.videos.total.current, 5);
   assert.equal(forever.videos.total.planRemaining, 995);
+  for (const plan of ["legacy-plus", "family-legacy", "legacy-forever"]) {
+    const report = service.createUsageReport(service.resolveEntitlements(plan, "not-grandfathered"), usage);
+    assert.equal(report.photos.planLimit, null);
+    assert.equal(report.stories.planLimit, null);
+    assert.equal(report.futureMomentMakers.planLimit, null);
+    if (plan !== "legacy-plus") assert.equal(report.audioMoments.planLimit, null);
+  }
   for (const [plan, limit] of [["legacy-plus", 50], ["family-legacy", 250], ["legacy-forever", 1000]]) {
     const policy = service.resolveEntitlements(plan, "not-grandfathered");
     const before = service.createUsageReport(policy, { ...usage, publicVideos: limit - 1, nonPublicVideos: 0 });
@@ -187,8 +195,7 @@ test("migration and usage query count owned published content and exclude drafts
     assert.equal(report.audioMoments.current, 2);
     assert.equal(report.futureMomentMakers.current, 2);
     assert.equal(report.cannotOpenUntil.current, 1);
-    assert.equal(report.videos.public.current, 1);
-    assert.equal(report.videos.nonPublic.current, 1);
+    assert.equal(report.videos.total.current, 2);
     assert.equal(report.photos.planRemaining, 23);
     assert.equal(report.photos.effectiveLimit, null);
     assert.equal((await service.getFutureMomentMakerQuotaStatus("owner")).enforcementEnabled, false);

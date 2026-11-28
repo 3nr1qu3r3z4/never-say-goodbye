@@ -223,14 +223,15 @@ test("Help Center presents current guides, limitations and support contact", () 
   assert.match(html, /Free Legacy is the only membership available for new accounts/);
   assert.match(html, /href="\/pricing"/);
   assert.match(html, /href="mailto:NeverSayGoodbye.life@yahoo.com"/);
+  assert.match(html, /After the transfer, the recipient cannot transfer that membership again/);
   assert.match(html, /href="\/forgot-password"/);
 });
 
-test("pricing displays the requested roadmap without implying paid access or delivery is available", () => {
+test("pricing preserves plan comparisons without advertising automatic reminders", () => {
   const html = renderPage(["app", "pricing", "page.tsx"]);
   for (const text of [
     "Free Legacy", "Free Forever", "Legacy Plus", "$4.99/month", "Family Legacy", "$7.99/month",
-    "Most Popular", "Legacy Forever", "$299 One-Time", "3 Public and 2 Private Videos",
+    "Most Popular", "Legacy Forever", "$299 One-Time", "5 Family-Shared Videos",
     "25 Photos", "10 Stories", "5 Audio Moments", "2 Cannot Open Until™ Messages",
     "50 Total Videos", "50 Audio Moments", "25 Cannot Open Until™ Messages",
     "250 Videos", "1,000 Videos",
@@ -239,15 +240,14 @@ test("pricing displays the requested roadmap without implying paid access or del
   assert.match(html, /current access without the listed plan limits/);
   assert.match(html, /paid plans are coming soon/);
   assert.doesNotMatch(html, /Up to (5|10) Family Profiles/);
-  for (const text of [
-    "Automatic Family Reminders",
-    "2 Cannot Open Until™ Messages", "25 Cannot Open Until™ Messages",
-  ]) {
-    assert.ok(html.includes(`${text}<span class="text-slate-400"> (Coming Soon)</span>`), text);
+  assert.doesNotMatch(html, /Automatic Family Reminders/i);
+  for (const text of ["2 Cannot Open Until™ Messages", "25 Cannot Open Until™ Messages"]) {
+    assert.ok(!html.includes(`${text}<span class="text-slate-400"> (Coming Soon)</span>`), text);
   }
-  assert.doesNotMatch(html, /Limited Preview|approved preview accounts/);
+  assert.match(html, /Cannot Open Until™ access is currently limited to approved accounts/);
+  assert.match(html, /Sunset Memories, Lavender Fields and Country Cottage Themes/);
+  assert.match(html, /one-time transfer; the recipient cannot transfer again/);
   assert.ok(!html.includes('Successor Assignment<span class="text-slate-400"> (Coming Soon)</span>'));
-  assert.equal(html.split('Automatic Family Reminders<span class="text-slate-400"> (Coming Soon)</span>').length - 1, 2);
   assert.doesNotMatch(html, /Scheduled Message Delivery|Delayed Message Delivery|Future Message Delivery/i);
   for (const text of ["Track family dates and events with Family Calendar™", "Printable Legacy Tree™ PDF Export", "5 Audio Moments", "50 Audio Moments", "Unlimited Audio Moments"]) {
     assert.ok(html.includes(text));
@@ -263,12 +263,13 @@ test("pricing displays the requested roadmap without implying paid access or del
     [
       { text: "1 Moment Maker™ Profile" },
       { text: "Classic NSG Site Theme" },
-      { text: "3 Public and 2 Private Videos" },
+      { text: "5 Family-Shared Videos" },
       { text: "25 Photos" },
       { text: "10 Stories" },
       { text: "5 Audio Moments" },
-      { text: "2 Cannot Open Until™ Messages", planned: true },
+      { text: "2 Cannot Open Until™ Messages" },
       { text: "Build and grow your Legacy Tree™" },
+      { text: "Unlimited Future Moment Makers™" },
       { text: "Printable Legacy Tree™ PDF Export" },
       { text: "Stay connected through Connected Lives™" },
       { text: "Share Moments with family only" },
@@ -281,25 +282,25 @@ test("pricing displays the requested roadmap without implying paid access or del
       { text: "Unlimited Photos" },
       { text: "Unlimited Stories" },
       { text: "50 Audio Moments" },
-      { text: "25 Cannot Open Until™ Messages", planned: true },
-      { text: "Automatic Family Reminders", planned: true },
+      { text: "25 Cannot Open Until™ Messages" },
     ],
     [
       { text: "Everything in Legacy Plus plus:" },
+      { text: "Sunset Memories, Lavender Fields and Country Cottage Themes" },
       { text: "250 Videos" },
       { text: "Unlimited Audio Moments" },
     ],
     [
       { text: "Everything in Family Legacy plus:" },
       { text: "1,000 Videos" },
-      { text: "Successor Assignment" },
+      { text: "Successor Assignment (one-time transfer; the recipient cannot transfer again)" },
     ],
   ]);
   assert.deepEqual(JSON.parse(JSON.stringify([free.limits, plus.limits, family.limits, forever.limits])), [
-    { videos: { public: 3, private: 2 }, photos: 25, stories: 10, voiceMessages: 5, cannotOpenUntilMessages: 2 },
-    { videos: { total: 50 }, photos: null, stories: null, voiceMessages: 50, cannotOpenUntilMessages: 25 },
-    { videos: { total: 250 }, photos: null, stories: null, voiceMessages: null },
-    { videos: { total: 1000 } },
+    { themes: ["classic"], videos: { kind: "total", total: 5 }, photos: 25, stories: 10, audioMoments: 5, futureMomentMakers: null, cannotOpenUntil: 2, successorAssignment: false },
+    { themes: ["classic", "evergreen", "ocean"], videos: { kind: "total", total: 50 }, photos: null, stories: null, audioMoments: 50, futureMomentMakers: null, cannotOpenUntil: 25, successorAssignment: false },
+    { themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"], videos: { kind: "total", total: 250 }, photos: null, stories: null, audioMoments: null, futureMomentMakers: null, cannotOpenUntil: 25, successorAssignment: false },
+    { themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"], videos: { kind: "total", total: 1000 }, photos: null, stories: null, audioMoments: null, futureMomentMakers: null, cannotOpenUntil: 25, successorAssignment: true },
   ]);
 });
 
@@ -418,8 +419,29 @@ test("discovery feature cards explain each feature and retain their links", () =
     ["/connected-lives", "Connected Lives™", "Build meaningful connections with family, friends, mentors, and the people who matter most."],
     ["/legacy-tree", "Legacy Tree™", "Preserve family relationships across generations and keep your story connected."],
     ["/future-moment-maker", "Future Moment Makers™", "Create moments today for children, grandchildren, and family members whose stories are still unfolding."],
-    ["/create-moment/cannot-open-until", "Cannot Open Until™", "Save a Moment with a future date or milestone. Timed unlocking and delivery are not yet available."],
+    ["/create-moment/cannot-open-until", "Cannot Open Until™", "Create a Moment for a recipient to open at a chosen future time."],
   ]);
+});
+
+test("Cannot Open Until copy describes the feature and explains restricted access where needed", async () => {
+  for (const page of [["app", "about", "page.tsx"], ["app", "what-nsg-offers", "page.tsx"], ["app", "help", "page.tsx"]]) {
+    const html = renderPage(page);
+    assert.doesNotMatch(html, /Timed unlocking and delivery are not yet available|Cannot Open Until™ unlocks.*not yet available/);
+    assert.match(html, /access is currently limited to approved accounts/i);
+  }
+  const page = loadPage(["app", "create-moment", "page.tsx"], null, {
+    "@/lib/auth": { requireUser: async () => ({ id: "viewer" }) },
+    "@/lib/cannot-open-until": { cannotOpenUntilEnabled: (id) => id === "viewer" },
+  });
+  const enabled = renderToStaticMarkup(await page());
+  assert.match(enabled, /Create a Moment for a recipient to open at a chosen future time/);
+  assert.doesNotMatch(enabled, /currently limited to approved accounts/);
+  const restrictedPage = loadPage(["app", "create-moment", "page.tsx"], null, {
+    "@/lib/auth": { requireUser: async () => ({ id: "viewer" }) },
+    "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
+  });
+  const restricted = renderToStaticMarkup(await restrictedPage());
+  assert.match(restricted, /Timed opening and recipient access are currently limited to approved accounts/);
 });
 
 test("Cannot Open Until creation route requires authentication and opens the correct editor", async () => {

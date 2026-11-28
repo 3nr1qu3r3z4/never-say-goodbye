@@ -48,7 +48,7 @@ test("custom delays and displayed times use the approved limits and time zone", 
   assert.equal(exports.formatTimeCapsuleInstant("2099-12-25T13:00:00.000Z", "Not/A_Zone"), null);
 });
 
-test("founder preview page checks account access and reports missing migrations", async () => {
+test("deployment status checks account access and reports missing migrations", async () => {
   const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "cannot-open-until", "preview", "page.tsx"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
@@ -76,6 +76,8 @@ test("founder preview page checks account access and reports missing migrations"
   html = renderToStaticMarkup(await exports.default());
   assert.match(html, /033_time_capsule_recipients: Installed/);
   assert.match(html, /Public rollout: disabled/);
+  assert.match(html, /Cannot Open Until™ Deployment Status/);
+  assert.doesNotMatch(html, /preview/i);
   assert.match(html, /Create a Moment/);
 });
 
@@ -375,9 +377,11 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.match(html, /Open after delay/);
   assert.doesNotMatch(html, /Attach to a Family Placeholder/);
   assert.doesNotMatch(html, /Shared Moments only/);
+  assert.doesNotMatch(html, /not yet available|approved accounts/i);
   const publicHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "cannot-open-until", timeCapsuleEnabled: false }));
   assert.doesNotMatch(publicHtml, /Who is this for\?/);
   assert.match(publicHtml, /Shared Moments only/);
+  assert.match(publicHtml, /Timed opening and recipient access are currently limited to approved accounts/);
   assert.match(publicHtml, /Publish Moment/);
   types.initialMomentDraft = { ...types.initialMomentDraft, timeCapsuleReleaseMode: "delay" };
   const delayHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "cannot-open-until", timeCapsuleEnabled: true }));

@@ -12,13 +12,10 @@ with signup and Help Center. Paid registration and billing are not available,
 and plan quotas and entitlements are not enforced during beta. Existing beta
 access remains unchanged; existing per-file upload limits still apply.
 
-The preview catalog is not the entitlement policy and still contains outdated
-unlimited claims; its customer-facing copy has not yet been changed.
-`lib/entitlements.ts` defines the approved plan entitlements and provides
+The preview catalog defines plan allowances used by `lib/entitlements.ts`, which provides
 server-only, non-enforcing usage reports. Counts cover active published owned Moments,
 attached audio and video, and non-archived owned Future Moment Makers. Drafts do
-not count. Free video usage is reported separately for public and non-public
-audiences. These reports are advisory snapshots, not atomic quota checks. They
+not count. Video usage is reported as a total. These reports are advisory snapshots, not atomic quota checks. They
 are internal server functions; callers must authorize access before exposing
 another account's information.
 
@@ -28,20 +25,99 @@ Grandfathered accounts retain beta quota and theme access without receiving
 future paid-only features automatically. The founder-approved account list must
 be reviewed before any restrictions are considered. Legacy `tier-2` and
 `tier-3` memberships require explicit review rather than an assumed mapping.
-No current creation path calls or enforces the advisory Future Moment Maker
-quota check. Paid registration, billing, and plan enforcement remain disabled.
+Future Moment Makers have no plan-based limit. Paid registration, billing,
+and plan enforcement remain disabled.
 Reminder notifications are not yet implemented.
 
-Cannot Open Until™ public rollout remains disabled. Leave
-`CANNOT_OPEN_UNTIL_ENABLED` unset or false. To grant a private founder preview,
-set the server-only `CANNOT_OPEN_UNTIL_PREVIEW_USER_IDS` to a comma-separated
-list of exact user IDs for the founder and each test recipient or claimant.
-Only signed-in accounts in this list can use the preview while public rollout
-is disabled; a recipient selected in the editor cannot see the inbox unless
-their account is also listed. Use test accounts and data: preview Moments are
-real database records, not a sandbox.
+### Membership enforcement alignment (not launch-ready)
 
-For a local Windows PowerShell preview, first configure the test `DATABASE_URL`
+The following are planned published-content allowances, not enforced limits.
+All plans include one account profile, Legacy Tree, tree PDF export, Connected
+Lives, Family Calendar, family sharing, and unlimited Future Moment Makers.
+Family-only sharing is the intended policy for new Shared Moments on every
+plan; the existing audience choices remain available during beta.
+
+| Feature | Free Legacy | Legacy Plus | Family Legacy | Legacy Forever |
+| --- | --- | --- | --- | --- |
+| Themes | Classic | Classic, Evergreen, Ocean | Plus, Sunset, Lavender, Cottage | Family |
+| Videos | 5 family-shared | 50 | 250 | 1,000 |
+| Photos | 25 | Unlimited | Unlimited | Unlimited |
+| Stories | 10 | Unlimited | Unlimited | Unlimited |
+| Audio Moments | 5 | 50 | Unlimited | Unlimited |
+| Cannot Open Until Moments | 2 | 25 | 25 | 25 |
+| Successor Assignment | Not included | Not included | Not included | Included; one transfer |
+
+Status key: ✅ enforced or already matches; ⚠️ partial; ❌ missing.
+These statuses describe current behavior, not a future rollout.
+
+| Feature | Free | Plus | Family | Forever |
+| --- | --- | --- | --- | --- |
+| Account profile | ✅ | ✅ | ✅ | ✅ |
+| Tree, PDF export, Connected Lives, Family Calendar | ✅ | ✅ | ✅ | ✅ |
+| Unlimited Future Moment Makers | ✅ | ✅ | ✅ | ✅ |
+| Family-only Shared Moment audience | ❌ | ❌ | ❌ | ❌ |
+| Theme selection | ⚠️ | ⚠️ | ⚠️ | ⚠️ |
+| Photo and story limits | ❌ | ✅ Unlimited | ✅ Unlimited | ✅ Unlimited |
+| Audio limit | ❌ | ❌ | ✅ Unlimited | ✅ Unlimited |
+| Video limit | ❌ | ❌ | ❌ | ❌ |
+| Cannot Open Until limit and access | ❌ | ❌ | ❌ | ❌ |
+| Successor Assignment | ✅ Excluded | ✅ Excluded | ✅ Excluded | ⚠️ Provisioning required |
+
+Paid plans are not available for signup. Unlimited means no plan-based quota,
+not unlimited file sizes. Existing authorization and per-file constraints apply.
+
+Current enforcement status:
+
+- Account profiles, tree access, tree PDF export, Connected Lives, Family
+  Calendar, and Future Moment Makers are available; existing relationship and
+  ownership checks still apply.
+- Photo, story, audio, video, and Cannot Open Until quotas are **not enforced**.
+  Published Shared Moments can still use non-family audiences. All themes can
+  still be selected in beta. A server-side theme-selection check exists behind
+  `MEMBERSHIP_THEME_ENFORCEMENT_ENABLED=true`, but must stay disabled until the
+  full rollout and customer experience are approved. Grandfathered, unreviewed,
+  and legacy tier accounts retain their theme access. Cannot Open Until
+  additionally requires its existing account allowlist.
+- Legacy Forever successor assignment requires an explicitly provisioned
+  Lifetime ownership record. Once transferred, the membership cannot be
+  transferred again. Paid plan signup and billing are not available.
+
+Before any rollout or payment work:
+
+1. Implement disabled-by-default rollout controls and an explicit, reviewed way
+   to distinguish new accounts from existing unreviewed and legacy accounts.
+   Preserve approved grandfathered access; never infer a legacy tier mapping.
+2. Use the catalog allowances for usage reporting and server-side decisions.
+   Atomically serialize per-owner quota checks with publishing, Cannot Open
+   Until edits, restoration, and plan changes; do not rely on advisory counts
+   or client controls. Apply family-only validation to new Shared Moment
+   publication without changing existing content or its permissions.
+3. Keep drafts and uploads available without consuming quota. Validate the
+   final audience and all affected quotas together at publication. On restore,
+   check every attached content type and reject increases beyond a limit.
+   Keep previously published over-limit content accessible and shareable.
+4. Complete and review the theme-selection rollout and its customer experience.
+   Provision Lifetime ownership atomically with
+   an authorized Legacy Forever grant, and retain the one-transfer rule.
+5. Test boundaries, simultaneous publications and restorations, edits,
+   downgrades, grandfathering, unresolved accounts, and all relevant server
+   entry points against PostgreSQL. Review the resulting matrix and account
+   mappings before enabling enforcement or beginning Stripe work.
+
+An account-level grandfathering and legacy-tier report requires authorized
+database access. Proposed mappings require individual review and must not be
+applied automatically.
+
+Cannot Open Until™ has passed founder and recipient acceptance testing, but
+public rollout remains disabled. Leave `CANNOT_OPEN_UNTIL_ENABLED` unset or
+false until public launch is approved. Set the server-only
+`CANNOT_OPEN_UNTIL_PREVIEW_USER_IDS` to a comma-separated list of exact user IDs
+for approved creators, recipients, and claimants. Only signed-in accounts in
+this list can use the recipient-and-release workflow while public rollout is
+disabled; a selected recipient cannot see the inbox unless their account is
+also listed. Moments are real database records, not a sandbox.
+
+For local Windows PowerShell testing, first configure the test `DATABASE_URL`
 and private Blob storage as described below, then start a separate dev server:
 
 ```powershell
@@ -66,15 +142,17 @@ after changing its environment. In another browser session, sign in as an
 approved recipient to inspect `/cannot-open-until/inbox`; for claims, sign in
 before opening the private link and request access, then approve it as owner.
 
-Owner editing, legacy review, and the recipient inbox are available in the
-preview. Intended recipients may be current Moment Makers,
+Owner editing, legacy review, and the recipient inbox are available to
+approved accounts. Intended recipients may be current Moment Makers,
 Future Moment Makers, or eligible Family Placeholders. Future recipients use
 private, single-use claim links that expire after seven days and require the
 Moment owner's approval. Recipients sign in before requesting a claim; if they
 need to sign in or register first, they must reopen the link. Links are created
 and shared manually per Moment. Access ends on disconnection or archive.
-No email notifications are provided.
-Live deployment and storage verification remain outstanding.
+No email or in-app assignment notifications are provided. The founder and
+recipient verified a production journey with story, photo, audio, video, and
+scheduled release. Unauthorized access and additional recipient types still
+need production verification before public launch.
 Creators can choose a local date and time or a delay of 1 minute to 365 days.
 The server starts a delay when the Moment is sent; its pre-send preview is an
 estimate. Times skipped or repeated during daylight-saving transitions are
@@ -173,7 +251,8 @@ video previews where supported, or a short text excerpt. Photo and video
 previews use the same access checks as the Moment itself.
 One photo per moment can be selected, optimized, and saved with a draft or
 published moment. Photos on Shared Moments use the existing viewing permissions;
-other moment types do not yet have a viewing page. For older drafts containing
+Cannot Open Until™ has a separate recipient viewing flow for approved accounts.
+For older drafts containing
 only a filename, select the original photo again. Older published moments
 cannot be edited, so recreate them to include the original photo.
 Inputs up to 20 MB are optimized to at most 640 KB. Shared Moments also support
@@ -184,8 +263,8 @@ filename-only video selections must be uploaded again. Shared Moments can also
 include one MP3, M4A, or WAV audio file up to 100 MiB, alone or with other
 content. Playback depends on browser codec support. Older filename-only audio
 selections must be uploaded again; published moments cannot currently be edited.
-Cannot Open Until supports date-based access and Future Moment Maker recipients
-behind its disabled-by-default rollout flag; it does not schedule delivery.
+Cannot Open Until™ supports scheduled opening and Future Moment Maker recipients
+behind its disabled-by-default rollout flag; it does not send notifications.
 
 ### Video and audio deployment
 

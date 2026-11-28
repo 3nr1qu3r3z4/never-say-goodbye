@@ -49,7 +49,7 @@ const sections = [
       {
         title: "⏳ Cannot Open Until™",
         description:
-          "Save a moment with a future date or milestone. Timed unlocking and delivery are not yet available.",
+          "Create a Moment for a recipient to open at a chosen future time. Access is currently limited to approved accounts.",
       },
       {
         title: "🖼 Legacy Frame™",

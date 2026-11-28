@@ -7,10 +7,6 @@ export const metadata: Metadata = {
   description: "Explore the planned Never Say Goodbye membership options.",
 };
 
-const spotlight = [
-  { text: "Automatic Family Reminders", planned: true },
-];
-
 export default function PricingPage() {
   return (
     <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-12 text-slate-100 sm:px-8 sm:py-16">
@@ -22,6 +18,7 @@ export default function PricingPage() {
         </header>
         <div className="mx-auto mt-8 max-w-4xl rounded-2xl border border-[color:var(--nsg-accent)]/30 bg-[color:var(--nsg-accent)]/[0.07] p-5 text-sm leading-6 text-slate-200">
           These plans are a preview of our future membership model. During beta, everyone keeps their current access without the listed plan limits. Only Free Legacy signup is available; paid plans are coming soon.
+          {" "}Cannot Open Until™ access is currently limited to approved accounts.
         </div>
         <div className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
           {membershipPlans.map((plan) => (
@@ -48,9 +45,6 @@ export default function PricingPage() {
         <section className="mt-12 rounded-3xl border border-[color:var(--nsg-accent)]/25 bg-white/[0.03] p-6 sm:p-8">
           <h2 className="font-serif text-3xl text-white">Never Forget™ Family Calendar</h2>
           <p className="mt-4 max-w-3xl leading-7 text-slate-300">Keep track of shared birthdays, anniversaries, graduations, and family milestones.</p>
-          <ul className="mt-5 grid gap-3 text-sm text-slate-200 sm:grid-cols-2">
-            {spotlight.map((feature) => <li key={feature.text}><span aria-hidden="true" className="mr-2 text-[color:var(--nsg-accent)]">{feature.planned ? "◷" : "✓"}</span>{feature.text}{feature.planned && <span className="text-slate-400"> (Coming Soon)</span>}</li>)}
-          </ul>
           <Link href="/family-calendar" className="mt-6 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">Explore Family Calendar™</Link>
         </section>
       </div>

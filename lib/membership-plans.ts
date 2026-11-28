@@ -1,3 +1,20 @@
+import type { SiteTheme } from "@/lib/site-themes";
+
+type VideoLimit =
+  | { kind: "audience"; public: number; nonPublic: number }
+  | { kind: "total"; total: number };
+
+export type PlanLimits = {
+  themes: readonly SiteTheme[];
+  videos: VideoLimit;
+  photos: number | null;
+  stories: number | null;
+  audioMoments: number | null;
+  futureMomentMakers: null;
+  cannotOpenUntil: number;
+  successorAssignment: boolean;
+};
+
 export type MembershipPlan = {
   id: "free" | "legacy-plus" | "family-legacy" | "legacy-forever";
   name: string;
@@ -7,15 +24,38 @@ export type MembershipPlan = {
   mostPopular?: boolean;
   available: boolean;
   inherits?: MembershipPlan["id"];
-  limits: {
-    videos?: { public?: number; private?: number; total?: number };
-    photos?: number | null;
-    stories?: number | null;
-    voiceMessages?: number | null;
-    cannotOpenUntilMessages?: number;
-  };
+  limits: PlanLimits;
   features: { text: string; planned?: boolean }[];
 };
+
+const limits = {
+  free: {
+    themes: ["classic"], videos: { kind: "total", total: 5 },
+    photos: 25, stories: 10, audioMoments: 5, futureMomentMakers: null,
+    cannotOpenUntil: 2, successorAssignment: false,
+  },
+  "legacy-plus": {
+    themes: ["classic", "evergreen", "ocean"], videos: { kind: "total", total: 50 },
+    photos: null, stories: null, audioMoments: 50, futureMomentMakers: null,
+    cannotOpenUntil: 25, successorAssignment: false,
+  },
+  "family-legacy": {
+    themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"],
+    videos: { kind: "total", total: 250 },
+    photos: null, stories: null, audioMoments: null, futureMomentMakers: null,
+    cannotOpenUntil: 25, successorAssignment: false,
+  },
+  "legacy-forever": {
+    themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"],
+    videos: { kind: "total", total: 1000 },
+    photos: null, stories: null, audioMoments: null, futureMomentMakers: null,
+    cannotOpenUntil: 25, successorAssignment: true,
+  },
+} satisfies Record<MembershipPlan["id"], PlanLimits>;
+
+function allowance(value: number | null, label: string) {
+  return `${value === null ? "Unlimited" : value.toLocaleString("en-US")} ${label}`;
+}
 
 export const membershipPlans: readonly MembershipPlan[] = [
   {
@@ -25,16 +65,17 @@ export const membershipPlans: readonly MembershipPlan[] = [
     billing: "free",
     tagline: "Start preserving memories, stories, and milestones at your own pace.",
     available: true,
-    limits: { videos: { public: 3, private: 2 }, photos: 25, stories: 10, voiceMessages: 5, cannotOpenUntilMessages: 2 },
+    limits: limits.free,
     features: [
       { text: "1 Moment Maker™ Profile" },
       { text: "Classic NSG Site Theme" },
-      { text: "3 Public and 2 Private Videos" },
-      { text: "25 Photos" },
-      { text: "10 Stories" },
-      { text: "5 Audio Moments" },
-      { text: "2 Cannot Open Until™ Messages", planned: true },
+      { text: `${limits.free.videos.total} Family-Shared Videos` },
+      { text: allowance(limits.free.photos, "Photos") },
+      { text: allowance(limits.free.stories, "Stories") },
+      { text: allowance(limits.free.audioMoments, "Audio Moments") },
+      { text: `${limits.free.cannotOpenUntil} Cannot Open Until™ Messages` },
       { text: "Build and grow your Legacy Tree™" },
+      { text: allowance(limits.free.futureMomentMakers, "Future Moment Makers™") },
       { text: "Printable Legacy Tree™ PDF Export" },
       { text: "Stay connected through Connected Lives™" },
       { text: "Share Moments with family only" },
@@ -49,16 +90,15 @@ export const membershipPlans: readonly MembershipPlan[] = [
     tagline: "A must-have for individuals actively preserving their own story and memories.",
     available: false,
     inherits: "free",
-    limits: { videos: { total: 50 }, photos: null, stories: null, voiceMessages: 50, cannotOpenUntilMessages: 25 },
+    limits: limits["legacy-plus"],
     features: [
       { text: "Everything in Free Legacy plus:" },
       { text: "Evergreen Legacy and Ocean Breeze Themes" },
-      { text: "50 Total Videos" },
-      { text: "Unlimited Photos" },
-      { text: "Unlimited Stories" },
-      { text: "50 Audio Moments" },
-      { text: "25 Cannot Open Until™ Messages", planned: true },
-      { text: "Automatic Family Reminders", planned: true },
+      { text: `${limits["legacy-plus"].videos.total} Total Videos` },
+      { text: allowance(limits["legacy-plus"].photos, "Photos") },
+      { text: allowance(limits["legacy-plus"].stories, "Stories") },
+      { text: allowance(limits["legacy-plus"].audioMoments, "Audio Moments") },
+      { text: `${limits["legacy-plus"].cannotOpenUntil} Cannot Open Until™ Messages` },
     ],
   },
   {
@@ -70,11 +110,12 @@ export const membershipPlans: readonly MembershipPlan[] = [
     mostPopular: true,
     available: false,
     inherits: "legacy-plus",
-    limits: { videos: { total: 250 }, photos: null, stories: null, voiceMessages: null },
+    limits: limits["family-legacy"],
     features: [
       { text: "Everything in Legacy Plus plus:" },
-      { text: "250 Videos" },
-      { text: "Unlimited Audio Moments" },
+      { text: "Sunset Memories, Lavender Fields and Country Cottage Themes" },
+      { text: `${limits["family-legacy"].videos.total} Videos` },
+      { text: allowance(limits["family-legacy"].audioMoments, "Audio Moments") },
     ],
   },
   {
@@ -85,11 +126,11 @@ export const membershipPlans: readonly MembershipPlan[] = [
     tagline: "A one-time investment in preserving your family's story for future generations.",
     available: false,
     inherits: "family-legacy",
-    limits: { videos: { total: 1000 } },
+    limits: limits["legacy-forever"],
     features: [
       { text: "Everything in Family Legacy plus:" },
-      { text: "1,000 Videos" },
-      { text: "Successor Assignment" },
+      { text: `${limits["legacy-forever"].videos.total.toLocaleString("en-US")} Videos` },
+      { text: "Successor Assignment (one-time transfer; the recipient cannot transfer again)" },
     ],
   },
 ];

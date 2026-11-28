@@ -138,7 +138,7 @@ const guides = [
       },
       {
         question: "Can every Moment type be opened and shared?",
-        answer: "The current viewing experience is for Shared Moments. Protected and Cannot Open Until™ unlocks and Future Moment Maker™ recipient access are not yet available.",
+        answer: "Shared Moments can be opened by their permitted audience. Cannot Open Until™ Moments can be opened by their recipient at the chosen time; access is currently limited to approved accounts. Protected Moment unlocks and standalone Future Moment Maker™ Moment recipient access are not yet available.",
       },
     ],
   },
@@ -246,6 +246,7 @@ export default function HelpPage() {
           <section id="membership" aria-labelledby="membership-heading" className={sectionClassName}>
             <h2 id="membership-heading" className="font-serif text-2xl text-white">Membership Plans</h2>
             <p className="mt-3 text-sm leading-6 text-slate-400">Free Legacy is the only membership available for new accounts. Paid plans are coming soon, and plan limits are not enforced during beta.</p>
+            <p className="mt-3 text-sm leading-6 text-slate-400">Legacy Forever includes one Lifetime Membership transfer. After the transfer, the recipient cannot transfer that membership again.</p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {membershipPlans.map((plan) => (
                 <div key={plan.id} className={`rounded-xl border p-4 ${plan.mostPopular ? "border-[color:var(--nsg-accent)]/60" : "border-[color:var(--nsg-border)]/10"}`}>
