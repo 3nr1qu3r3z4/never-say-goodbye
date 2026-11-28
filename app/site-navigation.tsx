@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { logoutAction } from "@/app/actions/auth";
 import { getCurrentUser } from "@/lib/auth";
+import MobileNavigationMenu from "./mobile-navigation-menu";
 
 const interactionClassName =
   "transition-colors hover:text-[color:var(--nsg-accent-light)] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]";
@@ -38,11 +39,7 @@ async function NavigationActions() {
           </>
         )}
       </div>
-      <details className="relative sm:hidden">
-        <summary className={`${linkClassName} cursor-pointer list-none font-medium text-sm`}>
-          Menu
-        </summary>
-        <div className="absolute right-0 top-full mt-2 w-max min-w-44 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-surface)] p-2 shadow-xl">
+      <MobileNavigationMenu summaryClassName={`${linkClassName} cursor-pointer list-none font-medium text-sm`}>
           {user ? (
             <>
               <Link
@@ -76,8 +73,7 @@ async function NavigationActions() {
               </Link>
             </>
           )}
-        </div>
-      </details>
+      </MobileNavigationMenu>
     </>
   );
 }

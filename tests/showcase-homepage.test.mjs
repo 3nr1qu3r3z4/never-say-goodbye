@@ -32,6 +32,8 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}) {
     "./homepage-video": { default: () => React.createElement("div", { "data-video-player": true }) },
     "../weekly-moment-makers": { default: () => null },
     "../homepage-video": { default: () => React.createElement("div", { "data-video-player": true }) },
+    "./mobile-navigation-menu": { default: ({ children, summaryClassName }) =>
+      React.createElement("details", null, React.createElement("summary", { className: summaryClassName }, "Menu"), children) },
     "./first-message": { default: () => null },
     "./protected-moment": { default: () => null },
     ...overrides,
@@ -131,6 +133,59 @@ test("guest primary navigation retains desktop and mobile account links", async 
     assert.ok(!classes.split(" ").includes("text-sm"));
   }
   assert.match(html, /<summary[^>]*class="[^"]*font-medium[^"]*text-sm[^"]*"[^>]*>Menu<\/summary>/);
+});
+
+test("mobile menu closes after selection, outside taps, route changes and browser history", () => {
+  const handlers = {}, effects = [];
+  let pathname = "/dashboard", query = "";
+  class Node {}
+  class Element extends Node {
+    constructor(link = false) { super(); this.link = link; }
+    closest(selector) { return selector === "a" && this.link ? this : null; }
+  }
+  const inside = new Element();
+  const outside = new Element();
+  const menu = { open: false, contains: (target) => target === inside };
+  const eventTarget = (prefix) => ({
+    addEventListener: (name, handler) => { handlers[`${prefix}:${name}`] = handler; },
+    removeEventListener: (name) => { delete handlers[`${prefix}:${name}`]; },
+  });
+  const component = loadPage(["app", "mobile-navigation-menu.tsx"], null, {
+    react: {
+      useRef: () => ({ current: menu }),
+      useEffect: (effect) => { effects.push(effect); },
+    },
+    "next/navigation": { usePathname: () => pathname, useSearchParams: () => ({ toString: () => query }) },
+  }, { document: eventTarget("document"), window: eventTarget("window"), Node, Element });
+  let element = component({ summaryClassName: "summary", children: "Items" });
+  effects[0]();
+  const cleanup = effects[1]();
+  menu.open = true;
+  handlers["document:pointerdown"]({ target: inside });
+  assert.equal(menu.open, true);
+  handlers["document:pointerdown"]({ target: outside });
+  assert.equal(menu.open, false);
+  menu.open = true;
+  element.props.onClick({ target: new Element(true), currentTarget: menu });
+  assert.equal(menu.open, false);
+  menu.open = true;
+  element.props.onSubmit({ currentTarget: menu });
+  assert.equal(menu.open, false);
+  for (const event of ["popstate", "hashchange", "pageshow"]) {
+    menu.open = true;
+    handlers[`window:${event}`]();
+    assert.equal(menu.open, false, event);
+  }
+  for (const route of [["/my-profile", ""], ["/my-profile", "tab=photos"]]) {
+    [pathname, query] = route;
+    menu.open = true;
+    effects.length = 0;
+    element = component({ summaryClassName: "summary", children: "Items" });
+    effects[0]();
+    assert.equal(menu.open, false);
+  }
+  cleanup();
+  assert.equal(Object.keys(handlers).length, 0);
 });
 
 test("the shared layout provides Help Center in footer navigation", () => {
