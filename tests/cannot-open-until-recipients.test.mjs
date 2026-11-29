@@ -513,6 +513,7 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.match(personalHtml, /Shared Moments and approved Cannot Open Until™ accounts only/);
   assert.match(personalHtml, /sending is being prepared/);
   assert.doesNotMatch(personalHtml, /Require Access Code|Create an access code/);
+  assert.doesNotMatch(personalHtml, /purpose-heading|This Personal Moment stays private/);
   const personalPreview = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", personalSendingEnabled: true }));
   assert.ok(personalPreview.indexOf("Who is this Moment for?") < personalPreview.indexOf("Your Story"));
   assert.match(personalPreview, /Connected Life™/);
@@ -523,6 +524,7 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.match(personalPreview, /Sending is currently limited to written Moments/);
   assert.doesNotMatch(personalPreview, /Require Access Code/);
   assert.doesNotMatch(personalPreview, /Access-code-protected drafts cannot be sent/);
+  assert.doesNotMatch(personalPreview, /purpose-heading/);
   assert.match(personalPreview, /Send Moment/);
   types.initialMomentDraft = { ...types.initialMomentDraft, accessCodeRequired: true };
   const protectedPersonal = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", personalSendingEnabled: true }));

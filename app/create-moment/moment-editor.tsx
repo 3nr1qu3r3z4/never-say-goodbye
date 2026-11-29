@@ -733,8 +733,13 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
             )}
           </section>
 
-          <section aria-labelledby="purpose-heading" className={sectionClassName}>
-            <StepHeading number={kind === "personal" && personalSendingEnabled ? "04" : "03"} id="purpose-heading" title={purposeHeading(kind)} />
+          {kind === "personal" && (accessCodeSaved || draft.accessCodeRequired) && (
+            <p role="status" className={`${sectionClassName} text-sm text-amber-300`}>
+              This draft has an access code and cannot be sent yet. Its saved protection is retained.
+            </p>
+          )}
+          {kind !== "personal" && <section aria-labelledby="purpose-heading" className={sectionClassName}>
+            <StepHeading number="03" id="purpose-heading" title={purposeHeading(kind)} />
             {kind === "shared" && (
               <>
                 <p className="mt-2 text-sm leading-6 text-slate-400">
@@ -760,19 +765,6 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                     </label>
                   ))}
                 </fieldset>
-              </>
-            )}
-
-            {kind === "personal" && (
-              <>
-                <p className="mt-2 text-sm leading-6 text-slate-400">
-                  {personalSendingEnabled
-                    ? "Only you and the selected eligible recipient can view this Moment."
-                    : "This Personal Moment stays private."}
-                </p>
-                {(accessCodeSaved || draft.accessCodeRequired) && <p role="status" className="mt-3 text-sm text-amber-300">
-                  This draft has an access code and cannot be sent yet. Its saved protection is retained.
-                </p>}
               </>
             )}
 
@@ -966,7 +958,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                 )}
               </>
             )}
-          </section>
+          </section>}
 
           <section aria-labelledby="save-heading" className={sectionClassName}>
             {kind !== "cannot-open-until" && (kind !== "personal" || !personalSendingEnabled || Boolean(draft.familyPlaceholderId)) && (familyPlaceholders.length > 0 || Boolean(draft.familyPlaceholderId)) && (
@@ -1002,7 +994,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                 </p>
               </div>
             )}
-            <StepHeading number={kind === "personal" && personalSendingEnabled ? "05" : "04"} id="save-heading" title="Keep This Moment" />
+            <StepHeading number={kind === "personal" ? (personalSendingEnabled ? "04" : "03") : "04"} id="save-heading" title="Keep This Moment" />
             <p className="mt-2 text-sm leading-6 text-slate-400">
               Save your progress or preview how this story will appear.
             </p>
