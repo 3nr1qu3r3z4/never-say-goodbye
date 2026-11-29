@@ -301,6 +301,12 @@ export async function publishMoment(
   }
   const sendTimeCapsule = kind === "cannot-open-until" && cannotOpenUntilEnabled(user.id);
   const delayMode = sendTimeCapsule && draft.timeCapsuleReleaseMode === "delay";
+  if (sendTimeCapsule && !user.timeZone) {
+    return { error: "Your local time is unavailable. Please refresh the page and try again." };
+  }
+  if (sendTimeCapsule && draft.releaseTimezone !== user.timeZone) {
+    return { error: "Your local time has changed. Please refresh the page and review the opening time." };
+  }
   if (
     kind === "cannot-open-until" &&
     draft.releaseKind === "date" &&
@@ -318,7 +324,7 @@ export async function publishMoment(
         !Number.isFinite(parsedDate.valueOf()) || parsedDate.toISOString().slice(0, 10) !== draft.releaseDate ||
         !/^([01]\d|2[0-3]):[0-5]\d$/.test(releaseTime))) ||
       !draft.releaseTimezone || draft.releaseTimezone.length > 100)) {
-    return { error: "Choose a recipient, a valid open date and time or delay, and a time zone. Delays must be between 1 minute and 365 days." };
+    return { error: "Choose a recipient and a valid open date and time or delay. Delays must be between 1 minute and 365 days." };
   }
   if (
     kind === "future-moment-maker" &&
@@ -384,6 +390,9 @@ export async function publishMoment(
   };
 
   const statements = [];
+  if (sendTimeCapsule) {
+    statements.push(sql`SELECT lock_account_time_zone(${user.id}, ${user.timeZone})`);
+  }
   if (process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
     statements.push(sql`SELECT enforce_membership_quota(
       ${user.id}, ${membershipQuotaPolicies()}::jsonb, 'publish', ${null}, ${kind},
@@ -476,10 +485,15 @@ export async function publishMoment(
     if (error instanceof Error && error.message.includes("Moment is unavailable") && (videoUploadId || audioUploadId)) {
       return { error: "An attached audio or video file is no longer available. Please upload it again." };
     }
+    if (error instanceof Error && error.message.includes("Account time zone changed")) {
+      return { error: "Your local time has changed. Please refresh the page and review the opening time." };
+    }
     if (error instanceof Error && (error.message.includes("Recipient is unavailable") ||
       error.message.includes("Choose a valid future date") || error.message.includes("Choose a valid time zone") ||
       error.message.includes("Choose a valid delay") || error.message.includes("exists exactly once"))) {
-      return { error: "Choose an available recipient and a valid future time and time zone. Times skipped or repeated by daylight saving are not allowed." };
+      return { error: error.message.includes("exists exactly once")
+        ? "That local time occurs twice or does not exist on this date. Please choose a nearby time."
+        : "Choose an available recipient and a valid future date and time." };
     }
     throw error;
   }

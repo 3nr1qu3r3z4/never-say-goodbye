@@ -108,9 +108,10 @@ const sectionClassName =
 const secondaryButtonClassName =
   "inline-flex min-h-12 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:border-[color:var(--nsg-accent)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]";
 
-export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kind: MomentKind; timeCapsuleEnabled?: boolean }) {
+export default function MomentEditor({ kind, timeCapsuleEnabled = false, accountTimeZone = null }: { kind: MomentKind; timeCapsuleEnabled?: boolean; accountTimeZone?: string | null }) {
   const router = useRouter();
-  const [draft, setDraft] = useState<MomentDraft>(initialMomentDraft);
+  const [draft, setDraft] = useState<MomentDraft>(kind === "cannot-open-until" && timeCapsuleEnabled
+    ? { ...initialMomentDraft, timeCapsuleRecipientKind: "current", releaseTimezone: accountTimeZone ?? "" } : initialMomentDraft);
   const [draftId, setDraftId] = useState("");
   const [isReady, setIsReady] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -136,11 +137,12 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kin
   const [recipientSearch, setRecipientSearch] = useState("");
   const [recipientSearchError, setRecipientSearchError] = useState("");
   const [previewNow, setPreviewNow] = useState<number | null>(null);
+  const [sendFeedback, setSendFeedback] = useState<"sent" | "awaiting-claim" | "failed" | "uncertain" | null>(null);
   const momentConfig = config[kind];
   const uploadedMediaEnabled = kind === "shared" || (kind === "cannot-open-until" && timeCapsuleEnabled);
   const delayMinutes = timeCapsuleDelayMinutes(draft.delayAmount ?? "1", draft.delayUnit ?? "hours");
   const delayPreview = previewNow !== null && delayMinutes !== null
-    ? formatTimeCapsuleInstant(previewNow + delayMinutes * 60000, draft.releaseTimezone ?? "UTC") : null;
+    && accountTimeZone ? formatTimeCapsuleInstant(previewNow + delayMinutes * 60000, accountTimeZone) : null;
   const datePreview = draft.releaseDate && draft.releaseTime
     ? formatTimeCapsuleInstant(`${draft.releaseDate}T${draft.releaseTime}:00Z`, "UTC") : null;
 
@@ -161,7 +163,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kin
           setStatusMessage(result.error ?? "Your saved draft could not be loaded.");
         } else if (result.draft) {
           setDraft(kind === "cannot-open-until" && timeCapsuleEnabled
-            ? { ...result.draft, releaseKind: "date" } : result.draft);
+            ? { ...result.draft, releaseKind: "date", timeCapsuleRecipientKind: result.draft.timeCapsuleRecipientKind || "current" } : result.draft);
           setDraftId(result.draftId);
           setAccessCodeSaved(result.accessCodeSaved);
           setStatusMessage("Your saved draft has been restored.");
@@ -177,6 +179,15 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kin
       active = false;
     };
   }, [kind, timeCapsuleEnabled]);
+
+  useEffect(() => {
+    if (!sendFeedback) return;
+    const timer = window.setTimeout(() => {
+      if (sendFeedback === "failed" || sendFeedback === "uncertain") setSendFeedback(null);
+      else router.push("/cannot-open-until");
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [router, sendFeedback]);
 
   useEffect(() => {
     let active = true;
@@ -382,17 +393,27 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kin
 
   async function publishMoment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSaving) return;
+    const sending = kind === "cannot-open-until" && timeCapsuleEnabled;
     setIsSaving(true);
+    setSendFeedback(null);
+    setStatusMessage("");
     try {
-      const result = await publishMomentAction(kind, draftId, draft);
+      const result = await publishMomentAction(kind, draftId, sending ? { ...draft, releaseTimezone: accountTimeZone ?? "" } : draft);
       if ("error" in result) {
         setStatusMessage(result.error ?? "This moment could not be published.");
+        if (sending) setSendFeedback("failed");
+        setIsSaving(false);
+      } else if (sending) {
+        setSendFeedback(draft.timeCapsuleRecipientKind === "current" ? "sent" : "awaiting-claim");
       } else {
-        router.push(kind === "cannot-open-until" && timeCapsuleEnabled ? "/cannot-open-until" : "/dashboard?published=1");
+        router.push("/dashboard?published=1");
       }
     } catch {
-      setStatusMessage("We couldn’t publish this moment. Please try again.");
-    } finally {
+      setStatusMessage(sending
+        ? "We couldn’t confirm whether this Moment was sent. Check your Cannot Open Until™ Moments before trying again."
+        : "We couldn’t publish this moment. Please try again.");
+      if (sending) setSendFeedback("uncertain");
       setIsSaving(false);
     }
   }
@@ -435,18 +456,31 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kin
           {kind === "cannot-open-until" && timeCapsuleEnabled && (
             <section aria-labelledby="recipient-heading" className={sectionClassName}>
               <StepHeading number="01" id="recipient-heading" title="Who is this for?" />
-              <label className="mt-5 block text-sm text-slate-300">Recipient type
-                <select required value={draft.timeCapsuleRecipientKind ?? ""} className={fieldClassName}
-                  onChange={(event) => {
-                    const selected = event.target.value as "" | "current" | "future" | "placeholder";
-                    setDraft((current) => ({ ...current, timeCapsuleRecipientKind: selected, timeCapsuleRecipientId: "" }));
-                  }}>
-                  <option value="">Select a recipient type</option>
-                  <option value="current">Current Moment Maker</option>
-                  <option value="future">Future Moment Maker™</option>
-                  <option value="placeholder">Family Placeholder™</option>
+              <label className="mt-5 block text-sm text-slate-300">
+                {draft.timeCapsuleRecipientKind === "future" ? "Future Moment Maker™" : draft.timeCapsuleRecipientKind === "placeholder" ? "Family Placeholder™" : "Recipient · Connected Life™"}
+                <select required value={draft.timeCapsuleRecipientId ?? ""} className={fieldClassName}
+                  onChange={(event) => updateDraft("timeCapsuleRecipientId", event.target.value)}>
+                  <option value="">Select a person</option>
+                  {(draft.timeCapsuleRecipientKind === "future" ? recipients.future
+                    : draft.timeCapsuleRecipientKind === "placeholder" ? recipients.placeholders : recipients.current).map((person) =>
+                    <option key={person.id} value={person.id}>{person.name}{"relationship" in person ? ` · ${person.relationship}` : ""}</option>)}
                 </select>
               </label>
+              <fieldset className="mt-5">
+                <legend className="text-sm text-slate-300">Is this for a Future Moment Maker™?</legend>
+                <div className="mt-3 flex gap-6 text-sm text-slate-200">
+                  {([{ label: "No", value: "current" }, { label: "Yes", value: "future" }] as const).map((option) =>
+                    <label key={option.value} className="flex items-center gap-2">
+                      <input type="radio" name="future-recipient" checked={option.value === "future" ? draft.timeCapsuleRecipientKind === "future" : draft.timeCapsuleRecipientKind !== "future"}
+                        onChange={() => setDraft((current) => ({ ...current, timeCapsuleRecipientKind: option.value, timeCapsuleRecipientId: "" }))}
+                        className="h-4 w-4 accent-[color:var(--nsg-accent)]" />{option.label}
+                    </label>)}
+                </div>
+              </fieldset>
+              {draft.timeCapsuleRecipientKind !== "future" && <button type="button" className="mt-4 text-sm text-[color:var(--nsg-accent-light)] underline"
+                onClick={() => setDraft((current) => ({ ...current, timeCapsuleRecipientKind: current.timeCapsuleRecipientKind === "placeholder" ? "current" : "placeholder", timeCapsuleRecipientId: "" }))}>
+                {draft.timeCapsuleRecipientKind === "placeholder" ? "Choose a Connected Life™ instead" : "Choose a Family Placeholder™ instead"}
+              </button>}
               {draft.timeCapsuleRecipientKind === "current" && <div className="mt-4">
                 <label className="block text-sm text-slate-300">Find a searchable Moment Maker
                   <input value={recipientSearch} onChange={(event) => setRecipientSearch(event.target.value)} className={fieldClassName} />
@@ -454,16 +488,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kin
                 <button type="button" className={`${secondaryButtonClassName} mt-3`} onClick={() => void searchRecipients()}>Search</button>
                 {recipientSearchError && <p role="status" className="mt-2 text-sm text-amber-300">{recipientSearchError}</p>}
               </div>}
-              {draft.timeCapsuleRecipientKind && <label className="mt-4 block text-sm text-slate-300">Recipient
-                <select required value={draft.timeCapsuleRecipientId ?? ""} className={fieldClassName}
-                  onChange={(event) => updateDraft("timeCapsuleRecipientId", event.target.value)}>
-                  <option value="">Select a person</option>
-                  {(draft.timeCapsuleRecipientKind === "current" ? recipients.current
-                    : draft.timeCapsuleRecipientKind === "future" ? recipients.future : recipients.placeholders).map((person) =>
-                    <option key={person.id} value={person.id}>{person.name}{"relationship" in person ? ` · ${person.relationship}` : ""}</option>)}
-                </select>
-              </label>}
-              <p className="mt-3 text-sm text-slate-400">Choose an existing NSG person. Future recipients receive their Moment after an owner-approved claim.</p>
+              <p className="mt-3 text-sm text-slate-400">Choose an existing NSG person. Future Moment Makers™ and Family Placeholders™ receive their Moment after an owner-approved claim.</p>
             </section>
           )}
           <section aria-labelledby="story-heading" className={sectionClassName}>
@@ -852,15 +877,14 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kin
                   </div>
                 )}
                 {timeCapsuleEnabled && <>
-                  <label className="mt-4 block text-sm text-slate-300">Time zone
-                    <input required value={draft.releaseTimezone ?? "UTC"} onChange={(event) => updateDraft("releaseTimezone", event.target.value)} className={fieldClassName} placeholder="UTC" />
-                    <span className="mt-2 block text-xs text-slate-400">Use an IANA time zone, such as America/New_York or UTC. Times skipped or repeated by daylight saving are not allowed.</span>
-                  </label>
+                  <p className="mt-4 text-sm text-slate-400">{accountTimeZone
+                    ? "Dates and times use your account’s local time."
+                    : "Your local time is not available yet. Please wait or try again above."}</p>
                   {draft.timeCapsuleReleaseMode === "delay" && delayPreview && <p className="mt-4 text-sm text-slate-300">
-                    Estimated if sent now: This Moment will unlock on {delayPreview} ({draft.releaseTimezone ?? "UTC"}).
+                    Estimated if sent now: This Moment will unlock on {delayPreview}.
                   </p>}
                   {draft.timeCapsuleReleaseMode !== "delay" && datePreview && <p className="mt-4 text-sm text-slate-300">
-                    This Moment will unlock on {datePreview} ({draft.releaseTimezone ?? "UTC"}).
+                    This Moment is set to unlock on {datePreview} in your local time.
                   </p>}
                 </>}
               </>
@@ -964,7 +988,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kin
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
-                disabled={!isReady || isSaving || isPhotoPreparing || isVideoUploading || isAudioUploading}
+                disabled={!isReady || isSaving || isPhotoPreparing || isVideoUploading || isAudioUploading || (kind === "cannot-open-until" && timeCapsuleEnabled && !accountTimeZone)}
                 onClick={saveDraft}
                 className={secondaryButtonClassName}
               >
@@ -994,6 +1018,12 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kin
           >
             {isSaving ? "Saving..." : kind === "cannot-open-until" && timeCapsuleEnabled ? "Send Moment" : "Publish Moment"}
           </button>
+          {sendFeedback && <p role="status" className="text-center text-sm font-semibold text-[color:var(--nsg-accent-light)]">
+            {sendFeedback === "sent" ? "Moment sent successfully."
+              : sendFeedback === "awaiting-claim" ? "Moment saved successfully. The recipient will need an approved claim."
+              : sendFeedback === "failed" ? "Delivery failed. See the message above."
+              : "Delivery could not be confirmed. See the message above."}
+          </p>}
         </form>
 
         <footer className="py-10 text-center">
@@ -1079,9 +1109,9 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false }: { kin
                 {kind === "cannot-open-until" &&
                   `Cannot Open Until™ · ${
                     timeCapsuleEnabled && draft.timeCapsuleReleaseMode === "delay"
-                      ? delayPreview ? `Estimated opening: ${delayPreview} (${draft.releaseTimezone ?? "UTC"})` : "Choose a valid delay and time zone"
+                      ? delayPreview ? `Estimated opening: ${delayPreview}` : "Choose a valid delay"
                     : draft.releaseKind === "date"
-                      ? `${draft.releaseDate || "Choose an open date"}${timeCapsuleEnabled && draft.releaseDate ? ` at ${draft.releaseTime ?? "00:00"} (${draft.releaseTimezone ?? "UTC"})` : ""}`
+                      ? `${draft.releaseDate || "Choose an open date"}${timeCapsuleEnabled && draft.releaseDate ? ` at ${draft.releaseTime ?? "00:00"} (your local time)` : ""}`
                       : draft.occasion === "Custom Date"
                         ? draft.customOccasionDate || "Choose a custom date"
                         : draft.occasion

@@ -648,6 +648,7 @@ test("shared layout mounts Family Feed only for authenticated users", async () =
     "./site-navigation": { default: () => null },
     "./site-visit-tracker": { default: () => null },
     "./account-activity-tracker": { default: () => null },
+    "./account-time-zone": { default: () => null },
     "./current-theme": { default: () => null },
     "./global-family-feed": { default: () => React.createElement("button", null, "Family Feed™") },
     "@/lib/auth": { getCurrentUser: async () => user },
@@ -656,10 +657,17 @@ test("shared layout mounts Family Feed only for authenticated users", async () =
   const body = layout({ children: null }).props.children;
   const boundary = React.Children.toArray(body.props.children).find((child) =>
     child.type === React.Suspense && child.props.children.type.name === "AuthenticatedFamilyFeed");
+  const timeBoundary = React.Children.toArray(body.props.children).find((child) =>
+    child.type === React.Suspense && child.props.children.type.name === "InitializeAccountTimeZone");
   assert.ok(boundary);
+  assert.ok(timeBoundary);
   assert.equal(await boundary.props.children.type(), null);
+  assert.equal(await timeBoundary.props.children.type(), null);
   user = { id: "member" };
   assert.match(renderToStaticMarkup(await boundary.props.children.type()), /Family Feed™/);
+  assert.equal((await timeBoundary.props.children.type()).props.initialize, true);
+  user.timeZone = "UTC";
+  assert.equal(await timeBoundary.props.children.type(), null);
 });
 
 test("calendar defaults Family Feed to the owned tree without changing other feed defaults", async () => {

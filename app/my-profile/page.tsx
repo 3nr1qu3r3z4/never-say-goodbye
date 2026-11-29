@@ -7,6 +7,7 @@ import { getEntitlements } from "@/lib/entitlements";
 import { siteThemes } from "@/lib/site-themes";
 import ProfileEditor from "./profile-editor";
 import Appearance from "./appearance";
+import AccountTimeZone from "../account-time-zone";
 
 export const metadata: Metadata = {
   title: "My Profile | Never Say Goodbye",
@@ -139,6 +140,10 @@ export default async function MyProfilePage() {
         <Appearance selectedTheme={user.siteTheme}
           availableThemes={entitlements?.currentThemes ?? siteThemes.map((theme) => theme.id)}
           themeEnforced={entitlements?.plan !== null && entitlements?.betaAccess === "not-grandfathered"} />
+        <section className="mt-9 rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 sm:p-9">
+          <h2 className="font-serif text-2xl text-white">Local time</h2>
+          <AccountTimeZone />
+        </section>
 
         <footer className="mt-10 text-center">
           <p className="font-serif text-lg text-white"><Link href="/" className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Never Say Goodbye</Link></p>

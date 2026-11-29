@@ -151,7 +151,7 @@ npm run dev -- --port 3001
 Replace the example IDs with the actual `users.id` values from the same
 database, and do not commit environment files. Sign in as the founder and visit
 `http://localhost:3001/cannot-open-until/preview`. The page shows whether
-migration records 030–034 are installed in the connected database; install any
+required migration records 030–034 and 044 are installed in the connected database; install any
 missing migrations in order before testing. To check migration 033 directly:
 
 ```sql
@@ -333,6 +333,18 @@ selections must be uploaded again; published moments cannot currently be edited.
 Cannot Open Until™ supports scheduled opening and Future Moment Maker recipients
 behind its disabled-by-default rollout flag. Eligible new deliveries appear as
 recipient-only in-app activity; email notifications are not sent.
+
+### Account local time for Cannot Open Until™
+
+Apply migration 044 before deploying this application version. On first sign-in,
+the browser's local time zone is saved to the account; if detection or saving
+fails, scheduling is unavailable until it succeeds. Members can update it from
+My Profile using their current device. New schedules use the saved account zone,
+and each viewer sees opening times in their own account zone. Existing opening
+instants do not change when an account zone changes. Dates and times skipped or
+repeated during a clock change must be replaced with a nearby time. Account
+zone changes made while a scheduling form is open require that form to be
+refreshed and reviewed before submission.
 
 ### Video and audio deployment
 

@@ -74,6 +74,7 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
       VALUES ('owner', 'owner@example.test', 'hash', 'Owner', 'Test', 'Owner', 'full-name', 'free', '2026-01-01', '2026-01-01'),
              ('recipient', 'recipient@example.test', 'hash', 'Recipient', 'Test', 'Recipient', 'full-name', 'free', '2026-01-01', '2026-01-01'),
              ('other', 'other@example.test', 'hash', 'Other', 'Test', 'Other', 'full-name', 'free', '2026-01-01', '2026-01-01');
+      UPDATE users SET time_zone = 'UTC';
       INSERT INTO connected_lives (id, owner_user_id, connected_user_id, display_name, relationship, status, created_at, updated_at)
       VALUES ('c1', 'recipient', 'owner', 'Owner', 'Family', 'accepted', '2026-01-01', '2026-01-01'),
              ('c2', 'owner', 'other', 'Other', 'Family', 'accepted', '2026-01-01', '2026-01-01');
@@ -84,7 +85,7 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
     const build = (client, userId = "owner") => {
       const sql = dbAdapter(client);
       const access = moduleFor("lib\\cannot-open-until.ts", { "server-only": {}, "@/lib/db": { getSql: () => sql } });
-      const common = { "@/lib/auth": { getCurrentUser: async () => ({ id: userId }) }, "@/lib/db": { getSql: () => sql } };
+      const common = { "@/lib/auth": { getCurrentUser: async () => ({ id: userId, timeZone: "UTC" }) }, "@/lib/db": { getSql: () => sql } };
       const actions = moduleFor("app\\actions\\cannot-open-until.ts", {
         ...common, "node:crypto": crypto, "next/cache": { revalidatePath: () => {} }, "@/lib/cannot-open-until": access,
         "@/lib/profile-photo": { validatePhoto: (value) => value },
@@ -98,6 +99,22 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
       return { actions, archive, creator, access };
     };
     const one = build(a), two = build(b), viewer = build(read, "recipient"), otherViewer = build(read, "other");
+    await a.query("BEGIN");
+    await a.query("SELECT lock_account_time_zone('owner', 'UTC')");
+    await b.query("BEGIN");
+    const secondScheduleLock = b.query("SELECT lock_account_time_zone('owner', 'UTC')");
+    await assertWaiting(secondScheduleLock);
+    await a.query("COMMIT");
+    await secondScheduleLock;
+    await b.query("COMMIT");
+    await a.query("BEGIN");
+    await a.query("SELECT lock_account_time_zone('owner', 'UTC')");
+    const zoneChange = b.query("UPDATE users SET time_zone = 'America/New_York' WHERE id = 'owner'");
+    await assertWaiting(zoneChange);
+    await a.query("COMMIT");
+    await zoneChange;
+    await assert.rejects(a.query("SELECT lock_account_time_zone('owner', 'UTC')"), /Account time zone changed/);
+    await b.query("UPDATE users SET time_zone = 'UTC' WHERE id = 'owner'");
     const markActivity = moduleFor("app\\actions\\family-activity.ts", {
       "next/cache": { revalidatePath() {} },
       "@/lib/auth": { requireUser: async () => ({ id: "recipient" }) },
@@ -164,7 +181,7 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
     const delivery = (await a.query("SELECT id, read_at FROM notifications WHERE related_entity_id = 'created'")).rows[0];
     assert.ok(delivery.id);
     assert.equal(delivery.read_at, null);
-    const activation = form({ id: "created", recipient: "recipient", date: "2099-01-01", time: "00:00", timezone: "UTC" });
+    const activation = form({ id: "created", recipient: "recipient", date: "2099-01-01", time: "00:00", accountTimeZone: "UTC" });
     assert.ok((await one.actions.activateTimeCapsule({}, activation)).success);
     assert.equal((await a.query("SELECT id FROM notifications WHERE related_entity_id = 'created'")).rows[0].id, delivery.id);
     const locked = await viewer.access.getReceivedTimeCapsule("recipient", "created");
@@ -215,7 +232,7 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
     const edit = (id) => form({ id, version: "v1", title: "Title", story: "Edited", tags: "", message: "",
       photoAction: "keep", videoAction: "keep", audioAction: "keep" });
     const release = (id) => form({ id });
-    const reassign = (id) => form({ id, recipient: "current:other", date: "2099-01-01", time: "00:00", timezone: "UTC" });
+    const reassign = (id) => form({ id, recipient: "current:other", date: "2099-01-01", time: "00:00", accountTimeZone: "UTC" });
 
     await fixture("edit-first");
     await a.query("BEGIN");

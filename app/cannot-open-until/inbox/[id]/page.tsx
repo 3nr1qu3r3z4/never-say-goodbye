@@ -25,7 +25,7 @@ export default async function ReceivedTimeCapsulePage({ params }: { params: Prom
       <Link href="/cannot-open-until/inbox" className="text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline">Received Moments</Link>
       <h1 className="mt-8 break-words font-serif text-4xl text-white">{listing.title}</h1>
       <p className="mt-3 text-sm text-slate-400">From {listing.sender}</p>
-      <p className="mt-2 text-sm text-slate-400">Opens: {formatTimeCapsuleInstant(listing.unlockAt, listing.releaseTimezone) ?? "Open time unavailable"} ({listing.releaseTimezone})</p>
+      <p className="mt-2 text-sm text-slate-400">Opens: {user.timeZone ? formatTimeCapsuleInstant(listing.unlockAt, user.timeZone) ?? "Local time unavailable" : "Local time unavailable"}</p>
       {!moment ? <section className="mt-8 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-6">
         <h2 className="font-serif text-2xl text-white">Locked until release</h2>
         <p className="mt-3 leading-7 text-slate-300">This Moment will be available when it is released. The sender may also release it earlier.</p>

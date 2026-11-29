@@ -12,6 +12,7 @@ const requiredMigrations = [
   "032_cannot_open_until_commit_guard",
   "033_time_capsule_recipients",
   "034_time_capsule_opening_time",
+  "044_account_time_zone",
 ];
 
 export default async function FounderPreviewPage() {
@@ -22,7 +23,7 @@ export default async function FounderPreviewPage() {
     SELECT version FROM schema_migrations
     WHERE version IN ('030_cannot_open_until', '031_cannot_open_until_media',
                       '032_cannot_open_until_commit_guard', '033_time_capsule_recipients',
-                      '034_time_capsule_opening_time')
+                      '034_time_capsule_opening_time', '044_account_time_zone')
   ` as { version: string }[];
   const installed = new Set(rows.map((row) => row.version));
   const ready = requiredMigrations.every((version) => installed.has(version));

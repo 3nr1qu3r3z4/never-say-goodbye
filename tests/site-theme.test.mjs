@@ -250,7 +250,7 @@ test("saved theme follows the account across sessions without leaking to another
       CREATE TABLE schema_migrations (version TEXT PRIMARY KEY);
       CREATE TABLE users (
         id TEXT PRIMARY KEY, email TEXT, first_name TEXT, middle_name TEXT,
-        last_name TEXT, display_name TEXT, membership TEXT, updated_at TEXT,
+        last_name TEXT, display_name TEXT, membership TEXT, updated_at TEXT, time_zone TEXT,
         last_activity_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
       );
       CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT, expires_at TEXT, created_at TEXT);

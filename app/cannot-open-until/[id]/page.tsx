@@ -28,8 +28,8 @@ export default async function TimeCapsulePage({ params }: { params: Promise<{ id
       s.recipient_user_id AS "recipientId", s.recipient_kind AS "recipientKind",
       COALESCE(s.intended_user_id, s.future_recipient_id, s.placeholder_recipient_id) AS "intendedId",
       COALESCE(person.display_name, future.name, placeholder.name) AS "recipientName",
-      s.release_date::text AS "releaseDate", s.release_timezone AS "releaseTimezone",
-      to_char(s.unlock_at AT TIME ZONE s.release_timezone, 'HH24:MI') AS "releaseTime",
+      to_char(s.unlock_at AT TIME ZONE ${user.timeZone}, 'YYYY-MM-DD') AS "releaseDate",
+      to_char(s.unlock_at AT TIME ZONE ${user.timeZone}, 'HH24:MI') AS "releaseTime",
       to_char(s.unlock_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "unlockAt",
       m.release_date AS "oldReleaseDate", m.occasion AS "oldOccasion"
       FROM moments m LEFT JOIN cannot_open_until_settings s ON s.moment_id = m.id
@@ -52,7 +52,7 @@ export default async function TimeCapsulePage({ params }: { params: Promise<{ id
     <div className="mx-auto max-w-3xl">
       <Link href="/cannot-open-until" className="text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline">Cannot Open Until™ Moments</Link>
       <h1 className="mt-8 break-words font-serif text-4xl text-white">{moment.title}</h1>
-      <OwnerControls moment={moment} candidates={candidates} claims={claims as { id: string; name: string }[]} />
+      <OwnerControls moment={moment} candidates={candidates} claims={claims as { id: string; name: string }[]} accountTimeZone={user.timeZone} />
     </div>
   </main>;
 }

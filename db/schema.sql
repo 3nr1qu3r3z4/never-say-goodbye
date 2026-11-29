@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS users (
   display_style TEXT NOT NULL CHECK (display_style IN ('full-name', 'first-last', 'custom')),
   membership TEXT NOT NULL CHECK (membership IN ('free', 'tier-2', 'tier-3')),
   site_theme TEXT NOT NULL DEFAULT 'classic',
+  time_zone TEXT,
   account_status TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'inactive', 'memorialized', 'frozen')),
   discoverability TEXT NOT NULL DEFAULT 'searchable' CHECK (discoverability IN ('private', 'searchable', 'public')),
   featured BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1275,8 +1276,7 @@ BEGIN
       RAISE EXCEPTION 'Choose a valid future date and time';
     END IF;
     local_opening := p_date + p_time;
-    IF previous.status = 'active' AND previous.release_timezone = p_timezone
-        AND previous.release_date = p_date
+    IF previous.status = 'active'
         AND date_trunc('minute', previous.unlock_at AT TIME ZONE p_timezone) = local_opening THEN
       opening := previous.unlock_at;
     ELSE
@@ -1752,5 +1752,21 @@ CREATE TRIGGER shared_moment_activity AFTER INSERT ON moments
   FOR EACH ROW EXECUTE FUNCTION notify_family_feed_shared_moment();
 
 INSERT INTO schema_migrations (version) VALUES ('043_family_feed_activity')
+ON CONFLICT (version) DO NOTHING;
+COMMIT;
+
+BEGIN;
+CREATE OR REPLACE FUNCTION lock_account_time_zone(p_user TEXT, p_expected TEXT)
+RETURNS VOID LANGUAGE plpgsql AS $$
+DECLARE
+  actual TEXT;
+BEGIN
+  SELECT time_zone INTO actual FROM users WHERE id = p_user FOR UPDATE;
+  IF actual IS NULL OR actual IS DISTINCT FROM p_expected THEN
+    RAISE EXCEPTION 'Account time zone changed';
+  END IF;
+END;
+$$;
+INSERT INTO schema_migrations (version) VALUES ('044_account_time_zone')
 ON CONFLICT (version) DO NOTHING;
 COMMIT;

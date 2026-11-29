@@ -88,6 +88,9 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
     const timeMigration = fs.readFileSync(path.join(root, "db", "migrations", "034_time_capsule_opening_time.sql"), "utf8");
     await db.exec(timeMigration);
     await db.exec(timeMigration);
+    const accountTimeMigration = fs.readFileSync(path.join(root, "db", "migrations", "044_account_time_zone.sql"), "utf8");
+    await db.exec(accountTimeMigration);
+    await db.exec("UPDATE users SET time_zone = 'UTC'");
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM cannot_open_until_settings")).rows[0].count, 0);
     assert.equal((await db.query("SELECT story FROM moments WHERE id = 'legacy'")).rows[0].story, "Preserve me");
     await assert.rejects(db.exec(`INSERT INTO cannot_open_until_settings (moment_id, recipient_user_id, connection_id)
@@ -134,7 +137,7 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
         if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
         if (name === "node:crypto") return createRequire(import.meta.url)("node:crypto");
         if (name === "next/cache") return { revalidatePath: () => {} };
-        if (name === "@/lib/auth") return { getCurrentUser: async () => ({ id: viewer }) };
+        if (name === "@/lib/auth") return { getCurrentUser: async () => ({ id: viewer, timeZone: "UTC" }) };
         if (name === "@/lib/db") return { getSql: () => sql };
         if (name === "@/lib/cannot-open-until") return exports;
         if (name === "@/lib/profile-photo") return photos;
@@ -147,7 +150,7 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
     review.set("recipient", "recipient");
     review.set("date", "2099-01-01");
     review.set("time", "00:00");
-    review.set("timezone", "UTC");
+    review.set("accountTimeZone", "UTC");
     viewer = "outsider";
     assert.ok((await actions.activateTimeCapsule({}, review)).error);
     viewer = "owner";
@@ -164,7 +167,7 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
     form.set("recipient", "recipient");
     form.set("date", "2099-01-01");
     form.set("time", "00:00");
-    form.set("timezone", "UTC");
+    form.set("accountTimeZone", "UTC");
     viewer = "outsider";
     assert.ok((await actions.activateTimeCapsule({}, form)).error);
     viewer = "owner";
@@ -274,7 +277,7 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
     vm.runInNewContext(creatorCode, { exports: creator, Date, Error, process: { env: {} }, require: (name) => {
       if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
       if (name === "node:crypto") return { randomUUID: () => "created" };
-      if (name === "@/lib/auth") return { getCurrentUser: async () => ({ id: "owner" }) };
+      if (name === "@/lib/auth") return { getCurrentUser: async () => ({ id: "owner", timeZone: "UTC" }) };
       if (name === "@/lib/db") return { getSql: () => sql };
       if (name === "@/lib/password") return { hashSecret: async () => "hash" };
       if (name === "@/lib/profile-photo") return { validatePhoto: (photo) => photo };
@@ -334,7 +337,7 @@ test("recipient pages show only metadata while locked and reauthorize released c
     "@/lib/family-activity": { getTimeCapsuleActivity: async () => [] },
     "@/lib/moment-card-style": { restrictedMomentBorder: "border-[#d8a35b]/50" },
     "@/lib/time-capsule-schedule": { formatTimeCapsuleInstant: (instant) => instant.slice(0, 10) },
-    "@/lib/auth": { requireUser: async () => ({ id: "recipient" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "recipient", timeZone: "UTC" }) },
     "@/lib/cannot-open-until": {
       cannotOpenUntilEnabled: () => enabled,
       getReceivedTimeCapsules: async () => listing ? [listing] : [],

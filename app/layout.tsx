@@ -7,6 +7,7 @@ import SiteVisitTracker from "./site-visit-tracker";
 import AccountActivityTracker from "./account-activity-tracker";
 import CurrentTheme from "./current-theme";
 import GlobalFamilyFeed from "./global-family-feed";
+import AccountTimeZone from "./account-time-zone";
 import { getCurrentUser } from "@/lib/auth";
 import "./globals.css";
 
@@ -30,6 +31,11 @@ async function AuthenticatedFamilyFeed() {
   return (await getCurrentUser()) ? <GlobalFamilyFeed /> : null;
 }
 
+async function InitializeAccountTimeZone() {
+  const user = await getCurrentUser();
+  return user && !user.timeZone ? <AccountTimeZone initialize /> : null;
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -40,6 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}><CurrentTheme /></Suspense>
         <Suspense fallback={null}><SiteVisitTracker /></Suspense>
         <Suspense fallback={null}><AccountActivityTracker /></Suspense>
+        <Suspense fallback={null}><InitializeAccountTimeZone /></Suspense>
         <SiteNavigation />
         {children}
         <Suspense fallback={null}><AuthenticatedFamilyFeed /></Suspense>

@@ -18,7 +18,7 @@ export type OwnerMoment = {
   archived: boolean; review: boolean; released: boolean;
   recipientId: string | null; recipientName: string | null;
   recipientKind: "current" | "future" | "placeholder" | null; intendedId: string | null;
-  releaseDate: string | null; releaseTimezone: string | null;
+  releaseDate: string | null;
   releaseTime: string | null; unlockAt: string | null;
   oldReleaseDate: string | null; oldOccasion: string | null;
 };
@@ -107,8 +107,8 @@ type RecipientCandidates = {
   placeholders: { id: string; name: string; relationship: string }[];
 };
 
-export default function OwnerControls({ moment, candidates, claims }: {
-  moment: OwnerMoment; candidates: RecipientCandidates; claims: { id: string; name: string }[];
+export default function OwnerControls({ moment, candidates, claims, accountTimeZone }: {
+  moment: OwnerMoment; candidates: RecipientCandidates; claims: { id: string; name: string }[]; accountTimeZone: string | null;
 }) {
   const [scheduleState, scheduleAction, scheduling] = useActionState(activateTimeCapsule, {});
   const [recipientState, recipientAction, reassigning] = useActionState(reassignTimeCapsule, {});
@@ -146,10 +146,11 @@ export default function OwnerControls({ moment, candidates, claims }: {
       <p className="mt-3 text-sm leading-6 text-slate-300">{moment.review
         ? "This Moment is inactive. Review the content, choose an intended recipient and a concrete date, then activate it."
         : moment.intendedId ? `Recipient: ${moment.recipientName || "Intended recipient"}${moment.recipientId ? "" : " · Awaiting claim or re-authorization"}` : "Recipient unavailable. Owner review is required."}</p>
-      {!moment.review && <p className="mt-2 text-sm text-slate-400">Opens: {moment.unlockAt && moment.releaseTimezone ? formatTimeCapsuleInstant(moment.unlockAt, moment.releaseTimezone) ?? "Open time unavailable" : "Open time unavailable"} ({moment.releaseTimezone}){moment.archived ? " · Archived" : ""}</p>}
+      {!moment.review && <p className="mt-2 text-sm text-slate-400">Opens: {moment.unlockAt && accountTimeZone ? formatTimeCapsuleInstant(moment.unlockAt, accountTimeZone) ?? "Local time unavailable" : "Local time unavailable"}{moment.archived ? " · Archived" : ""}</p>}
       {moment.review && (moment.oldReleaseDate || moment.oldOccasion) && <p className="mt-3 text-sm text-slate-400">Previously saved reference: {[moment.oldReleaseDate, moment.oldOccasion].filter(Boolean).join(" · ")}. This is not an active schedule.</p>}
-      {!moment.released ? <form action={scheduleAction} className="mt-4">
+      {!moment.released ? <form key={accountTimeZone ?? "pending"} action={scheduleAction} className="mt-4">
         <input type="hidden" name="id" value={moment.id} />
+        <input type="hidden" name="accountTimeZone" value={accountTimeZone ?? ""} />
         <label className="mt-4 block text-sm font-semibold">Find a searchable Moment Maker
           <input value={search} onChange={(event) => setSearch(event.target.value)} className={field} />
         </label>
@@ -166,9 +167,8 @@ export default function OwnerControls({ moment, candidates, claims }: {
         </label>
         <label className="mt-4 block text-sm font-semibold">Release date<input type="date" name="date" required defaultValue={moment.releaseDate ?? ""} className={field} /></label>
         <label className="mt-4 block text-sm font-semibold">Open time<input type="time" name="time" required defaultValue={moment.releaseTime ?? "00:00"} className={field} /></label>
-        <label className="mt-4 block text-sm font-semibold">Time zone<input name="timezone" required defaultValue={moment.releaseTimezone ?? "UTC"} className={field} /></label>
-        <p className="mt-2 text-sm text-slate-400">Use an IANA time zone, such as America/New_York, or UTC. Times skipped or repeated by daylight saving are not allowed.</p>
-        <button className={button} disabled={scheduling || !options.length}>{scheduling ? "Saving…" : moment.review ? "Activate schedule" : "Update schedule"}</button>
+        <p className="mt-2 text-sm text-slate-400">{accountTimeZone ? "Dates and times use your account’s local time." : "Your local time is unavailable. Please wait or try again above."}</p>
+        <button className={button} disabled={scheduling || !options.length || !accountTimeZone}>{scheduling ? "Saving…" : moment.review ? "Activate schedule" : "Update schedule"}</button>
         <Feedback state={scheduleState} />
       </form> : <p className="mt-4 text-sm text-slate-400">The intended recipient cannot be changed after release.</p>}
       {!moment.review && !moment.recipientId && moment.intendedId && <form action={recipientAction}>

@@ -19,6 +19,7 @@ export type AuthenticatedUser = {
   displayName: string;
   membership: "free" | "tier-2" | "tier-3" | "legacy-plus" | "family-legacy" | "legacy-forever";
   siteTheme: SiteTheme;
+  timeZone: string | null;
 };
 
 function hashToken(token: string) {
@@ -74,7 +75,7 @@ export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> 
     SELECT users.id, users.email, users.first_name AS "firstName",
            users.middle_name AS "middleName", users.last_name AS "lastName",
            users.display_name AS "displayName", users.membership,
-           users.site_theme AS "siteTheme"
+           users.site_theme AS "siteTheme", users.time_zone AS "timeZone"
     FROM sessions
     JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ${hashToken(token)}

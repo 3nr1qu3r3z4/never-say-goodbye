@@ -98,12 +98,13 @@ test("family-only publication is gated and preserves beta access and saved draft
       VALUES ('friend-connection', 'directed', 'friend', 'Friend', 'Close friend', 'close_friend', 'accepted', '2026', '2026');
       INSERT INTO moment_videos (id, user_id, pathname, filename, content_type, size_bytes, state)
       VALUES ('directed-video', 'directed', 'directed-path', 'video.mp4', 'video/mp4', 1, 'ready');
+      UPDATE users SET time_zone = 'UTC' WHERE id = 'directed';
     `);
     viewer = "directed";
     env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = "true";
     const directedActions = load("lib\\moment-actions.ts", {
       "node:crypto": { randomUUID },
-      "@/lib/auth": { getCurrentUser: async () => ({ id: viewer }) },
+      "@/lib/auth": { getCurrentUser: async () => ({ id: viewer, timeZone: "UTC" }) },
       "@/lib/db": { getSql: () => sql },
       "@/lib/password": { hashSecret: async () => "hash" },
       "@/lib/profile-photo": { validatePhoto: (photo) => photo },

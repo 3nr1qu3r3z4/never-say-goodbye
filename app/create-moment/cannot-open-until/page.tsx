@@ -11,5 +11,5 @@ export const instant = false;
 
 export default async function CannotOpenUntilPage() {
   const user = await requireUser();
-  return <MomentEditor kind="cannot-open-until" timeCapsuleEnabled={cannotOpenUntilEnabled(user.id)} />;
+  return <MomentEditor kind="cannot-open-until" timeCapsuleEnabled={cannotOpenUntilEnabled(user.id)} accountTimeZone={user.timeZone} />;
 }

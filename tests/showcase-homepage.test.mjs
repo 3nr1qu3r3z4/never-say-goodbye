@@ -194,6 +194,7 @@ test("the shared layout provides Help Center in footer navigation", () => {
     "./site-navigation": { default: () => null },
     "./site-visit-tracker": { default: () => null },
     "./account-activity-tracker": { default: () => null },
+    "./account-time-zone": { default: () => null },
     "./current-theme": { default: () => null },
     "./global-family-feed": { default: () => null },
     "./globals.css": {},

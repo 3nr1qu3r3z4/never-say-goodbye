@@ -88,6 +88,53 @@ test("custom delays and displayed times use the approved limits and time zone", 
   assert.equal(exports.formatTimeCapsuleInstant("2099-12-25T13:00:00.000Z", "Not/A_Zone"), null);
 });
 
+test("account local time is detected automatically and updated only when requested", async () => {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "account-time-zone.tsx"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const states = [], calls = [];
+  let index = 0, timer, refreshes = 0;
+  const jsx = (type, props) => ({ type, props });
+  const exports = {};
+  const deps = {
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    react: {
+      useState(initial) {
+        const i = index++;
+        if (!(i in states)) states[i] = initial;
+        return [states[i], (value) => { states[i] = value; }];
+      },
+      useCallback: (callback) => callback,
+      useEffect: (effect) => { effect(); },
+    },
+    "next/navigation": { useRouter: () => ({ refresh: () => { refreshes++; } }) },
+    "@/app/actions/account-time-zone": { saveAccountTimeZone: async (zone, replace) => {
+      calls.push([zone, replace]);
+      return { timeZone: zone };
+    } },
+  };
+  vm.runInNewContext(code, { exports,
+    Intl: { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: "America/New_York" }) }) },
+    window: { setTimeout: (callback) => { timer = callback; return 1; }, clearTimeout() {} },
+    require: (name) => {
+      if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
+      return deps[name];
+    },
+  });
+  const render = (initialize) => { index = 0; return exports.default({ initialize }); };
+  assert.equal(render(true), null);
+  timer();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, [["America/New_York", false]]);
+  assert.equal(refreshes, 1);
+  const profile = render(false);
+  const button = profile.props.children.find((child) => child?.type === "button");
+  button.props.onClick();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls[1], ["America/New_York", true]);
+  assert.match(states[0], /Existing schedules stay the same/);
+});
+
 test("deployment status checks account access and reports missing migrations", async () => {
   const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "cannot-open-until", "preview", "page.tsx"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -112,7 +159,7 @@ test("deployment status checks account access and reports missing migrations", a
   let html = renderToStaticMarkup(await exports.default());
   assert.match(html, /033_time_capsule_recipients: Missing/);
   assert.doesNotMatch(html, /Create a Moment/);
-  versions = [...versions, "033_time_capsule_recipients", "034_time_capsule_opening_time"];
+  versions = [...versions, "033_time_capsule_recipients", "034_time_capsule_opening_time", "044_account_time_zone"];
   html = renderToStaticMarkup(await exports.default());
   assert.match(html, /033_time_capsule_recipients: Installed/);
   assert.match(html, /Public rollout: disabled/);
@@ -158,6 +205,10 @@ test("intended recipients receive locked Moments and claims require owner approv
     const timeMigration = fs.readFileSync(path.join(root, "db", "migrations", "034_time_capsule_opening_time.sql"), "utf8");
     await db.exec(timeMigration);
     await db.exec(timeMigration);
+    const accountTimeMigration = fs.readFileSync(path.join(root, "db", "migrations", "044_account_time_zone.sql"), "utf8");
+    await db.exec(accountTimeMigration);
+    await db.exec(accountTimeMigration);
+    await db.exec("UPDATE users SET time_zone = 'UTC'");
     const sql = (strings, ...values) => {
       const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
       return { text, values, then: (resolve, reject) => db.query(text, values).then((result) => result.rows).then(resolve, reject) };
@@ -187,7 +238,9 @@ test("intended recipients receive locked Moments and claims require owner approv
     assert.equal(access.cannotOpenUntilEnabled("hidden"), false);
     assert.equal(access.cannotOpenUntilEnabled(), false);
     assert.equal(await access.getReceivedTimeCapsule("hidden", "legacy-active"), null);
-    const common = { "@/lib/auth": { getCurrentUser: async () => ({ id: viewer }) }, "@/lib/db": { getSql: () => sql } };
+    const common = { "@/lib/auth": { getCurrentUser: async () => ({
+      id: viewer, timeZone: (await db.query("SELECT time_zone FROM users WHERE id = $1", [viewer])).rows[0].time_zone,
+    }) }, "@/lib/db": { getSql: () => sql } };
     common["@/lib/membership-quota"] = { membershipQuotaError: () => null };
     const creator = load("lib\\moment-actions.ts", {
       ...common, "node:crypto": crypto, "@/lib/password": { hashSecret: async () => "hash" },
@@ -198,6 +251,13 @@ test("intended recipients receive locked Moments and claims require owner approv
       ...common, "node:crypto": crypto, "next/cache": { revalidatePath() {} },
       "@/lib/cannot-open-until": access, "@/lib/profile-photo": { validatePhoto: (photo) => photo },
     });
+    const accountTime = load("app\\actions\\account-time-zone.ts", common);
+    await db.exec("UPDATE users SET time_zone = NULL WHERE id = 'owner'");
+    assert.ok((await accountTime.saveAccountTimeZone("Not/A_Zone", false)).error);
+    assert.equal((await accountTime.saveAccountTimeZone("America/Los_Angeles", false)).timeZone, "America/Los_Angeles");
+    assert.equal((await accountTime.saveAccountTimeZone("UTC", false)).timeZone, "America/Los_Angeles");
+    assert.equal((await accountTime.saveAccountTimeZone("UTC", true)).timeZone, "UTC");
+    await assert.rejects(db.query("SELECT lock_account_time_zone('owner', 'America/Los_Angeles')"), /Account time zone changed/);
     const form = (data) => {
       const result = new FormData();
       for (const [key, value] of Object.entries(data)) result.set(key, value);
@@ -232,6 +292,7 @@ test("intended recipients receive locked Moments and claims require owner approv
     assert.ok((await send("future", "future", "Unauthorized future")).error);
     assert.ok((await send("placeholder", "placeholder", "Unauthorized placeholder")).error);
     viewer = "owner";
+    await db.exec("UPDATE users SET time_zone = 'America/New_York' WHERE id = 'owner'");
     const exact = await send("current", "recipient", "Specific time", {
       releaseDate: "2099-12-25", releaseTime: "08:00", releaseTimezone: "America/New_York",
     });
@@ -239,7 +300,13 @@ test("intended recipients receive locked Moments and claims require owner approv
     assert.equal(exactLocked.unlockAt, "2099-12-25T13:00:00.000Z");
     assert.equal(exactLocked.releaseDate, "2099-12-25");
     assert.equal(exactLocked.released, false);
+    await db.exec("UPDATE users SET time_zone = 'Asia/Kathmandu' WHERE id = 'owner'");
+    const nepal = await send("current", "recipient", "Nepal time", {
+      releaseDate: "2099-12-25", releaseTime: "08:00", releaseTimezone: "Asia/Kathmandu",
+    });
+    assert.equal((await access.getReceivedTimeCapsule("recipient", nepal)).unlockAt, "2099-12-25T02:15:00.000Z");
 
+    await db.exec("UPDATE users SET time_zone = 'UTC' WHERE id = 'owner'");
     const delayed = await send("current", "recipient", "Delay", {
       timeCapsuleReleaseMode: "delay", delayAmount: "15", delayUnit: "minutes", releaseDate: "",
     });
@@ -251,9 +318,22 @@ test("intended recipients receive locked Moments and claims require owner approv
     assert.ok(Number(delay.seconds) > 895 && Number(delay.seconds) <= 900);
     assert.equal((await access.getReceivedTimeCapsule("recipient", delayed)).released, false);
     assert.ok((await actions.activateTimeCapsule({}, form({
-      id: delayed, recipient: "current:recipient", date: delay.day, time: delay.time, timezone: "UTC",
+      id: delayed, recipient: "current:recipient", date: delay.day, time: delay.time, accountTimeZone: "UTC",
     }))).success);
     assert.equal((await db.query("SELECT unlock_at::text AS opening FROM cannot_open_until_settings WHERE moment_id = $1", [delayed])).rows[0].opening, delay.opening);
+    await db.exec("UPDATE users SET time_zone = 'America/New_York' WHERE id = 'owner'");
+    const [local] = (await db.query(`SELECT
+      to_char(unlock_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day,
+      to_char(unlock_at AT TIME ZONE 'America/New_York', 'HH24:MI') AS time
+      FROM cannot_open_until_settings WHERE moment_id = $1`, [delayed])).rows;
+    assert.ok((await actions.activateTimeCapsule({}, form({
+      id: delayed, recipient: "current:recipient", date: local.day, time: local.time, accountTimeZone: "UTC",
+    }))).error);
+    assert.ok((await actions.activateTimeCapsule({}, form({
+      id: delayed, recipient: "current:recipient", date: local.day, time: local.time, accountTimeZone: "America/New_York",
+    }))).success);
+    assert.equal((await db.query("SELECT unlock_at::text AS opening FROM cannot_open_until_settings WHERE moment_id = $1", [delayed])).rows[0].opening, delay.opening);
+    await db.exec("UPDATE users SET time_zone = 'UTC' WHERE id = 'owner'");
     await assert.rejects(db.query("SELECT activate_recipient_time_capsule('owner', $1, 'current', 'recipient', NULL::date, 'UTC', NULL::time, 60)", [delayed]), /valid delay/);
     for (const [amount, unit, expected] of [["1", "minutes", 60], ["365", "days", 31536000]]) {
       const id = await send("current", "recipient", `Delay ${amount} ${unit}`, {
@@ -275,18 +355,20 @@ test("intended recipients receive locked Moments and claims require owner approv
     const springDay = 1 + (7 - firstMarch) % 7 + 7;
     const firstNovember = new Date(Date.UTC(2099, 10, 1)).getUTCDay();
     const fallDay = 1 + (7 - firstNovember) % 7;
+    await db.exec("UPDATE users SET time_zone = 'America/New_York' WHERE id = 'owner'");
     const spring = await send("current", "recipient", "Skipped time", {
       releaseDate: `2099-03-${String(springDay).padStart(2, "0")}`, releaseTime: "02:30", releaseTimezone: "America/New_York",
     });
     const fall = await send("current", "recipient", "Repeated time", {
       releaseDate: `2099-11-${String(fallDay).padStart(2, "0")}`, releaseTime: "01:30", releaseTimezone: "America/New_York",
     });
-    assert.match(spring.error, /daylight saving/);
-    assert.match(fall.error, /daylight saving/);
+    assert.match(spring.error, /nearby time/);
+    assert.match(fall.error, /nearby time/);
     assert.ok((await send("current", "recipient", "Bad time zone", {
       releaseTime: "08:00", releaseTimezone: "Not/A_Zone",
     })).error);
 
+    await db.exec("UPDATE users SET time_zone = 'UTC' WHERE id = 'owner'");
     const current = await send("current", "recipient", "Current");
     const locked = await access.getReceivedTimeCapsule("recipient", current);
     assert.equal(locked.title, "Current");
@@ -309,7 +391,7 @@ test("intended recipients receive locked Moments and claims require owner approv
       VALUES ('connection', 'owner', 'recipient', 'Recipient', 'Family', 'accepted', '2026', '2026')`);
     await db.exec("UPDATE connected_lives SET status = 'declined' WHERE id = 'connection'");
     assert.equal(await access.getReceivedTimeCapsule("recipient", disconnected), null);
-    assert.ok((await actions.activateTimeCapsule({}, form({ id: disconnected, recipient: "current:recipient", date: "2099-01-02", time: "00:00", timezone: "UTC" }))).success);
+    assert.ok((await actions.activateTimeCapsule({}, form({ id: disconnected, recipient: "current:recipient", date: "2099-01-02", time: "00:00", accountTimeZone: "UTC" }))).success);
     assert.equal(await access.getReceivedTimeCapsule("recipient", disconnected), null);
     assert.ok((await actions.reassignTimeCapsule({}, form({ id: disconnected }))).success);
     assert.equal((await access.getReceivedTimeCapsule("recipient", disconnected)).released, false);
@@ -410,9 +492,9 @@ test("creation asks for an NSG recipient before content and does not present an 
   const html = renderToStaticMarkup(React.createElement(editor.default, { kind: "cannot-open-until", timeCapsuleEnabled: true }));
   assert.ok(html.indexOf("Who is this for?") < html.indexOf("Your Story"));
   assert.ok(html.indexOf("Your Story") < html.indexOf("Choose When It Opens"));
-  assert.match(html, /Current Moment Maker/);
-  assert.match(html, /Future Moment Maker™/);
-  assert.match(html, /Family Placeholder™/);
+  assert.ok(html.indexOf("Recipient · Connected Life™") < html.indexOf("Is this for a Future Moment Maker™?"));
+  assert.match(html, /Is this for a Future Moment Maker™\?/);
+  assert.match(html, /Choose a Family Placeholder™ instead/);
   assert.match(html, /Send Moment/);
   assert.match(html, /Open on specific date and time/);
   assert.match(html, /Open after delay/);
@@ -432,4 +514,90 @@ test("creation asks for an NSG recipient before content and does not present an 
   for (const label of ["15 Min", "1 Hour", "6 Hours", "12 Hours", "1 Day", "2 Days", "7 Days", "30 Days", "Custom"]) {
     assert.ok(delayHtml.includes(label), label);
   }
+});
+
+test("send feedback distinguishes success, claim, failure and an uncertain response", async () => {
+    const load = (file, deps, globals = {}) => {
+      const code = ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+      }).outputText;
+      const exports = {};
+      vm.runInNewContext(code, { exports, ...globals, require: (name) => {
+        if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
+        return deps[name];
+      } });
+      return exports;
+    };
+    const types = load("lib\\moment-types.ts", {});
+    const states = [];
+    let index = 0, outcome = "sent", timer, delay, destination;
+    const jsx = (type, props) => ({ type, props });
+    const noop = async () => ({});
+    const Editor = load("app\\create-moment\\moment-editor.tsx", {
+      "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+      react: {
+        useState(initial) {
+          const i = index++;
+          if (!(i in states)) states[i] = initial;
+          return [states[i], (value) => { states[i] = typeof value === "function" ? value(states[i]) : value; }];
+        },
+        useEffect(effect, dependencies) {
+          if (dependencies?.some((value) => ["sent", "awaiting-claim", "failed", "uncertain"].includes(value))) effect();
+        },
+      },
+      "@vercel/blob/client": { upload: noop }, "next/image": { default: () => null },
+      "next/link": { default: () => null }, "next/navigation": { useRouter: () => ({ push: (url) => { destination = url; } }) },
+      "@/lib/moment-actions": {
+        loadMomentDraft: noop, getFamilyPlaceholders: noop, getTimeCapsuleRecipients: noop, saveMomentDraft: noop,
+        publishMoment: async () => {
+          if (outcome === "uncertain") throw new Error("Network error");
+          return outcome === "failed" ? { error: "Recipient unavailable." } : { success: true };
+        },
+      },
+      "@/app/actions/family-tree": { searchFamilyMomentMakers: noop }, "@/lib/moment-types": types,
+      "@/lib/time-capsule-schedule": load("lib\\time-capsule-schedule.ts", {}),
+      "@/lib/prepare-moment-photo": {}, "@/lib/moment-video-actions": {}, "@/lib/moment-video": {},
+      "@/lib/moment-audio-actions": {}, "@/lib/moment-audio": {},
+    }, { window: { setTimeout: (callback, ms) => { timer = callback; delay = ms; return 1; }, clearTimeout() {} } }).default;
+    const render = () => { index = 0; return Editor({ kind: "cannot-open-until", timeCapsuleEnabled: true }); };
+    const find = (node, predicate) => {
+      if (!node || typeof node !== "object") return undefined;
+      if (predicate(node)) return node;
+      for (const child of [node.props?.children].flat(Infinity)) {
+        const found = find(child, predicate);
+        if (found) return found;
+      }
+    };
+    const submit = (tree) => find(tree, (node) => node.type === "form").props.onSubmit({ preventDefault() {} });
+    render();
+    assert.equal(states[0].timeCapsuleRecipientKind, "current");
+    states[2] = true;
+    outcome = "failed";
+    await submit(render());
+    let tree = render();
+    assert.equal(find(tree, (node) => node.type === "p" && node.props.role === "status" &&
+      node.props.children === "Delivery failed. See the message above.").props.children, "Delivery failed. See the message above.");
+    assert.equal(delay, 2500);
+    timer();
+    assert.equal(destination, undefined);
+    outcome = "uncertain";
+    await submit(render());
+    tree = render();
+    assert.ok(find(tree, (node) => node.type === "p" && node.props.children === "Delivery could not be confirmed. See the message above."));
+    assert.match(states[4], /Check your Cannot Open Until/);
+    timer();
+    outcome = "sent";
+    await submit(render());
+    tree = render();
+    assert.ok(find(tree, (node) => node.type === "p" && node.props.children === "Moment sent successfully."));
+    assert.equal(find(tree, (node) => node.type === "button" && node.props.type === "submit").props.disabled, true);
+    assert.equal(destination, undefined);
+    timer();
+    assert.equal(destination, "/cannot-open-until");
+    states[0] = { ...states[0], timeCapsuleRecipientKind: "future" };
+    states[6] = false;
+    destination = undefined;
+    await submit(render());
+    tree = render();
+    assert.ok(find(tree, (node) => node.type === "p" && node.props.children === "Moment saved successfully. The recipient will need an approved claim."));
 });

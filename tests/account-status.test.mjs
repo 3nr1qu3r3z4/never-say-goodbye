@@ -27,6 +27,7 @@ function loadProfilePage(sql) {
     "@/lib/site-themes": { siteThemes: [{ id: "classic" }] },
     "./profile-editor": { default: () => null },
     "./appearance": { default: () => null },
+    "../account-time-zone": { default: () => null },
   };
   const exports = {};
   vm.runInNewContext(compiled, {

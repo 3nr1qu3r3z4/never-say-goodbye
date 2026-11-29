@@ -40,21 +40,31 @@ export async function activateTimeCapsule(_state: TimeCapsuleActionState, form: 
   const recipient = separator < 0 ? selected : selected.slice(separator + 1);
   const date = value(form, "date");
   const time = value(form, "time");
-  const timezone = value(form, "timezone");
+  const timezone = value(form, "accountTimeZone");
+  if (!user.timeZone) return { error: "Your local time is unavailable. Please refresh the page and try again." };
+  if (timezone !== user.timeZone) return { error: "Your local time has changed. Please refresh the page and review the opening time." };
   if (!id || !recipient || !["current", "future", "placeholder"].includes(kind) ||
       (kind === "current" && recipient === user.id) || !validDate(date) ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !timezone || timezone.length > 100) {
-    return { error: "Choose a recipient, a valid date and time, and a time zone." };
+    return { error: "Choose a recipient and a valid date and time." };
   }
   const sql = getSql();
   try {
-    await sql`SELECT activate_recipient_time_capsule(${user.id}, ${id}, ${kind}, ${recipient}, ${date}::date, ${timezone}, ${time}::time, ${null}::integer)`;
+    await sql.transaction([
+      sql`SELECT lock_account_time_zone(${user.id}, ${timezone})`,
+      sql`SELECT activate_recipient_time_capsule(${user.id}, ${id}, ${kind}, ${recipient}, ${date}::date, ${timezone}, ${time}::time, ${null}::integer)`,
+    ]);
   } catch (error) {
+    if (error instanceof Error && error.message.includes("Account time zone changed")) {
+      return { error: "Your local time has changed. Please refresh the page and review the opening time." };
+    }
     if (error instanceof Error && (error.message.includes("Recipient is unavailable") ||
       error.message.includes("Moment is unavailable") || error.message.includes("Choose a valid future date") ||
       error.message.includes("Choose a valid time zone") || error.message.includes("exists exactly once") ||
       error.message.includes("read-only") || error.message.includes("recipients cannot be changed"))) {
-      return { error: "Choose an available recipient and a valid future date, time and time zone. Times skipped or repeated by daylight saving are not allowed. Released Moments cannot be rescheduled." };
+      return { error: error.message.includes("exists exactly once")
+        ? "That local time occurs twice or does not exist on this date. Please choose a nearby time."
+        : "Choose an available recipient and a valid future date and time. Released Moments cannot be rescheduled." };
     }
     throw error;
   }
