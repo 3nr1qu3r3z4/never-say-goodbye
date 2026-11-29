@@ -827,7 +827,7 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
   };
   const component = loadModule("app/family-feed.tsx", {
     react, "react/jsx-runtime": jsxRuntime,
-    "next/link": { default: ({ children }) => React.createElement("a", null, children) },
+    "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { usePathname: () => "/dashboard", useRouter: () => ({ refresh: () => { refreshes++; } }) },
     "@/app/actions/family-calendar": { loadFamilyFeed: async () => ({}) },
     "@/app/actions/family-activity": { markFamilyFeedActivityRead: async () => {} },
@@ -855,6 +855,8 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
   assert.match(render(), /Family Feed™<span[^>]*>\(1\)/);
   assert.match(render(), /Someone left you a Cannot Open Until™ Moment/);
   assert.equal(refreshes, 1);
+  states[1] = [{ id: "personal", type: "personal_moment_received", entityId: "personal-1" }];
+  assert.match(render(), /<a href="\/personal-moments\/personal-1">Someone sent you a Personal Moment<\/a>/);
   count = 0;
   listeners["nsg:family-activity-changed"]();
   await new Promise((resolve) => setImmediate(resolve));

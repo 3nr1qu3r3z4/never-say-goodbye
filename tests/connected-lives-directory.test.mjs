@@ -173,6 +173,7 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
       getTimeCapsuleActivity: async () => preview.timeCapsules ?? [],
       getUnreadFamilyFeedActivity: async () => preview.unreadActivity ?? [],
     },
+    "@/lib/personal-moments": { getPersonalMoments: async () => preview.personalMoments ?? [] },
     "@/lib/family-calendar-data": {
       getFamilyBulletins: async () => bulletins,
       getCalendarSettings: async (id) => { assert.equal(id, "owner"); return { trees: preview.trees ?? [] }; },
@@ -438,6 +439,30 @@ test("My Legacy keeps requested quick actions and retains request and update lin
   }
 });
 
+test("dashboard links accessible Personal Moments after their activity is read", async () => {
+  const dashboard = loadDashboard({
+    counts: {
+      sharedMoments: 0, personalMoments: 3, connectedLives: 0,
+      newLivesRequests: 0, unreadLivesNotifications: 0, futureMomentMakers: 0, drafts: 0,
+    },
+    futureMomentMakers: [],
+    recentActivity: [
+      { id: "moment-sent", action: "Created", detail: "Sent title" },
+      { id: "moment-legacy", action: "Created", detail: "Old title" },
+    ],
+  }, false, [], [], {
+    personalMoments: [
+      { id: "sent", isAuthor: true },
+      { id: "received", isAuthor: false },
+    ],
+  });
+  const html = renderToStaticMarkup(await dashboard());
+  assert.match(html, /href="\/personal-moments" aria-label="View Personal Moments, 2"/);
+  assert.match(html, /href="\/personal-moments"[^>]*>View Personal Moments<\/a>/);
+  assert.match(html, /href="\/personal-moments\/sent"[^>]*>Sent title<\/a>/);
+  assert.doesNotMatch(html, /href="\/personal-moments\/legacy"/);
+});
+
 test("dashboard groups moment, people, and profile destinations without losing draft count", async () => {
   const dashboard = loadDashboard({
     counts: {
@@ -508,7 +533,7 @@ test("dashboard snapshot shares the card row and links available metrics", async
       futureMomentMakers: 5, drafts: 6, newLivesRequests: 0, unreadLivesNotifications: 0,
     },
     futureMomentMakers: [], recentActivity: [],
-  });
+  }, false, [], [], { personalMoments: [{ id: "one", isAuthor: true }, { id: "two", isAuthor: false }] });
   const html = renderToStaticMarkup(await dashboard());
   const snapshot = html.match(/<section aria-labelledby="summary-heading"[\s\S]*?<\/section>/)?.[0];
   assert.ok(snapshot);
@@ -519,15 +544,15 @@ test("dashboard snapshot shares the card row and links available metrics", async
   }
   for (const [label, count, href] of [
     ["Shared Moments", 3, "/moments"],
+    ["Personal Moments", 2, "/personal-moments"],
     ["Connected Lives", 4, "/connected-lives"],
     ["Future Moment Makers™", 5, "/connected-lives#future-heading"],
     ["Drafts", 6, "/drafts"],
   ]) {
     assert.match(snapshot, new RegExp(`<dt[^>]*><a href="${href}" aria-label="View ${label}, ${count}"[^>]*>${label}</a></dt><dd[^>]*>${count}</dd>`));
   }
-  assert.match(snapshot, /<dt[^>]*>Personal Moments<\/dt><dd[^>]*>2<\/dd>/);
   assert.equal((snapshot.match(/<dt/g) ?? []).length, 5);
-  assert.equal((snapshot.match(/<a /g) ?? []).length, 4);
+  assert.equal((snapshot.match(/<a /g) ?? []).length, 5);
   assert.doesNotMatch(snapshot, /<button|Your story, at a glance/);
 });
 

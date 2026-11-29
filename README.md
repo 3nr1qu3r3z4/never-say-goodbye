@@ -30,6 +30,8 @@ drafts remain saved but cannot be sent in this phase. Future Moment Makers,
 Family Placeholder claims, access-code verification, and media delivery remain
 out of scope. `/personal-moments` lists delivered Moments, not legacy unassigned
 ones. This feature remains a launch blocker until founder acceptance testing.
+The My Legacy snapshot and “View Personal Moments” link lead to the private
+list, so recipients can reopen accessible Moments after their activity is read.
 
 To validate in a safe preview environment, use two test accounts with an
 accepted connection or shared tree. Allowlist the sender, create and send a

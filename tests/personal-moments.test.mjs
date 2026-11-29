@@ -25,6 +25,21 @@ function load(file, dependencies, env = {}) {
   return exports;
 }
 
+test("Personal Moments list links the whole accessible sent or received card", async () => {
+  const page = load("app\\personal-moments\\page.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ children, href, className }) => React.createElement("a", { href, className }, children) },
+    "@/lib/auth": { requireUser: async () => ({ id: "viewer" }) },
+    "@/lib/personal-moments": { getPersonalMoments: async () => [
+      { id: "sent", title: "Sent", isAuthor: true, recipientName: "Recipient" },
+      { id: "received", title: "Received", isAuthor: false, authorName: "Author" },
+    ] },
+  });
+  const html = renderToStaticMarkup(await page.default());
+  assert.match(html, /<a href="\/personal-moments\/sent"[^>]*>[\s\S]*?Sent[\s\S]*?For Recipient<\/span><\/a>/);
+  assert.match(html, /<a href="\/personal-moments\/received"[^>]*>[\s\S]*?Received[\s\S]*?From Author<\/span><\/a>/);
+});
+
 test("personal delivery enforces eligibility, privacy, atomicity and native read state", {
   skip: process.env.CANNOT_OPEN_TEST_PGLITE ? false : "Set CANNOT_OPEN_TEST_PGLITE to an installed PGlite package path.",
 }, async () => {

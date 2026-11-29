@@ -8,6 +8,7 @@ import { isFounder } from "@/lib/admin";
 import { frequentVisitsEnabled, getFrequentVisitSections } from "@/lib/frequent-visits";
 import { getRecentFamilyActivity, getRecentOwnMoments } from "@/lib/moment-access";
 import { getTimeCapsuleActivity, getUnreadFamilyFeedActivity } from "@/lib/family-activity";
+import { getPersonalMoments } from "@/lib/personal-moments";
 import { getCalendarEvents, getCalendarSettings, getFamilyBulletins } from "@/lib/family-calendar-data";
 import { datedCalendarMilestones, occurrences } from "@/lib/family-calendar";
 import { getTreeMilestones } from "@/lib/tree-milestones-data";
@@ -42,7 +43,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   const successorEnabled = await canManageSuccessor(user.id);
   const transferred = (await searchParams).successor === "transferred" && await hasTransferredSuccessor(user.id);
-  const [data, profile, connections, ownMoments, calendar, moments, bulletins, successor, timeCapsules, unreadActivity] = await Promise.all([
+  const [data, profile, connections, ownMoments, calendar, moments, bulletins, successor, timeCapsules, unreadActivity, personalMoments] = await Promise.all([
     getDashboardData(user),
     getLegacyProfile(user.id),
     getLegacyConnections(user.id),
@@ -53,7 +54,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     successorEnabled ? getOwnSuccessor(user.id) : Promise.resolve(null),
     getTimeCapsuleActivity(user.id),
     getUnreadFamilyFeedActivity(user.id),
+    getPersonalMoments(user.id),
   ]);
+  const personalActivityLinks = new Map(personalMoments.filter((moment) => moment.isAuthor)
+    .map((moment) => [`moment-${moment.id}`, `/personal-moments/${encodeURIComponent(moment.id)}`]));
   const selectedTree = calendar.trees.find((tree) => tree.ownerId === user.id);
   const [calendarEvents, milestones] = selectedTree
     ? await Promise.all([
@@ -137,7 +141,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   ];
   const statistics = [
     { label: "Shared Moments", value: data.counts.sharedMoments, href: "/moments" },
-    { label: "Personal Moments", value: data.counts.personalMoments },
+    { label: "Personal Moments", value: personalMoments.length, href: "/personal-moments" },
     { label: "Connected Lives", value: data.counts.connectedLives, href: "/connected-lives" },
     {
       label: "Future Moment Makers™",
@@ -219,7 +223,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     return <li key={`personal-${activity.id}`} className="flex gap-3 py-3">
                       <span aria-hidden="true" className="text-xl">💌</span>
                       <div>
-                        <p className="text-sm leading-5 text-slate-300">Someone sent you a Personal Moment · New</p>
+                        <Link href={`/personal-moments/${encodeURIComponent(activity.entityId)}`} prefetch={false}
+                          className={`text-sm leading-5 text-slate-300 hover:underline ${actionFocusClassName}`}>
+                          Someone sent you a Personal Moment · New
+                        </Link>
                         <Link href={`/personal-moments/${encodeURIComponent(activity.entityId)}`} prefetch={false}
                           className={`mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>
                           View Moment
@@ -329,6 +336,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           ) : <p className="mt-5 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-sm text-slate-400">You haven&apos;t published a Shared Moment yet.</p>}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a href="/moments" className={`mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>View Shared Moments</a>
+          <Link href="/personal-moments" className={`ml-5 mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>View Personal Moments</Link>
         </section>
 
         <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -459,7 +467,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </h2>
           </div>
           <ol className="divide-y divide-white/10 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] px-5 sm:px-7">
-            {data.recentActivity.length > 0 ? data.recentActivity.map((activity) => (
+            {data.recentActivity.length > 0 ? data.recentActivity.map((activity) => {
+              const personalHref = personalActivityLinks.get(activity.id);
+              return (
               <li
                 key={activity.id}
                 className="flex gap-4 py-5"
@@ -470,10 +480,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 />
                 <p className="text-sm leading-6 text-slate-300">
                   <span className="text-slate-500">{activity.action}:</span>{" "}
-                  <span className="text-white">{activity.detail}</span>
+                  {personalHref ? (
+                    <Link href={personalHref} prefetch={false}
+                      className={`text-white hover:underline ${actionFocusClassName}`}>{activity.detail}</Link>
+                  ) : <span className="text-white">{activity.detail}</span>}
                 </p>
               </li>
-            )) : (
+            ); }) : (
               <li className="py-5 text-sm text-slate-400">
                 Your recent moments and connections will appear here.
               </li>

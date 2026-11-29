@@ -193,7 +193,8 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
           <ul className="mt-3 space-y-3">
             {unreadActivity.map((item) => <li key={item.id} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-4 text-sm">
               <p>{item.type === "cannot_open_until_received" ? "Someone left you a Cannot Open Until™ Moment"
-                : item.type === "personal_moment_received" ? "Someone sent you a Personal Moment"
+                : item.type === "personal_moment_received" ? <Link href={`/personal-moments/${encodeURIComponent(item.entityId)}`}
+                  prefetch={false} onClick={() => dialogRef.current?.close()} className="underline">Someone sent you a Personal Moment</Link>
                 : item.type === "family_shout_out" ? `New family shout-out from ${item.actorName}`
                 : item.type === "family_update" ? `New family update from ${item.actorName}`
                 : item.type === "shared_moment" ? `New Shared Moment from ${item.actorName}`
