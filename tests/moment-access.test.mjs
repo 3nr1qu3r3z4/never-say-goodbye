@@ -45,6 +45,8 @@ test("moment page authorizes before rendering and hides denied or missing moment
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
     "@/lib/auth": { getCurrentUser: async () => signedIn ? { id: "viewer" } : null },
+    "@/lib/family-activity": { getUnreadFamilyFeedActivity: async () => [] },
+    "@/app/mark-family-activity-read": { default: () => null },
     "@/lib/moment-access": {
       getAccessibleMoment: async (...args) => {
         calls.push(args);

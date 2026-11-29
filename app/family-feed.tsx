@@ -7,6 +7,8 @@ import { loadFamilyFeed } from "@/app/actions/family-calendar";
 import { BulletinForm } from "@/app/family-calendar/calendar-forms";
 import FamilyEventDialog, { openFamilyEvent } from "@/app/family-event-dialog";
 import type { CalendarEvent, FamilyEventTarget, FamilyEventUpdate } from "@/lib/family-calendar";
+import type { FamilyFeedActivity } from "@/lib/family-activity";
+import FamilyShoutOut from "@/app/family-shout-out";
 
 type FeedData = Extract<Awaited<ReturnType<typeof loadFamilyFeed>>, { trees: unknown }>;
 type FeedTarget = { treeId: string | null; bulletinId: string | null };
@@ -30,6 +32,7 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
   const lastTreeId = useRef<string | null>(null);
   const activityRevision = useRef<string | null>(null);
   const [unreadCount, setUnreadCount] = useState<number | null>(null);
+  const [unreadActivity, setUnreadActivity] = useState<FamilyFeedActivity[]>([]);
   const [activityError, setActivityError] = useState(false);
   const [data, setData] = useState<FeedData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -46,15 +49,17 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
       try {
         const response = await fetch("/api/family-activity", { cache: "no-store" });
         if (!response.ok) throw new Error(`Family activity request failed (${response.status}).`);
-        const data: { count: number; revision: string } = await response.json();
+        const data: { count: number; revision: string; activity: FamilyFeedActivity[] } = await response.json();
         if (!active || current !== request) return;
-        if (!Number.isInteger(data.count) || data.count < 0 || typeof data.revision !== "string") {
+        if (!Number.isInteger(data.count) || data.count < 0 || typeof data.revision !== "string" ||
+            !Array.isArray(data.activity) || data.activity.length !== data.count) {
           throw new Error("Family activity response is invalid.");
         }
         const changed = activityRevision.current !== null && activityRevision.current !== data.revision;
         const initialUnread = activityRevision.current === null && data.count > 0;
         activityRevision.current = data.revision;
         setUnreadCount(data.count);
+        setUnreadActivity(data.activity);
         setActivityError(false);
         if (pathname === "/dashboard" && (changed || initialUnread)) router.refresh();
       } catch (error) {
@@ -137,7 +142,8 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
 
   useEffect(() => {
     if (!loading && data && target) {
-      document.getElementById(`bulletin-${target}`)?.scrollIntoView({ block: "nearest" });
+      const element = document.getElementById(`bulletin-${target}`);
+      element?.scrollIntoView({ block: "nearest" });
     }
   }, [data, loading, target]);
 
@@ -154,6 +160,11 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
       return { ...current, updates: [{ ...eventTarget, ...update, title: event.title, treeName: tree.name }, ...current.updates] };
     });
   }, []);
+
+  const readShoutOut = useCallback((activity: FamilyFeedActivity) => {
+    if (!activity.treeId) return;
+    open(activity.treeId, activity.entityId);
+  }, [open]);
 
   return (
     <>
@@ -177,6 +188,28 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
           className="mt-4 inline-flex min-h-11 items-center rounded-full border border-[color:var(--nsg-accent)]/60 px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
           View My Legacy™
         </Link>
+        {unreadActivity.length > 0 && <section className="mt-6" aria-labelledby="family-feed-new">
+          <h3 id="family-feed-new" className="font-serif text-xl text-white">New Family Activity</h3>
+          <ul className="mt-3 space-y-3">
+            {unreadActivity.map((item) => <li key={item.id} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-4 text-sm">
+              <p>{item.type === "cannot_open_until_received" ? "Someone left you a Cannot Open Until™ Moment"
+                : item.type === "family_shout_out" ? `New family shout-out from ${item.actorName}`
+                : item.type === "family_update" ? `New family update from ${item.actorName}`
+                : item.type === "shared_moment" ? `New Shared Moment from ${item.actorName}`
+                : item.message}</p>
+              {item.type === "family_shout_out" ? <button type="button" className="mt-3 min-h-11 underline" onClick={() => void readShoutOut(item)}>View Shout-Out</button>
+                : item.type === "family_update" && item.treeId && item.eventId && item.eventDate
+                  ? <button type="button" className="mt-3 min-h-11 underline" onClick={() => openFamilyEvent({ treeId: item.treeId!, eventId: item.eventId!, date: item.eventDate! })}>View Update</button>
+                  : <Link className="mt-3 inline-flex min-h-11 items-center underline"
+                    href={item.type === "cannot_open_until_received" ? `/cannot-open-until/inbox/${encodeURIComponent(item.entityId)}`
+                      : item.type === "shared_moment" ? `/moments/${encodeURIComponent(item.entityId)}`
+                      : item.type === "connected_lives_request"
+                        ? `/connected-lives?activity=${encodeURIComponent(item.id)}#request-${encodeURIComponent(item.entityId)}`
+                        : `/connected-lives?activity=${encodeURIComponent(item.id)}#notification-${encodeURIComponent(item.id)}`}
+                    prefetch={false} onClick={() => dialogRef.current?.close()}>View Activity</Link>}
+            </li>)}
+          </ul>
+        </section>}
         {loading ? <p role="status" className="mt-6 text-sm text-slate-400">Loading…</p> : error ? (
           <div className="mt-6 text-sm text-rose-300" role="alert">
             <p>{error}</p>
@@ -216,13 +249,8 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
               <section className="mt-6" aria-labelledby="family-feed-recent">
                 <h3 id="family-feed-recent" className="font-serif text-xl text-white">Recent Family Shout-Outs</h3>
                 {data.bulletins.length ? <ol className="mt-3 space-y-3">
-                  {data.bulletins.map((bulletin) => <li id={`bulletin-${bulletin.id}`} key={bulletin.id} className="scroll-mt-6 rounded-xl border border-[color:var(--nsg-border)]/10 p-4">
-                    <p className="font-semibold text-white">{bulletin.authorName}</p>
-                    <time dateTime={bulletin.createdAt} className="mt-1 block text-xs text-slate-400">
-                      {new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(bulletin.createdAt))} UTC
-                    </time>
-                    <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-200">{bulletin.message}</p>
-                  </li>)}
+                  {data.bulletins.map((bulletin) => <FamilyShoutOut key={bulletin.id} bulletin={bulletin}
+                    notificationId={unreadActivity.find((item) => item.type === "family_shout_out" && item.entityId === bulletin.id)?.id ?? null} />)}
                 </ol> : <p className="mt-3 text-sm text-slate-400">No family shout-outs yet.</p>}
                 {target && !data.bulletins.some((bulletin) => bulletin.id === target) && <p role="status" className="mt-3 text-sm text-slate-400">This shout-out is no longer available.</p>}
               </section>

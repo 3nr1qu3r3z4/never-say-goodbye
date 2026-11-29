@@ -676,6 +676,7 @@ test("calendar defaults Family Feed to the owned tree without changing other fee
       getFamilyEventUpdates: async () => [],
     },
     "@/lib/tree-milestones-data": {},
+    "@/lib/family-activity": { getUnreadFamilyFeedActivity: async () => [] },
   });
   assert.equal((await actions.loadFamilyFeed(null)).selectedTreeId, "joined");
   assert.equal((await actions.loadFamilyFeed(null, true)).selectedTreeId, "owned");
@@ -720,8 +721,11 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
     "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/navigation": { usePathname: () => "/family-calendar", useRouter: () => ({ refresh: () => { refreshes++; } }) },
     "@/app/actions/family-calendar": { loadFamilyFeed: (tree) => new Promise((resolve) => pending.push({ tree, resolve })) },
+    "@/app/actions/family-activity": { markFamilyFeedActivityRead: async () => {} },
     "@/app/family-calendar/calendar-forms": { BulletinForm },
     "@/app/family-event-dialog": { default: () => null, openFamilyEvent: (event) => { openedEvent = event; } },
+    "@/app/family-shout-out": { default: ({ bulletin }) => React.createElement("li", null, bulletin.authorName,
+      React.createElement("time", { dateTime: bulletin.createdAt }), bulletin.message) },
   }, {
     window: windowMock,
     document: { getElementById: (id) => ({ scrollIntoView: () => { scrolled = id; } }) },
@@ -818,12 +822,19 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
     "next/link": { default: ({ children }) => React.createElement("a", null, children) },
     "next/navigation": { usePathname: () => "/dashboard", useRouter: () => ({ refresh: () => { refreshes++; } }) },
     "@/app/actions/family-calendar": { loadFamilyFeed: async () => ({}) },
+    "@/app/actions/family-activity": { markFamilyFeedActivityRead: async () => {} },
     "@/app/family-calendar/calendar-forms": { BulletinForm: () => null },
     "@/app/family-event-dialog": { default: () => null, openFamilyEvent() {} },
+    "@/app/family-shout-out": { default: () => null },
   }, {
     window: { setInterval: () => 1, clearInterval() {}, addEventListener: (name, fn) => { listeners[name] = fn; }, removeEventListener() {} },
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
-    fetch: async () => ({ ok: !fail, status: 500, json: async () => ({ count, revision: String(count) }) }),
+    fetch: async () => ({ ok: !fail, status: 500, json: async () => ({
+      count, revision: String(count), activity: count ? [{
+        id: "delivery", type: "cannot_open_until_received", entityId: "private",
+        message: "Someone left you a Cannot Open Until™ Moment",
+      }] : [],
+    }) }),
     console: { error() {} },
   }).default;
   const render = () => {
@@ -834,6 +845,7 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
   const cleanup = effects[0]();
   await new Promise((resolve) => setImmediate(resolve));
   assert.match(render(), /Family Feed™<span[^>]*>\(1\)/);
+  assert.match(render(), /Someone left you a Cannot Open Until™ Moment/);
   assert.equal(refreshes, 1);
   count = 0;
   listeners["nsg:family-activity-changed"]();
@@ -843,6 +855,38 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
   listeners.focus();
   await new Promise((resolve) => setImmediate(resolve));
   assert.match(render(), /Updates unavailable/);
+  cleanup();
+});
+
+test("viewing a family item clears only that item's unread state", async () => {
+  const effects = [], calls = [], events = [];
+  let onIntersection;
+  const react = {
+    useRef: () => ({ current: {} }),
+    useState: (initial) => [initial, () => {}],
+    useEffect: (effect) => { effects.push(effect); },
+  };
+  const component = loadModule("app/viewed-family-activity.tsx", {
+    react, "react/jsx-runtime": jsxRuntime,
+    "@/app/actions/family-activity": { markFamilyFeedActivityRead: async (id) => { calls.push(id); } },
+    "@/app/actions/connected-lives": { markLivesNotificationViewed: async (id) => { calls.push(id); } },
+  }, {
+    IntersectionObserver: class {
+      constructor(callback) { onIntersection = callback; }
+      observe() {}
+      disconnect() {}
+    },
+    window: { dispatchEvent: (event) => events.push(event.type) },
+    Event: class { constructor(type) { this.type = type; } },
+  }).default;
+  component({ notificationId: "one", children: "Family item" });
+  const cleanup = effects[0]();
+  onIntersection([{ isIntersecting: true, intersectionRatio: 0.1 }]);
+  assert.equal(calls.length, 0);
+  onIntersection([{ isIntersecting: true, intersectionRatio: 0.5 }]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, ["one"]);
+  assert.deepEqual(events, ["nsg:family-activity-changed"]);
   cleanup();
 });
 
@@ -936,6 +980,8 @@ test("family calendar authorization, consent and live imports in disposable Post
     dependencies["@/lib/family-calendar-data"] = data;
     const treeData = loadModule("lib/tree-milestones-data.ts", dependencies);
     dependencies["@/lib/tree-milestones-data"] = treeData;
+    dependencies["@/lib/cannot-open-until"] = { cannotOpenUntilEnabled: () => true };
+    dependencies["@/lib/family-activity"] = loadModule("lib/family-activity.ts", dependencies);
     const actions = loadModule("app/actions/family-calendar.ts", dependencies);
     const accessibleTrees = (await data.getCalendarSettings("owner")).trees;
     assert.equal(accessibleTrees.find((tree) => tree.id === "tree").ownerId, "owner");
@@ -966,7 +1012,12 @@ test("family calendar authorization, consent and live imports in disposable Post
     currentUser = "member";
     assert.equal((await actions.postFamilyEventUpdate(eventTarget, "Changed plans")).update.message, "Changed plans");
     assert.equal((await actions.postFamilyEventUpdate(yearTarget, "Next year")).update.message, "Next year");
+    const unreadUpdate = (await dependencies["@/lib/family-activity"].getUnreadFamilyFeedActivity("member"))
+      .find((item) => item.type === "family_update" && item.eventId === eventTarget.eventId);
+    assert.ok(unreadUpdate);
     const timeline = await actions.loadFamilyEvent(eventTarget);
+    assert.ok(!(await dependencies["@/lib/family-activity"].getUnreadFamilyFeedActivity("member"))
+      .some((item) => item.id === unreadUpdate.id));
     assert.deepEqual(Array.from(timeline.updates, (update) => update.message), ["Dinner at 7", "Changed plans"]);
     assert.deepEqual(Array.from(timeline.updates, (update) => update.authorName), ["owner", "member"]);
     assert.deepEqual(Array.from((await actions.loadFamilyEvent(yearTarget)).updates, (update) => update.message), ["Next year"]);

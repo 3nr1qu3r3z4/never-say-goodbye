@@ -33,7 +33,10 @@ export default function FamilyEventDialog({ onPosted }: {
       const result = await loadFamilyEvent(next);
       if (request !== requestId.current) return;
       if ("error" in result) setError(result.error);
-      else setData(result);
+      else {
+        setData(result);
+        window.dispatchEvent(new Event("nsg:family-activity-changed"));
+      }
     } catch (cause) {
       if (request !== requestId.current) return;
       console.error("Could not load family event.", cause);

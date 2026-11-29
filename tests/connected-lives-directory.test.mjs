@@ -540,11 +540,11 @@ test("pending incoming requests are highlighted above the directory with visible
       return [];
     } },
     "@/lib/connected-lives": relationships,
-    "@/app/actions/connected-lives": { markLivesNotificationsRead: () => {} },
+    "@/app/viewed-family-activity": { default: ({ children }) => children },
     "./connection-response": { default: response },
     "./directory": { default: ({ connections }) => React.createElement("section", { id: "directory" }, `Directory: ${connections.length} existing connections`) },
   }).default;
-  const html = renderToStaticMarkup(await page());
+  const html = renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) }));
   const section = html.match(/<section[^>]*aria-labelledby="requests-heading"[\s\S]*?<\/section>/)?.[0];
   assert.ok(section);
   assert.match(section, /border-\[color:var\(--nsg-accent\)\]\/50/);
@@ -555,10 +555,11 @@ test("pending incoming requests are highlighted above the directory with visible
   assert.ok(html.indexOf("</h1>") < html.indexOf(section));
   assert.ok(html.indexOf(section) < html.indexOf('id="directory"'));
   assert.ok(html.indexOf('id="directory"') < html.indexOf('id="future-heading"'));
-  assert.ok(html.indexOf('id="directory"') < html.indexOf("Mark Notifications Read"));
+  assert.ok(html.indexOf('id="directory"') < html.indexOf("Lives Notifications"));
+  assert.doesNotMatch(html, /Mark Notifications Read/);
 
   rows.splice(0, 2);
-  const withoutIncoming = renderToStaticMarkup(await page());
+  const withoutIncoming = renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) }));
   assert.doesNotMatch(withoutIncoming, /requests-heading|Pending Connection Requests|You do not have any requests to review/);
   assert.match(withoutIncoming, /Directory: 1 existing connections/);
   assert.match(withoutIncoming, /Requests Sent/);
@@ -584,11 +585,11 @@ test("connected lives lists owned future-maker records with distinct routes", as
     "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
     "@/lib/db": { getSql: () => sql },
     "@/lib/connected-lives": relationships,
-    "@/app/actions/connected-lives": { markLivesNotificationsRead: () => {} },
+    "@/app/viewed-family-activity": { default: ({ children }) => children },
     "./connection-response": { default: () => null },
     "./directory": { default: () => null },
   }).default;
-  const html = renderToStaticMarkup(await page());
+  const html = renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) }));
   const section = html.match(/<section[^>]*aria-labelledby="future-heading"[\s\S]*?<\/section>/)?.[0];
   assert.ok(section);
   assert.match(section, /First Person[\s\S]*?href="\/future-moment-maker\/first"/);
@@ -702,11 +703,12 @@ test("migration, shared tags, privacy and future-record authorization in disposa
       "@/lib/auth": deps["@/lib/auth"],
       "@/lib/db": deps["@/lib/db"],
       "@/lib/connected-lives": relationships,
-      "@/app/actions/connected-lives": { markLivesNotificationsRead: () => {} },
+      "@/app/viewed-family-activity": { default: ({ children }) => children },
       "./connection-response": { default: () => null },
       "./directory": { default: (props) => { captured = props; return null; } },
     };
-    const page = loadModule("app/connected-lives/page.tsx", pageDeps).default;
+    const renderPage = loadModule("app/connected-lives/page.tsx", pageDeps).default;
+    const page = () => renderPage({ searchParams: Promise.resolve({}) });
     await db.exec("UPDATE users SET birth_year = 1980, share_birthday = TRUE, public_profile_photo = FALSE, profile_photo_data = 'hidden' WHERE id = 'bob'");
     renderToStaticMarkup(await page());
     let bob = captured.connections.find((item) => item.id === "pending");

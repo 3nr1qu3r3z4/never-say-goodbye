@@ -4,6 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getAccessibleMoment } from "@/lib/moment-access";
+import { getUnreadFamilyFeedActivity } from "@/lib/family-activity";
+import MarkFamilyActivityRead from "@/app/mark-family-activity-read";
 
 export const metadata: Metadata = {
   title: "Shared Moment | Never Say Goodbye",
@@ -19,6 +21,7 @@ export default async function MomentPage({
   const { id } = await params;
   const moment = await getAccessibleMoment(user?.id ?? null, id);
   if (!moment) notFound();
+  const activities = user ? await getUnreadFamilyFeedActivity(user.id) : [];
   const attachments = [
     { label: "Photo", name: moment.photoData ? null : moment.photoName },
     { label: "Video", name: moment.hasVideo ? null : moment.videoName },
@@ -28,6 +31,7 @@ export default async function MomentPage({
   return (
     <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-10 text-slate-100 sm:px-8 sm:py-14">
       <article className="mx-auto max-w-3xl">
+        <MarkFamilyActivityRead notificationIds={activities.filter((item) => item.type === "shared_moment" && item.entityId === id).map((item) => item.id)} />
         {user ? (
           <>
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}

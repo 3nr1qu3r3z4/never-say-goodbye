@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { relationshipForViewer } from "@/lib/connected-lives";
 import type { DirectoryConnection, PersonTag } from "@/lib/connected-lives-directory";
-import { markLivesNotificationsRead } from "@/app/actions/connected-lives";
+import ViewedFamilyActivity from "@/app/viewed-family-activity";
 import ConnectionResponse from "./connection-response";
 import ConnectedLivesDirectory from "./directory";
 
@@ -45,10 +45,12 @@ type LivesNotification = {
   message: string;
   readAt: string | null;
   createdAt: string;
+  entityId: string;
 };
 
-export default async function ConnectedLivesPage() {
+export default async function ConnectedLivesPage({ searchParams }: { searchParams: Promise<{ activity?: string }> }) {
   const user = await requireUser();
+  const activityId = (await searchParams).activity;
   const sql = getSql();
   const [connectionRows, notificationRows, futureRows] = await Promise.all([
     sql`
@@ -89,12 +91,25 @@ export default async function ConnectedLivesPage() {
       ORDER BY cl.updated_at DESC, cl.created_at DESC
     `,
     sql`
-      SELECT id, type, message, read_at AS "readAt", created_at AS "createdAt"
-      FROM notifications
-      WHERE recipient_user_id = ${user.id}
-        AND type <> 'cannot_open_until_received'
-      ORDER BY created_at DESC
-      LIMIT 20
+      SELECT n.id, n.type, n.message, n.read_at AS "readAt", n.created_at AS "createdAt",
+             n.related_entity_id AS "entityId"
+      FROM notifications n JOIN connected_lives cl
+        ON n.related_entity_type = 'connected_lives' AND cl.id = n.related_entity_id
+      WHERE n.recipient_user_id = ${user.id} AND (
+        (n.type = 'connected_lives_request' AND cl.status = 'pending'
+          AND cl.connected_user_id = ${user.id} AND cl.owner_user_id = n.actor_user_id)
+        OR (n.type = 'connected_lives_accepted' AND cl.status = 'accepted'
+          AND cl.owner_user_id = ${user.id} AND cl.connected_user_id = n.actor_user_id)
+        OR (n.type = 'connected_lives_declined' AND cl.status = 'declined'
+          AND cl.owner_user_id = ${user.id} AND cl.connected_user_id = n.actor_user_id)
+      )
+        AND (n.read_at IS NULL OR n.id = ${activityId ?? null} OR n.id IN (
+          SELECT recent.id FROM notifications recent
+          WHERE recent.recipient_user_id = ${user.id} AND recent.read_at IS NOT NULL
+            AND recent.type IN ('connected_lives_request', 'connected_lives_accepted', 'connected_lives_declined')
+          ORDER BY recent.created_at DESC LIMIT 20
+        ))
+      ORDER BY (n.id = ${activityId ?? null}) DESC NULLS LAST, n.created_at DESC
     `,
     sql`
       SELECT id, name, relationship, status
@@ -156,7 +171,9 @@ export default async function ConnectedLivesPage() {
             </h2>
             <ul className="mt-5 grid gap-4 sm:grid-cols-2">
               {incoming.map((connection) => (
-                <li key={connection.id} className={cardClassName}>
+                <li key={connection.id} id={`request-${connection.id}`} className={cardClassName}>
+                  <ViewedFamilyActivity connectedLives notificationId={notifications.find((notification) =>
+                    notification.type === "connected_lives_request" && notification.entityId === connection.id && !notification.readAt)?.id ?? null}>
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--nsg-accent)]">
                     ❤️ Connection request
                   </p>
@@ -167,6 +184,7 @@ export default async function ConnectedLivesPage() {
                     {connection.displayName} would like to connect with you.
                   </p>
                   <ConnectionResponse requestId={connection.id} />
+                  </ViewedFamilyActivity>
                 </li>
               ))}
             </ul>
@@ -198,29 +216,22 @@ export default async function ConnectedLivesPage() {
           >
             Lives Notifications
           </h2>
-          {notifications.some((notification) => !notification.readAt) && (
-            <form action={markLivesNotificationsRead} className="mt-5">
-              <button
-                type="submit"
-                className="min-h-11 rounded-full border border-[color:var(--nsg-accent)]/50 px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:bg-[color:var(--nsg-accent)]/10"
-              >
-                Mark Notifications Read
-              </button>
-            </form>
-          )}
           {notifications.length ? (
             <ul className="mt-5 space-y-3">
               {notifications.map((notification) => (
                 <li
                   key={notification.id}
+                  id={`notification-${notification.id}`}
                   className={`${cardClassName} ${notification.readAt ? "opacity-75" : "border-[color:var(--nsg-accent)]/30"}`}
                 >
+                  <ViewedFamilyActivity connectedLives notificationId={notification.readAt ? null : notification.id}>
                   <p className="text-sm leading-6 text-slate-200">
                     {notification.message}
                   </p>
                   <p className="mt-2 text-xs text-slate-500">
                     {notification.type.replaceAll("_", " ")}
                   </p>
+                  </ViewedFamilyActivity>
                 </li>
               ))}
             </ul>

@@ -7,6 +7,7 @@ import { getSql } from "@/lib/db";
 import { datedCalendarMilestones, occurrences, validCalendarDate, type CalendarEvent, type FamilyEventActivity, type FamilyEventTarget, type FamilyEventUpdate } from "@/lib/family-calendar";
 import { getCalendarEvents, getCalendarSettings, getFamilyBulletins, getFamilyEventUpdates, type CalendarTree, type FamilyBulletin } from "@/lib/family-calendar-data";
 import { getTreeMilestones } from "@/lib/tree-milestones-data";
+import { getUnreadFamilyFeedActivity } from "@/lib/family-activity";
 
 export type CalendarActionState = { error?: string; success?: string };
 
@@ -128,7 +129,19 @@ export async function loadFamilyEvent(target: FamilyEventTarget): Promise<
   if (!user || !validEventTarget(target)) return { error: "This family event is unavailable." };
   const event = await availableEvent(user.id, target);
   if (!event) return { error: "This family event is unavailable." };
-  return { event, updates: await getFamilyEventUpdates(user.id, target) };
+  const updates = await getFamilyEventUpdates(user.id, target);
+  const unread = await getUnreadFamilyFeedActivity(user.id);
+  const visibleUpdates = new Set(updates.map((update) => update.id));
+  const ids = unread.filter((item) => item.type === "family_update" && visibleUpdates.has(item.entityId)).map((item) => item.id);
+  if (ids.length) {
+    const sql = getSql();
+    await sql`UPDATE notifications n SET read_at = clock_timestamp()::text, updated_at = clock_timestamp()::text
+      WHERE n.recipient_user_id = ${user.id} AND n.id = ANY(${ids}::text[]) AND n.read_at IS NULL
+        AND EXISTS (SELECT 1 FROM family_event_updates e JOIN legacy_tree_members member
+          ON member.tree_id = e.tree_id AND member.user_id = ${user.id}
+          WHERE e.id = n.related_entity_id AND n.type = 'family_update')`;
+  }
+  return { event, updates };
 }
 
 export async function postFamilyEventUpdate(target: FamilyEventTarget, message: string): Promise<

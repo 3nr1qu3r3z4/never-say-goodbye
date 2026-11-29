@@ -108,6 +108,7 @@ export async function sendConnectedLivesRequest(
         recipient_user_id, type, related_entity_type, related_entity_id
       )
       DO UPDATE SET
+        id = EXCLUDED.id,
         actor_user_id = EXCLUDED.actor_user_id,
         message = EXCLUDED.message,
         read_at = NULL,
@@ -215,6 +216,7 @@ export async function respondToConnectedLivesRequest(
         recipient_user_id, type, related_entity_type, related_entity_id
       )
       DO UPDATE SET
+        id = EXCLUDED.id,
         actor_user_id = EXCLUDED.actor_user_id,
         message = EXCLUDED.message,
         read_at = NULL,
@@ -337,18 +339,23 @@ export async function removeConnectedLifeTag(
   return { message: "Shared tag removed." };
 }
 
-export async function markLivesNotificationsRead() {
+export async function markLivesNotificationViewed(notificationId: string) {
   const user = await requireUser();
+  if (typeof notificationId !== "string" || !notificationId || notificationId.length > 200) {
+    throw new Error("Invalid Connected Lives activity.");
+  }
   const sql = getSql();
-  const now = new Date().toISOString();
   await sql`
-    UPDATE notifications
-    SET read_at = ${now},
-        updated_at = ${now}
-    WHERE recipient_user_id = ${user.id}
-      AND read_at IS NULL
-      AND type <> 'cannot_open_until_received'
+    UPDATE notifications n SET read_at = clock_timestamp()::text, updated_at = clock_timestamp()::text
+    WHERE n.id = ${notificationId} AND n.recipient_user_id = ${user.id} AND n.read_at IS NULL
+      AND n.related_entity_type = 'connected_lives' AND EXISTS (
+        SELECT 1 FROM connected_lives cl WHERE cl.id = n.related_entity_id AND (
+          (n.type = 'connected_lives_request' AND cl.status = 'pending'
+            AND cl.connected_user_id = ${user.id} AND cl.owner_user_id = n.actor_user_id)
+          OR (n.type = 'connected_lives_accepted' AND cl.status = 'accepted'
+            AND cl.owner_user_id = ${user.id} AND cl.connected_user_id = n.actor_user_id)
+          OR (n.type = 'connected_lives_declined' AND cl.status = 'declined'
+            AND cl.owner_user_id = ${user.id} AND cl.connected_user_id = n.actor_user_id)))
   `;
   revalidatePath("/connected-lives");
-  revalidatePath("/dashboard");
 }

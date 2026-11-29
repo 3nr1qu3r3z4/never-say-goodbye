@@ -177,6 +177,16 @@ content. Existing deliveries are not backfilled. The Family Feed badge refreshes
 every 30 seconds while the page is visible and on focus; opening the
 recipient's Moment marks that activity read. Revoked or archived deliveries are
 excluded. No assignment email is sent.
+Deploy the expanded Family Feed application before applying migration 043.
+Until migration 043 is applied, the new sources do not generate or count activity.
+Wait for old deployments and open pages to drain before applying it: the older
+Connected Lives bulk-read action can clear the new activity types. Migration 043
+tracks newly created family shout-outs, family updates, and Shared Moments
+for their eligible viewers; existing items are not backfilled. New Connected
+Lives requests, acceptances, and declines are included alongside eligible
+Cannot Open Until deliveries. Authors do not receive unread counts for their
+own posts. The badge and Family Feed exclude items when access is revoked.
+Viewing the specific item in its native experience marks it read.
 The founder and
 recipient verified a production journey with story, photo, audio, video, and
 scheduled release. Unauthorized access and additional recipient types still
