@@ -92,6 +92,7 @@ export default async function ConnectedLivesPage() {
       SELECT id, type, message, read_at AS "readAt", created_at AS "createdAt"
       FROM notifications
       WHERE recipient_user_id = ${user.id}
+        AND type <> 'cannot_open_until_received'
       ORDER BY created_at DESC
       LIMIT 20
     `,

@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { isFounder } from "@/lib/admin";
 import { frequentVisitsEnabled, getFrequentVisitSections } from "@/lib/frequent-visits";
 import { getRecentFamilyActivity, getRecentOwnMoments } from "@/lib/moment-access";
+import { getTimeCapsuleActivity } from "@/lib/family-activity";
 import { getCalendarEvents, getCalendarSettings, getFamilyBulletins } from "@/lib/family-calendar-data";
 import { datedCalendarMilestones, occurrences } from "@/lib/family-calendar";
 import { getTreeMilestones } from "@/lib/tree-milestones-data";
@@ -41,7 +42,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   const successorEnabled = await canManageSuccessor(user.id);
   const transferred = (await searchParams).successor === "transferred" && await hasTransferredSuccessor(user.id);
-  const [data, profile, connections, ownMoments, calendar, moments, bulletins, successor] = await Promise.all([
+  const [data, profile, connections, ownMoments, calendar, moments, bulletins, successor, timeCapsules] = await Promise.all([
     getDashboardData(user),
     getLegacyProfile(user.id),
     getLegacyConnections(user.id),
@@ -50,6 +51,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     getRecentFamilyActivity(user.id),
     getFamilyBulletins(user.id, null),
     successorEnabled ? getOwnSuccessor(user.id) : Promise.resolve(null),
+    getTimeCapsuleActivity(user.id),
   ]);
   const selectedTree = calendar.trees.find((tree) => tree.ownerId === user.id);
   const [calendarEvents, milestones] = selectedTree
@@ -67,9 +69,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   ).slice(0, 3);
   const visibility = { private: "Hidden", searchable: "Searchable Only", public: "Public" }[profile.discoverability];
   const familyActivity = [
-    ...moments.map((moment) => ({ kind: "moment" as const, ...moment })),
-    ...bulletins.map((bulletin) => ({ kind: "bulletin" as const, ...bulletin })),
-  ].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id)).slice(0, 5);
+    ...moments.map((moment) => ({ kind: "moment" as const, unread: false, ...moment })),
+    ...bulletins.map((bulletin) => ({ kind: "bulletin" as const, unread: false, ...bulletin })),
+    ...timeCapsules.map((activity) => ({ kind: "time-capsule" as const, unread: activity.readAt === null, ...activity })),
+  ].sort((a, b) => Number(b.unread) - Number(a.unread) ||
+    Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id));
+  const visibleFamilyActivity = [
+    ...familyActivity.filter((activity) => activity.unread),
+    ...familyActivity.filter((activity) => !activity.unread).slice(0, 5),
+  ];
   const frequentVisits = frequentVisitsEnabled()
     ? await getFrequentVisitSections(user.id)
     : null;
@@ -200,9 +208,21 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 ❤️
               </span>
             </div>
-            {familyActivity.length ? (
+            {visibleFamilyActivity.length ? (
               <ol className="mt-4 divide-y divide-white/10">
-                {familyActivity.map((activity) => {
+                {visibleFamilyActivity.map((activity) => {
+                  if (activity.kind === "time-capsule") {
+                    return <li key={`time-capsule-${activity.id}`} className="flex gap-3 py-3">
+                      <span aria-hidden="true" className="text-xl">💌</span>
+                      <div>
+                        <p className="text-sm leading-5 text-slate-300">Someone left you a Cannot Open Until™ Moment{activity.unread ? " · New" : ""}</p>
+                        <Link href={`/cannot-open-until/inbox/${encodeURIComponent(activity.momentId)}`} prefetch={false}
+                          className={`mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>
+                          View Moment
+                        </Link>
+                      </div>
+                    </li>;
+                  }
                   if (activity.kind === "bulletin") {
                     return (
                       <li key={`bulletin-${activity.id}`} className="flex gap-3 py-3">

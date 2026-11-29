@@ -718,7 +718,7 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
     react,
     "react/jsx-runtime": { ...jsxRuntime, jsx: capture(jsxRuntime.jsx), jsxs: capture(jsxRuntime.jsxs) },
     "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
-    "next/navigation": { useRouter: () => ({ refresh: () => { refreshes++; } }) },
+    "next/navigation": { usePathname: () => "/family-calendar", useRouter: () => ({ refresh: () => { refreshes++; } }) },
     "@/app/actions/family-calendar": { loadFamilyFeed: (tree) => new Promise((resolve) => pending.push({ tree, resolve })) },
     "@/app/family-calendar/calendar-forms": { BulletinForm },
     "@/app/family-event-dialog": { default: () => null, openFamilyEvent: (event) => { openedEvent = event; } },
@@ -736,7 +736,7 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
   });
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   render();
-  effects[0]();
+  effects[1]();
   assert.equal(dialog.open, true);
   assert.equal(pending[0].tree, "one");
   pending[0].resolve(data("one", [{ id: "note", authorName: "Enrique", createdAt: "2026-11-19T19:21:00Z", message: "Hello family" }], [
@@ -745,7 +745,7 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
   ]));
   await settle();
   let html = render();
-  effects[1]();
+  effects[2]();
   assert.equal(scrolled, "bulletin-note");
   assert.match(html, /Enrique[\s\S]*?dateTime="2026-11-19T19:21:00Z"[\s\S]*?Hello family/);
   assert.match(html, /href="\/dashboard"[^>]*>View My Legacy™<\/a>/);
@@ -784,16 +784,110 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
   await settle();
   render();
   assert.equal(controls.find((control) => control.type === BulletinForm).treeId, "two");
-  controls.find((control) => control.type === "button" && control.children === "Family Feed™").onClick();
+  controls.find((control) => control.type === "button" && Array.isArray(control.children) && control.children[0] === "Family Feed™").onClick();
   pending.at(-1).resolve({ error: "Sign in to view Family Feed™.", signIn: true });
   await settle();
   assert.match(render(), /href="\/login"[^>]*>Sign In/);
-  controls.find((control) => control.type === "button" && control.children === "Family Feed™").onClick();
+  controls.find((control) => control.type === "button" && Array.isArray(control.children) && control.children[0] === "Family Feed™").onClick();
   pending.at(-1).resolve({ trees: [], selectedTreeId: null, bulletins: [] });
   await settle();
   assert.match(render(), /Create or join a .*Legacy Tree™/);
   controls.find((control) => control.type === "dialog").onKeyDown({ key: "Escape" });
   assert.equal(dialog.open, false);
+});
+
+test("Family Feed badge refreshes when delivery activity changes and reports failures", async () => {
+  const states = [], refs = [], effects = [], listeners = {};
+  let stateIndex = 0, refIndex = 0, count = 1, fail = false, refreshes = 0;
+  const react = {
+    useState(initial) {
+      const index = stateIndex++;
+      if (!(index in states)) states[index] = initial;
+      return [states[index], (value) => { states[index] = value; }];
+    },
+    useRef(initial) {
+      const index = refIndex++;
+      if (!(index in refs)) refs[index] = { current: initial };
+      return refs[index];
+    },
+    useCallback: (callback) => callback,
+    useEffect: (effect) => { effects.push(effect); },
+  };
+  const component = loadModule("app/family-feed.tsx", {
+    react, "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ children }) => React.createElement("a", null, children) },
+    "next/navigation": { usePathname: () => "/dashboard", useRouter: () => ({ refresh: () => { refreshes++; } }) },
+    "@/app/actions/family-calendar": { loadFamilyFeed: async () => ({}) },
+    "@/app/family-calendar/calendar-forms": { BulletinForm: () => null },
+    "@/app/family-event-dialog": { default: () => null, openFamilyEvent() {} },
+  }, {
+    window: { setInterval: () => 1, clearInterval() {}, addEventListener: (name, fn) => { listeners[name] = fn; }, removeEventListener() {} },
+    document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
+    fetch: async () => ({ ok: !fail, status: 500, json: async () => ({ count, revision: String(count) }) }),
+    console: { error() {} },
+  }).default;
+  const render = () => {
+    stateIndex = 0; refIndex = 0; effects.length = 0;
+    return renderToStaticMarkup(component({}));
+  };
+  render();
+  const cleanup = effects[0]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(render(), /Family Feed™<span[^>]*>\(1\)/);
+  assert.equal(refreshes, 1);
+  count = 0;
+  listeners["nsg:family-activity-changed"]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.doesNotMatch(render(), /\(1\)/);
+  fail = true;
+  listeners.focus();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(render(), /Updates unavailable/);
+  cleanup();
+});
+
+test("opening a received Moment marks its activity read and refreshes the badge", async () => {
+  const states = [], effects = [], controls = [];
+  let stateIndex = 0, calls = 0, events = 0, fail = true;
+  const react = {
+    useState(initial) {
+      const index = stateIndex++;
+      if (!(index in states)) states[index] = initial;
+      return [states[index], (value) => { states[index] = value; }];
+    },
+    useCallback: (callback) => callback,
+    useEffect: (effect) => { effects.push(effect); },
+    startTransition: (callback) => { void callback(); },
+  };
+  const capture = (factory) => (type, props, key) => {
+    if (type === "button") controls.push(props);
+    return factory(type, props, key);
+  };
+  const component = loadModule("app/cannot-open-until/inbox/[id]/mark-activity-read.tsx", {
+    react, "react/jsx-runtime": { ...jsxRuntime, jsx: capture(jsxRuntime.jsx), jsxs: capture(jsxRuntime.jsxs) },
+    "@/app/actions/family-activity": { markTimeCapsuleActivityRead: async (id) => {
+      assert.equal(id, "activity");
+      calls++;
+      if (fail) throw new Error("failed");
+    } },
+  }, {
+    window: { dispatchEvent: (event) => { assert.equal(event.type, "nsg:family-activity-changed"); events++; } },
+    Event, console: { error() {} },
+  }).default;
+  const render = () => {
+    stateIndex = 0; effects.length = 0; controls.length = 0;
+    return renderToStaticMarkup(component({ notificationId: "activity" }));
+  };
+  render();
+  effects[0]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(render(), /could not be marked as read/);
+  fail = false;
+  controls[0].onClick();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(render(), "");
+  assert.equal(calls, 2);
+  assert.equal(events, 1);
 });
 
 test("family calendar authorization, consent and live imports in disposable PostgreSQL", {

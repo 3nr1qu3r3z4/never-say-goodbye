@@ -347,6 +347,7 @@ export async function markLivesNotificationsRead() {
         updated_at = ${now}
     WHERE recipient_user_id = ${user.id}
       AND read_at IS NULL
+      AND type <> 'cannot_open_until_received'
   `;
   revalidatePath("/connected-lives");
   revalidatePath("/dashboard");

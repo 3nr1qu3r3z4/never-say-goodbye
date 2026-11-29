@@ -98,6 +98,26 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
       return { actions, archive, creator, access };
     };
     const one = build(a), two = build(b), viewer = build(read, "recipient"), otherViewer = build(read, "other");
+    const markActivity = moduleFor("app\\actions\\family-activity.ts", {
+      "next/cache": { revalidatePath() {} },
+      "@/lib/auth": { requireUser: async () => ({ id: "recipient" }) },
+      "@/lib/db": { getSql: () => dbAdapter(b) },
+      "@/lib/cannot-open-until": viewer.access,
+    });
+    await a.query(`INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
+      VALUES ('activity-race', 'owner', 'cannot-open-until', 'Private', 'Secret', 'private', '2026', '2026');
+      SELECT activate_recipient_time_capsule('owner', 'activity-race', 'current', 'recipient', NULL, 'UTC', NULL, 60)`);
+    const oldActivity = (await read.query("SELECT id FROM notifications WHERE related_entity_id = 'activity-race'")).rows[0].id;
+    await a.query("BEGIN");
+    await a.query("UPDATE cannot_open_until_settings SET recipient_user_id = NULL WHERE moment_id = 'activity-race'");
+    await a.query("UPDATE cannot_open_until_settings SET recipient_user_id = 'recipient' WHERE moment_id = 'activity-race'");
+    const staleRead = markActivity.markTimeCapsuleActivityRead(oldActivity);
+    await assertWaiting(staleRead);
+    await a.query("COMMIT");
+    await staleRead;
+    const renewedActivity = (await read.query("SELECT id, read_at FROM notifications WHERE related_entity_id = 'activity-race'")).rows[0];
+    assert.notEqual(renewedActivity.id, oldActivity);
+    assert.equal(renewedActivity.read_at, null);
     const photoData = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
     await a.query(`INSERT INTO moment_videos (id, user_id, pathname, filename, content_type, size_bytes, state)
       VALUES ('video', 'owner', 'video-path', 'video.mp4', 'video/mp4', 4, 'ready');
@@ -141,8 +161,12 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
     }), { params: Promise.resolve({ id: "created" }) });
     assert.ok((await one.creator.publishMoment("cannot-open-until", "", draft)).success);
     assert.equal((await a.query("SELECT COUNT(*)::int AS count FROM cannot_open_until_settings WHERE moment_id = 'created' AND status = 'active'")).rows[0].count, 1);
+    const delivery = (await a.query("SELECT id, read_at FROM notifications WHERE related_entity_id = 'created'")).rows[0];
+    assert.ok(delivery.id);
+    assert.equal(delivery.read_at, null);
     const activation = form({ id: "created", recipient: "recipient", date: "2099-01-01", time: "00:00", timezone: "UTC" });
     assert.ok((await one.actions.activateTimeCapsule({}, activation)).success);
+    assert.equal((await a.query("SELECT id FROM notifications WHERE related_entity_id = 'created'")).rows[0].id, delivery.id);
     const locked = await viewer.access.getReceivedTimeCapsule("recipient", "created");
     assert.equal(locked.released, false);
     assert.equal(locked.title, "Future");

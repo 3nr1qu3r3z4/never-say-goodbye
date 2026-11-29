@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { cannotOpenUntilEnabled, getAccessibleTimeCapsule, getReceivedTimeCapsule } from "@/lib/cannot-open-until";
 import { formatTimeCapsuleInstant } from "@/lib/time-capsule-schedule";
+import { getTimeCapsuleActivity } from "@/lib/family-activity";
 import LockedCountdown from "./locked-countdown";
+import MarkActivityRead from "./mark-activity-read";
 
 export const instant = false;
 
@@ -16,8 +18,10 @@ export default async function ReceivedTimeCapsulePage({ params }: { params: Prom
   if (!listing) notFound();
   const moment = listing.released ? await getAccessibleTimeCapsule(user.id, id) : null;
   if (listing.released && !moment) notFound();
+  const activity = await getTimeCapsuleActivity(user.id, id);
   return <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-10 text-slate-100 sm:px-8 sm:py-14">
     <article className="mx-auto max-w-3xl">
+      <MarkActivityRead notificationId={activity.find((item) => item.readAt === null)?.id ?? null} />
       <Link href="/cannot-open-until/inbox" className="text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline">Received Moments</Link>
       <h1 className="mt-8 break-words font-serif text-4xl text-white">{listing.title}</h1>
       <p className="mt-3 text-sm text-slate-400">From {listing.sender}</p>

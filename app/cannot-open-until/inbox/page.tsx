@@ -18,7 +18,7 @@ export default async function TimeCapsuleInboxPage() {
       <p className="mt-4 leading-7 text-slate-300">Moments shared with you appear here. Their contents remain private until they are released.</p>
       {moments.length ? <ul className="mt-8 space-y-3">{moments.map((moment) =>
         <li key={moment.id} className={`rounded-2xl border ${restrictedMomentBorder} bg-white/[0.03] p-5`}>
-          <Link href={`/cannot-open-until/inbox/${encodeURIComponent(moment.id)}`} className="break-words font-semibold text-[color:var(--nsg-accent-light)] hover:underline">{moment.title}</Link>
+          <Link href={`/cannot-open-until/inbox/${encodeURIComponent(moment.id)}`} prefetch={false} className="break-words font-semibold text-[color:var(--nsg-accent-light)] hover:underline">{moment.title}</Link>
           <p className="mt-2 text-sm text-slate-300">From {moment.sender}</p>
           <p className="mt-1 text-sm text-slate-400">{moment.released ? "Released" : "Locked"} · Opens: {formatTimeCapsuleInstant(moment.unlockAt, moment.releaseTimezone) ?? "Open time unavailable"} ({moment.releaseTimezone})</p>
         </li>)}</ul> : <p className="mt-8 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-sm text-slate-400">No Cannot Open Until™ Moments are available to you.</p>}

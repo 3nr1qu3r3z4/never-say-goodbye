@@ -77,6 +77,7 @@ export async function getDashboardData(
     sql`SELECT COUNT(*)::int AS count
         FROM notifications
         WHERE recipient_user_id = ${user.id}
+          AND type <> 'cannot_open_until_received'
           AND read_at IS NULL`,
     sql`SELECT COUNT(*)::int AS count FROM future_moment_makers WHERE owner_user_id = ${user.id} AND status != 'archived' AND archived_at IS NULL`,
     sql`SELECT COUNT(*)::int AS count FROM drafts WHERE user_id = ${user.id}`,

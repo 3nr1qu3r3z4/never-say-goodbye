@@ -330,6 +330,8 @@ test("recipient pages show only metadata while locked and reauthorize released c
     "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
     "./locked-countdown": { default: ({ unlockAt }) => React.createElement("p", null, `Countdown to ${unlockAt}`) },
+    "./mark-activity-read": { default: () => null },
+    "@/lib/family-activity": { getTimeCapsuleActivity: async () => [] },
     "@/lib/moment-card-style": { restrictedMomentBorder: "border-[#d8a35b]/50" },
     "@/lib/time-capsule-schedule": { formatTimeCapsuleInstant: (instant) => instant.slice(0, 10) },
     "@/lib/auth": { requireUser: async () => ({ id: "recipient" }) },

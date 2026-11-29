@@ -171,7 +171,13 @@ private, single-use claim links that expire after seven days and require the
 Moment owner's approval. Recipients sign in before requesting a claim; if they
 need to sign in or register first, they must reopen the link. Links are created
 and shared manually per Moment. Access ends on disconnection or archive.
-No email or in-app assignment notifications are provided. The founder and
+Apply migration 042 before deploying recipient awareness. New active deliveries
+and approved claims create a recipient-only activity without revealing locked
+content. Existing deliveries are not backfilled. The Family Feed badge refreshes
+every 30 seconds while the page is visible and on focus; opening the
+recipient's Moment marks that activity read. Revoked or archived deliveries are
+excluded. No assignment email is sent.
+The founder and
 recipient verified a production journey with story, photo, audio, video, and
 scheduled release. Unauthorized access and additional recipient types still
 need production verification before public launch.
@@ -315,7 +321,8 @@ include one MP3, M4A, or WAV audio file up to 100 MiB, alone or with other
 content. Playback depends on browser codec support. Older filename-only audio
 selections must be uploaded again; published moments cannot currently be edited.
 Cannot Open Until™ supports scheduled opening and Future Moment Maker recipients
-behind its disabled-by-default rollout flag; it does not send notifications.
+behind its disabled-by-default rollout flag. Eligible new deliveries appear as
+recipient-only in-app activity; email notifications are not sent.
 
 ### Video and audio deployment
 
@@ -352,6 +359,8 @@ to read or post shout-outs of up to 300 characters; only current members of that
 tree can access them. Shout-outs include their author and timestamp and appear
 in Moments in the Making. Family Updates appear here across accessible trees,
 independently of the shout-out tree selector. Posting does not send email notifications.
+The unread badge currently counts accessible Cannot Open Until™ delivery
+activities, not shout-outs or calendar updates.
 Add new public, marketing, or example routes to the exclusions in
 `app/global-family-feed.tsx`.
 

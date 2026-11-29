@@ -152,7 +152,7 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
   const page = loadModule("app/dashboard/page.tsx", {
     react: React,
     "react/jsx-runtime": jsxRuntime,
-    "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
+    "next/link": { default: (props) => React.createElement("a", { ...props, prefetch: undefined }) },
     "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) },
     "@/lib/auth": { requireUser: async () => {
       if (preview.unauthenticated) throw new Error("Not authenticated");
@@ -169,6 +169,7 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
       assert.equal(id, "owner");
       return familyActivity;
     } },
+    "@/lib/family-activity": { getTimeCapsuleActivity: async () => preview.timeCapsules ?? [] },
     "@/lib/family-calendar-data": {
       getFamilyBulletins: async () => bulletins,
       getCalendarSettings: async (id) => { assert.equal(id, "owner"); return { trees: preview.trees ?? [] }; },
@@ -315,6 +316,17 @@ test("family bulletins share the recent activity limit and link to their calenda
   assert.match(feed, /href="\/family-calendar\?tree=family#bulletin-bulletin"[^>]*>View Shout-Out/);
   assert.equal((feed.match(/<li /g) ?? []).length, 5);
   assert.doesNotMatch(feed, /href="\/moments\/m0"/);
+});
+
+test("unread Cannot Open Until activity appears before recent activity without protected content", async () => {
+  const data = { counts: { sharedMoments: 0, personalMoments: 0, connectedLives: 0, newLivesRequests: 0,
+    unreadLivesNotifications: 0, futureMomentMakers: 0, drafts: 0 }, recentActivity: [] };
+  const html = renderToStaticMarkup(await loadDashboard(data, false, [], [], {
+    timeCapsules: [{ id: "notification", momentId: "private/id", readAt: null, createdAt: "2026-01-01" }],
+  })());
+  assert.match(html, /Someone left you a Cannot Open Until™ Moment · New/);
+  assert.match(html, /href="\/cannot-open-until\/inbox\/private%2Fid"/);
+  assert.doesNotMatch(html, /secret story/);
 });
 
 test("Moments in the Making shows shared media, relative time and moment links", async () => {

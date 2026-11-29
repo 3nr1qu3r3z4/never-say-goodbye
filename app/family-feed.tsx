@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { loadFamilyFeed } from "@/app/actions/family-calendar";
 import { BulletinForm } from "@/app/family-calendar/calendar-forms";
 import FamilyEventDialog, { openFamilyEvent } from "@/app/family-event-dialog";
@@ -24,14 +24,58 @@ export function FamilyFeedLink({ treeId, bulletinId, className }: { treeId: stri
 
 export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTree?: boolean }) {
   const router = useRouter();
+  const pathname = usePathname();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const requestId = useRef(0);
   const lastTreeId = useRef<string | null>(null);
+  const activityRevision = useRef<string | null>(null);
+  const [unreadCount, setUnreadCount] = useState<number | null>(null);
+  const [activityError, setActivityError] = useState(false);
   const [data, setData] = useState<FeedData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [signIn, setSignIn] = useState(false);
   const [target, setTarget] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let request = 0;
+    async function refreshActivity() {
+      if (document.visibilityState === "hidden") return;
+      const current = ++request;
+      try {
+        const response = await fetch("/api/family-activity", { cache: "no-store" });
+        if (!response.ok) throw new Error(`Family activity request failed (${response.status}).`);
+        const data: { count: number; revision: string } = await response.json();
+        if (!active || current !== request) return;
+        if (!Number.isInteger(data.count) || data.count < 0 || typeof data.revision !== "string") {
+          throw new Error("Family activity response is invalid.");
+        }
+        const changed = activityRevision.current !== null && activityRevision.current !== data.revision;
+        const initialUnread = activityRevision.current === null && data.count > 0;
+        activityRevision.current = data.revision;
+        setUnreadCount(data.count);
+        setActivityError(false);
+        if (pathname === "/dashboard" && (changed || initialUnread)) router.refresh();
+      } catch (error) {
+        if (!active || current !== request) return;
+        console.error("Could not load family activity.", error);
+        setActivityError(true);
+      }
+    }
+    void refreshActivity();
+    const timer = window.setInterval(refreshActivity, 30_000);
+    window.addEventListener("focus", refreshActivity);
+    window.addEventListener("nsg:family-activity-changed", refreshActivity);
+    document.addEventListener("visibilitychange", refreshActivity);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshActivity);
+      window.removeEventListener("nsg:family-activity-changed", refreshActivity);
+      document.removeEventListener("visibilitychange", refreshActivity);
+    };
+  }, [pathname, router]);
 
   const load = useCallback(async (treeId: string | null) => {
     const request = ++requestId.current;
@@ -115,6 +159,8 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
     <>
       <button type="button" onClick={() => open(null)} className="fixed bottom-5 right-5 z-40 min-h-12 rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
         Family Feed™
+        {unreadCount !== null && unreadCount > 0 && <span className="ml-1">({unreadCount})</span>}
+        {activityError && <span className="ml-1 text-xs text-rose-300">Updates unavailable</span>}
       </button>
       <dialog ref={dialogRef} aria-labelledby="family-feed-heading"
         onClose={() => { requestId.current++; setTarget(null); }}
