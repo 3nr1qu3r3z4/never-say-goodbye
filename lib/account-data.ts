@@ -11,7 +11,6 @@ export type DashboardData = {
     personalMoments: number;
     connectedLives: number;
     newLivesRequests: number;
-    unreadLivesNotifications: number;
     futureMomentMakers: number;
     drafts: number;
   };
@@ -52,7 +51,6 @@ export async function getDashboardData(
     personalCounts,
     connectedCounts,
     newLivesRequestCounts,
-    unreadLivesNotificationCounts,
     futureCounts,
     draftCounts,
     futureMomentMakers,
@@ -74,11 +72,6 @@ export async function getDashboardData(
         WHERE n.recipient_user_id = ${user.id}
           AND n.type = 'connected_lives_request'
           AND n.read_at IS NULL`,
-    sql`SELECT COUNT(*)::int AS count
-        FROM notifications
-        WHERE recipient_user_id = ${user.id}
-          AND type <> 'cannot_open_until_received'
-          AND read_at IS NULL`,
     sql`SELECT COUNT(*)::int AS count FROM future_moment_makers WHERE owner_user_id = ${user.id} AND status != 'archived' AND archived_at IS NULL`,
     sql`SELECT COUNT(*)::int AS count FROM drafts WHERE user_id = ${user.id}`,
     sql`
@@ -145,7 +138,6 @@ export async function getDashboardData(
     personalMoments: count(personalCounts),
     connectedLives: count(connectedCounts),
     newLivesRequests: count(newLivesRequestCounts),
-    unreadLivesNotifications: count(unreadLivesNotificationCounts),
     futureMomentMakers: count(futureCounts),
     drafts: count(draftCounts),
   };

@@ -398,7 +398,8 @@ test("My Legacy keeps requested quick actions and retains request and update lin
     futureMomentMakers: [],
     recentActivity: [],
   };
-  const dashboard = loadDashboard(data);
+  const preview = { unreadActivity: [] };
+  const dashboard = loadDashboard(data, false, [], [], preview);
   for (const [requests, updates, expected] of [
     [0, 0, null],
     [1, 2, "1 New Request"],
@@ -407,7 +408,9 @@ test("My Legacy keeps requested quick actions and retains request and update lin
     [0, 2, "2 New Updates"],
   ]) {
     data.counts.newLivesRequests = requests;
-    data.counts.unreadLivesNotifications = updates;
+    preview.unreadActivity = Array.from({ length: updates }, (_, i) => ({
+      id: `update-${i}`, type: "connected_lives_accepted", entityId: `connection-${i}`, createdAt: "2026-01-01",
+    }));
     const html = renderToStaticMarkup(await dashboard());
     const card = html.match(/<section aria-labelledby="moments-in-the-making-heading"[\s\S]*?<\/section>/)?.[0];
     assert.ok(card);
@@ -437,6 +440,10 @@ test("My Legacy keeps requested quick actions and retains request and update lin
       assert.doesNotMatch(card, /href="\/connected-lives"/);
     }
   }
+  data.counts.newLivesRequests = 0;
+  preview.unreadActivity = [{ id: "personal", type: "personal_moment_received", entityId: "moment", createdAt: "2026-01-01" }];
+  const html = renderToStaticMarkup(await dashboard());
+  assert.doesNotMatch(html, />1 New Update<\/a>/);
 });
 
 test("dashboard links accessible Personal Moments after their activity is read", async () => {

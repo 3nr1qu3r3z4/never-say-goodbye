@@ -85,6 +85,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     ...familyActivity.filter((activity) => activity.unread),
     ...familyActivity.filter((activity) => !activity.unread).slice(0, 5),
   ];
+  const unreadConnectionUpdates = unreadActivity.filter((activity) =>
+    activity.type === "connected_lives_accepted" || activity.type === "connected_lives_declined").length;
   const frequentVisits = frequentVisitsEnabled()
     ? await getFrequentVisitSections(user.id)
     : null;
@@ -294,11 +296,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <p className="mt-1">Create a memory, share a photo, or upload a video to start building your family&apos;s story.</p>
               </div>
             )}
-            {(data.counts.newLivesRequests > 0 || data.counts.unreadLivesNotifications > 0) && (
+            {(data.counts.newLivesRequests > 0 || unreadConnectionUpdates > 0) && (
               <Link href="/connected-lives" className={`mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>
                 {data.counts.newLivesRequests > 0
                   ? `${data.counts.newLivesRequests} ${data.counts.newLivesRequests === 1 ? "New Request" : "New Requests"}`
-                  : `${data.counts.unreadLivesNotifications} ${data.counts.unreadLivesNotifications === 1 ? "New Update" : "New Updates"}`}
+                  : `${unreadConnectionUpdates} ${unreadConnectionUpdates === 1 ? "New Update" : "New Updates"}`}
               </Link>
             )}
           </section>
