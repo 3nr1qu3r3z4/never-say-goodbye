@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
+import { personalMomentSendingEnabled } from "@/lib/personal-moments-enabled";
 import MomentEditor from "../moment-editor";
 
 export const metadata: Metadata = {
@@ -9,6 +10,6 @@ export const metadata: Metadata = {
 export const instant = false;
 
 export default async function PersonalMomentPage() {
-  await requireUser();
-  return <MomentEditor kind="personal" />;
+  const user = await requireUser();
+  return <MomentEditor kind="personal" personalSendingEnabled={personalMomentSendingEnabled(user.id)} />;
 }

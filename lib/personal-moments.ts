@@ -1,0 +1,34 @@
+import "server-only";
+
+import { getSql } from "@/lib/db";
+
+export type PersonalMoment = {
+  id: string;
+  title: string;
+  story: string;
+  tags: string;
+  writtenMessage: string | null;
+  authorName: string;
+  recipientName: string;
+  isAuthor: boolean;
+  createdAt: string;
+};
+
+export async function getPersonalMoments(viewerId: string, momentId: string | null = null) {
+  const sql = getSql();
+  return await sql`
+    SELECT m.id, m.title, m.story, m.tags,
+      m.details_json::jsonb ->> 'writtenMessage' AS "writtenMessage",
+      author.display_name AS "authorName", recipient.display_name AS "recipientName",
+      (m.user_id = ${viewerId}) AS "isAuthor", m.created_at AS "createdAt"
+    FROM moments m JOIN personal_moment_recipients r ON r.moment_id = m.id
+    JOIN users author ON author.id = m.user_id
+    JOIN users recipient ON recipient.id = r.recipient_user_id
+    WHERE (${momentId}::text IS NULL OR m.id = ${momentId})
+      AND m.kind = 'personal' AND m.audience = 'private' AND m.archived_at IS NULL
+      AND m.access_code_hash IS NULL AND m.content_json::jsonb <@ '["written"]'::jsonb
+      AND COALESCE(m.details_json::jsonb ->> 'photoData', '') = ''
+      AND (m.user_id = ${viewerId} OR personal_moment_recipient_has_access(m.id, ${viewerId}))
+    ORDER BY m.created_at DESC, m.id DESC
+  ` as PersonalMoment[];
+}

@@ -16,7 +16,7 @@ export type TimeCapsuleActivity = {
 export type FamilyFeedActivity = {
   id: string;
   type: "cannot_open_until_received" | "connected_lives_request" | "connected_lives_accepted" |
-    "connected_lives_declined" | "family_shout_out" | "family_update" | "shared_moment";
+    "connected_lives_declined" | "family_shout_out" | "family_update" | "shared_moment" | "personal_moment_received";
   entityId: string;
   createdAt: string;
   message: string;
@@ -39,7 +39,7 @@ export async function getUnreadFamilyFeedActivity(userId: string): Promise<Famil
       AND n.related_entity_type = 'family_bulletin' AND b.id = n.related_entity_id
     LEFT JOIN family_event_updates e ON n.type = 'family_update'
       AND n.related_entity_type = 'family_event_update' AND e.id = n.related_entity_id
-    LEFT JOIN moments m ON n.type IN ('shared_moment', 'cannot_open_until_received')
+    LEFT JOIN moments m ON n.type IN ('shared_moment', 'cannot_open_until_received', 'personal_moment_received')
       AND n.related_entity_type = 'moment' AND m.id = n.related_entity_id
     LEFT JOIN users author ON author.id = m.user_id
     LEFT JOIN connected_lives cl ON n.type IN ('connected_lives_request', 'connected_lives_accepted', 'connected_lives_declined')
@@ -53,6 +53,8 @@ export async function getUnreadFamilyFeedActivity(userId: string): Promise<Famil
         AND m.kind = 'cannot-open-until' AND m.archived_at IS NULL AND EXISTS (
           SELECT 1 FROM cannot_open_until_settings s WHERE s.moment_id = m.id
             AND s.status = 'active' AND s.recipient_user_id = ${userId}))
+      OR (n.type = 'personal_moment_received' AND m.user_id = n.actor_user_id
+        AND personal_moment_recipient_has_access(m.id, ${userId}))
       OR (n.type = 'connected_lives_request' AND n.created_at >= (
           SELECT to_char(applied_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
           FROM schema_migrations WHERE version = '043_family_feed_activity') AND cl.status = 'pending'

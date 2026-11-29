@@ -170,6 +170,7 @@ test("publishing links only an accessible placeholder and preserves audience", a
       "@/lib/password": { hashSecret: async () => "hash" },
       "@/lib/profile-photo": { validatePhoto: (value) => value },
       "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
+      "@/lib/personal-moments-enabled": { personalMomentSendingEnabled: () => false },
       "@/lib/time-capsule-schedule": loadModule("lib/time-capsule-schedule.ts", {}),
     });
     const result = await actions.publishMoment("shared", "", {

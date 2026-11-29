@@ -3,6 +3,42 @@
 Never Say Goodbye is a Moment Maker platform for preserving stories, moments,
 and family connections.
 
+## Personal Moments: staged recipient delivery
+
+Personal Moment sending is disabled by default; existing drafts may still be
+saved, but new unassigned Personal Moments cannot be published. Apply migrations
+through `045_personal_moment_recipients` before deploying this application:
+the Family Feed query depends on the new database function even while sending is
+disabled. After deployment, set `PERSONAL_MOMENT_PREVIEW_USER_IDS` to a
+comma-separated list of approved sender account IDs for founder testing.
+`PERSONAL_MOMENT_SENDING_ENABLED=true` enables sending for all accounts; do not
+enable it until rollout is approved. Recipients can view delivered Moments
+without being on the sender allowlist, including if sending is later disabled.
+
+Each new delivery has one recipient: an accepted Connected Life or a registered
+account sharing a Legacy Tree with the sender. Eligibility is checked again
+when sending, viewing, counting activity, and marking it read. Removing the
+chosen relationship removes recipient access and unread awareness; restoring it
+restores access and any unread state. The sender retains access to their own
+delivered Moment. Recipient Family Feed activity contains no title or story,
+and opening the Moment clears only that activity.
+
+This phase sends written content only. Existing unassigned Moments are not
+backfilled; existing drafts with media, access codes, or placeholders are not
+silently converted. Media can be explicitly removed from a draft; protected
+drafts remain saved but cannot be sent in this phase. Future Moment Makers,
+Family Placeholder claims, access-code verification, and media delivery remain
+out of scope. `/personal-moments` lists delivered Moments, not legacy unassigned
+ones. This feature remains a launch blocker until founder acceptance testing.
+
+To validate in a safe preview environment, use two test accounts with an
+accepted connection or shared tree. Allowlist the sender, create and send a
+written Personal Moment, then sign in as the recipient. Verify its Family Feed
+badge and Moments in the Making link, open it, and confirm the badge clears.
+Confirm an unrelated account cannot view it; remove the selected relationship
+and confirm recipient access and unread activity disappear. Test both recipient
+types. No production data or flags should be changed without approval.
+
 ## Membership plans
 
 The public `/pricing` page presents the planned Free Legacy, Legacy Plus,

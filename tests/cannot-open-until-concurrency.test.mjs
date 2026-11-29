@@ -94,6 +94,7 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
       const creator = moduleFor("lib\\moment-actions.ts", {
         ...common, "node:crypto": { randomUUID: () => "created" }, "@/lib/password": { hashSecret: async () => "hash" },
         "@/lib/profile-photo": { validatePhoto: (value) => value }, "@/lib/cannot-open-until": access,
+        "@/lib/personal-moments-enabled": { personalMomentSendingEnabled: () => false },
         "@/lib/time-capsule-schedule": moduleFor("lib\\time-capsule-schedule.ts", {}),
       });
       return { actions, archive, creator, access };

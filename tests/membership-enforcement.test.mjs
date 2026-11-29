@@ -75,6 +75,7 @@ test("family-only publication is gated and preserves beta access and saved draft
       "@/lib/password": { hashSecret: async () => "hash" },
       "@/lib/profile-photo": { validatePhoto: (photo) => photo },
       "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
+      "@/lib/personal-moments-enabled": { personalMomentSendingEnabled: () => false },
       "@/lib/time-capsule-schedule": { timeCapsuleDelayMinutes: () => null },
     }, env);
     const initial = load("lib\\moment-types.ts", {}).initialMomentDraft;
@@ -109,6 +110,7 @@ test("family-only publication is gated and preserves beta access and saved draft
       "@/lib/password": { hashSecret: async () => "hash" },
       "@/lib/profile-photo": { validatePhoto: (photo) => photo },
       "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => true },
+      "@/lib/personal-moments-enabled": { personalMomentSendingEnabled: () => false },
       "@/lib/time-capsule-schedule": { timeCapsuleDelayMinutes: () => null },
     }, env);
     const delivered = await directedActions.publishMoment("cannot-open-until", "", {

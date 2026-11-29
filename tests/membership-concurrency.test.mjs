@@ -143,6 +143,7 @@ test("membership writes serialize against competing publication, restoration, ed
           "@/lib/password": { hashSecret: async () => "hash" },
           "@/lib/profile-photo": { validatePhoto: (value) => value },
           "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
+          "@/lib/personal-moments-enabled": { personalMomentSendingEnabled: () => false },
           "@/lib/time-capsule-schedule": { timeCapsuleDelayMinutes: () => null },
         }).publishMoment,
         restore: load("app\\actions\\content-archive.ts", {

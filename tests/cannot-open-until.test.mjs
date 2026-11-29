@@ -282,6 +282,7 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
       if (name === "@/lib/password") return { hashSecret: async () => "hash" };
       if (name === "@/lib/profile-photo") return { validatePhoto: (photo) => photo };
       if (name === "@/lib/cannot-open-until") return exports;
+      if (name === "@/lib/personal-moments-enabled") return { personalMomentSendingEnabled: () => false };
       if (name === "@/lib/time-capsule-schedule") return { timeCapsuleDelayMinutes: () => null };
       throw new Error(`Unexpected import: ${name}`);
     } });
@@ -334,7 +335,7 @@ test("recipient pages show only metadata while locked and reauthorize released c
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
     "./locked-countdown": { default: ({ unlockAt }) => React.createElement("p", null, `Countdown to ${unlockAt}`) },
     "./mark-activity-read": { default: () => null },
-    "@/lib/family-activity": { getTimeCapsuleActivity: async () => [] },
+    "@/lib/family-activity": { getTimeCapsuleActivity: async () => [], getUnreadFamilyFeedActivity: async () => [] },
     "@/lib/moment-card-style": { restrictedMomentBorder: "border-[#d8a35b]/50" },
     "@/lib/time-capsule-schedule": { formatTimeCapsuleInstant: (instant) => instant.slice(0, 10) },
     "@/lib/auth": { requireUser: async () => ({ id: "recipient", timeZone: "UTC" }) },

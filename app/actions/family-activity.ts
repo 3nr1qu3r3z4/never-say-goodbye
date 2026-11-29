@@ -25,6 +25,9 @@ export async function markFamilyFeedActivityRead(notificationId: string) {
         SELECT 1 FROM family_event_updates e JOIN legacy_tree_members member
           ON member.tree_id = e.tree_id AND member.user_id = ${user.id}
         WHERE n.related_entity_type = 'family_event_update' AND e.id = n.related_entity_id))
+      OR (n.type = 'personal_moment_received' AND n.related_entity_type = 'moment'
+        AND EXISTS (SELECT 1 FROM moments m WHERE m.id = n.related_entity_id
+          AND m.user_id = n.actor_user_id AND personal_moment_recipient_has_access(m.id, ${user.id})))
       OR (n.type IN ('connected_lives_request', 'connected_lives_accepted', 'connected_lives_declined')
         AND n.related_entity_type = 'connected_lives' AND EXISTS (
           SELECT 1 FROM connected_lives cl WHERE cl.id = n.related_entity_id AND (

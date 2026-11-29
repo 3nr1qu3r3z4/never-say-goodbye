@@ -34,6 +34,8 @@ export type MomentDraft = {
   relationship: string;
   createRecipient: boolean;
   familyPlaceholderId: string;
+  personalRecipientKind?: "connection" | "family" | "";
+  personalRecipientId?: string;
   timeCapsuleRecipientKind?: TimeCapsuleRecipientKind | "";
   timeCapsuleRecipientId?: string;
   releaseTimezone?: string;
@@ -65,6 +67,8 @@ export const initialMomentDraft: MomentDraft = {
   relationship: "",
   createRecipient: false,
   familyPlaceholderId: "",
+  personalRecipientKind: "connection",
+  personalRecipientId: "",
   timeCapsuleRecipientKind: "",
   timeCapsuleRecipientId: "",
   releaseTimezone: "UTC",

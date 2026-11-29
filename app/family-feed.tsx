@@ -193,6 +193,7 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
           <ul className="mt-3 space-y-3">
             {unreadActivity.map((item) => <li key={item.id} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-4 text-sm">
               <p>{item.type === "cannot_open_until_received" ? "Someone left you a Cannot Open Until™ Moment"
+                : item.type === "personal_moment_received" ? "Someone sent you a Personal Moment"
                 : item.type === "family_shout_out" ? `New family shout-out from ${item.actorName}`
                 : item.type === "family_update" ? `New family update from ${item.actorName}`
                 : item.type === "shared_moment" ? `New Shared Moment from ${item.actorName}`
@@ -202,6 +203,7 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
                   ? <button type="button" className="mt-3 min-h-11 underline" onClick={() => openFamilyEvent({ treeId: item.treeId!, eventId: item.eventId!, date: item.eventDate! })}>View Update</button>
                   : <Link className="mt-3 inline-flex min-h-11 items-center underline"
                     href={item.type === "cannot_open_until_received" ? `/cannot-open-until/inbox/${encodeURIComponent(item.entityId)}`
+                      : item.type === "personal_moment_received" ? `/personal-moments/${encodeURIComponent(item.entityId)}`
                       : item.type === "shared_moment" ? `/moments/${encodeURIComponent(item.entityId)}`
                       : item.type === "connected_lives_request"
                         ? `/connected-lives?activity=${encodeURIComponent(item.id)}#request-${encodeURIComponent(item.entityId)}`

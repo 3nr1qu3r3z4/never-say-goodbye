@@ -41,6 +41,7 @@ test("restricted actions distinguish sign-in from approved-account access", asyn
     "@/lib/auth": { getCurrentUser: async () => user },
     "@/lib/db": { getSql: () => { throw new Error("Unexpected database access"); } },
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
+    "@/lib/personal-moments-enabled": { personalMomentSendingEnabled: () => false },
     "@/lib/profile-photo": { validatePhoto: (photo) => photo },
     "@/lib/password": { hashSecret: async () => "hash" },
     "@/lib/time-capsule-schedule": {},
@@ -245,6 +246,7 @@ test("intended recipients receive locked Moments and claims require owner approv
     const creator = load("lib\\moment-actions.ts", {
       ...common, "node:crypto": crypto, "@/lib/password": { hashSecret: async () => "hash" },
       "@/lib/profile-photo": { validatePhoto: (photo) => photo }, "@/lib/cannot-open-until": access,
+      "@/lib/personal-moments-enabled": { personalMomentSendingEnabled: () => false },
       "@/lib/time-capsule-schedule": load("lib\\time-capsule-schedule.ts", {}),
     });
     const actions = load("app\\actions\\cannot-open-until.ts", {
@@ -481,7 +483,7 @@ test("creation asks for an NSG recipient before content and does not present an 
     "@vercel/blob/client": { upload: noop }, "next/image": { default: () => null },
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { useRouter: () => ({ push() {} }) },
-    "@/lib/moment-actions": { loadMomentDraft: noop, getFamilyPlaceholders: noop, getTimeCapsuleRecipients: noop, publishMoment: noop, saveMomentDraft: noop },
+    "@/lib/moment-actions": { loadMomentDraft: noop, getFamilyPlaceholders: noop, getTimeCapsuleRecipients: noop, getPersonalMomentRecipients: noop, publishMoment: noop, saveMomentDraft: noop },
     "@/app/actions/family-tree": { searchFamilyMomentMakers: noop },
     "@/lib/moment-types": types, "@/lib/prepare-moment-photo": { prepareMomentPhoto: noop },
     "@/lib/time-capsule-schedule": load("lib\\time-capsule-schedule.ts", {}),
@@ -509,6 +511,17 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.match(publicHtml, /Publish Moment/);
   const personalHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal" }));
   assert.match(personalHtml, /Shared Moments and approved Cannot Open Until™ accounts only/);
+  assert.match(personalHtml, /sending is being prepared/);
+  const personalPreview = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", personalSendingEnabled: true }));
+  assert.ok(personalPreview.indexOf("Who is this Moment for?") < personalPreview.indexOf("Your Story"));
+  assert.match(personalPreview, /Connected Life™/);
+  assert.match(personalPreview, /Family member in my Legacy Tree™/);
+  assert.match(personalPreview, /Select one recipient/);
+  assert.match(personalPreview, /Select a recipient before creating your Moment/);
+  assert.match(personalPreview, /id="moment-title" required="" disabled=""/);
+  assert.match(personalPreview, /Sending is currently limited to written Moments/);
+  assert.doesNotMatch(personalPreview, /Require Access Code/);
+  assert.match(personalPreview, /Send Moment/);
   types.initialMomentDraft = { ...types.initialMomentDraft, timeCapsuleReleaseMode: "delay" };
   const delayHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "cannot-open-until", timeCapsuleEnabled: true }));
   for (const label of ["15 Min", "1 Hour", "6 Hours", "12 Hours", "1 Day", "2 Days", "7 Days", "30 Days", "Custom"]) {

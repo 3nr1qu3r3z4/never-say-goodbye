@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { isFounder } from "@/lib/admin";
 import { frequentVisitsEnabled, getFrequentVisitSections } from "@/lib/frequent-visits";
 import { getRecentFamilyActivity, getRecentOwnMoments } from "@/lib/moment-access";
-import { getTimeCapsuleActivity } from "@/lib/family-activity";
+import { getTimeCapsuleActivity, getUnreadFamilyFeedActivity } from "@/lib/family-activity";
 import { getCalendarEvents, getCalendarSettings, getFamilyBulletins } from "@/lib/family-calendar-data";
 import { datedCalendarMilestones, occurrences } from "@/lib/family-calendar";
 import { getTreeMilestones } from "@/lib/tree-milestones-data";
@@ -42,7 +42,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   const successorEnabled = await canManageSuccessor(user.id);
   const transferred = (await searchParams).successor === "transferred" && await hasTransferredSuccessor(user.id);
-  const [data, profile, connections, ownMoments, calendar, moments, bulletins, successor, timeCapsules] = await Promise.all([
+  const [data, profile, connections, ownMoments, calendar, moments, bulletins, successor, timeCapsules, unreadActivity] = await Promise.all([
     getDashboardData(user),
     getLegacyProfile(user.id),
     getLegacyConnections(user.id),
@@ -52,6 +52,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     getFamilyBulletins(user.id, null),
     successorEnabled ? getOwnSuccessor(user.id) : Promise.resolve(null),
     getTimeCapsuleActivity(user.id),
+    getUnreadFamilyFeedActivity(user.id),
   ]);
   const selectedTree = calendar.trees.find((tree) => tree.ownerId === user.id);
   const [calendarEvents, milestones] = selectedTree
@@ -72,6 +73,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     ...moments.map((moment) => ({ kind: "moment" as const, unread: false, ...moment })),
     ...bulletins.map((bulletin) => ({ kind: "bulletin" as const, unread: false, ...bulletin })),
     ...timeCapsules.map((activity) => ({ kind: "time-capsule" as const, unread: activity.readAt === null, ...activity })),
+    ...unreadActivity.filter((activity) => activity.type === "personal_moment_received")
+      .map((activity) => ({ kind: "personal-moment" as const, unread: true, ...activity })),
   ].sort((a, b) => Number(b.unread) - Number(a.unread) ||
     Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id));
   const visibleFamilyActivity = [
@@ -90,6 +93,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         { label: "New Moment", href: "/create-moment" },
         { label: `Drafts (${data.counts.drafts})`, href: "/drafts" },
         { label: "Shared Moments", href: "/moments" },
+        { label: "Personal Moments", href: "/personal-moments" },
         { label: "Shared Moment", href: "/create-moment/shared" },
         { label: "Personal / Protected Moment", href: "/create-moment/personal" },
         { label: "Cannot Open Until™ (scheduled opening)", href: "/create-moment/cannot-open-until" },
@@ -211,6 +215,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             {visibleFamilyActivity.length ? (
               <ol className="mt-4 divide-y divide-white/10">
                 {visibleFamilyActivity.map((activity) => {
+                  if (activity.kind === "personal-moment") {
+                    return <li key={`personal-${activity.id}`} className="flex gap-3 py-3">
+                      <span aria-hidden="true" className="text-xl">💌</span>
+                      <div>
+                        <p className="text-sm leading-5 text-slate-300">Someone sent you a Personal Moment · New</p>
+                        <Link href={`/personal-moments/${encodeURIComponent(activity.entityId)}`} prefetch={false}
+                          className={`mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>
+                          View Moment
+                        </Link>
+                      </div>
+                    </li>;
+                  }
                   if (activity.kind === "time-capsule") {
                     return <li key={`time-capsule-${activity.id}`} className="flex gap-3 py-3">
                       <span aria-hidden="true" className="text-xl">💌</span>

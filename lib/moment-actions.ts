@@ -6,6 +6,7 @@ import { getSql } from "@/lib/db";
 import { hashSecret } from "@/lib/password";
 import { validatePhoto } from "@/lib/profile-photo";
 import { cannotOpenUntilEnabled } from "@/lib/cannot-open-until";
+import { personalMomentSendingEnabled } from "@/lib/personal-moments-enabled";
 import { timeCapsuleDelayMinutes } from "@/lib/time-capsule-schedule";
 import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
 import type {
@@ -52,6 +53,9 @@ function isMomentDraft(value: unknown): value is MomentDraft {
     typeof draft.relationship === "string" &&
     typeof draft.createRecipient === "boolean" &&
     typeof draft.familyPlaceholderId === "string" &&
+    (draft.personalRecipientKind === undefined || draft.personalRecipientKind === "" ||
+      draft.personalRecipientKind === "connection" || draft.personalRecipientKind === "family") &&
+    (draft.personalRecipientId === undefined || typeof draft.personalRecipientId === "string") &&
     (draft.timeCapsuleRecipientKind === undefined || (typeof draft.timeCapsuleRecipientKind === "string" &&
       ["", "current", "future", "placeholder"].includes(draft.timeCapsuleRecipientKind))) &&
     (draft.timeCapsuleRecipientId === undefined || typeof draft.timeCapsuleRecipientId === "string") &&
@@ -160,6 +164,28 @@ export async function getTimeCapsuleRecipients() {
   };
 }
 
+export async function getPersonalMomentRecipients() {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in to choose a recipient." };
+  if (!personalMomentSendingEnabled(user.id)) return { error: "Personal Moment sending is not available yet." };
+  const sql = getSql();
+  const [connections, family] = await sql.transaction([
+    sql`SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
+      JOIN users u ON u.id = CASE WHEN c.owner_user_id = ${user.id} THEN c.connected_user_id ELSE c.owner_user_id END
+      WHERE c.status = 'accepted' AND (c.owner_user_id = ${user.id} OR c.connected_user_id = ${user.id})
+        AND u.id <> ${user.id}
+      ORDER BY name, u.id`,
+    sql`SELECT DISTINCT u.id, u.display_name AS name FROM legacy_tree_members a
+      JOIN legacy_tree_members b ON b.tree_id = a.tree_id JOIN users u ON u.id = b.user_id
+      WHERE a.user_id = ${user.id} AND b.user_id <> ${user.id}
+      ORDER BY name, u.id`,
+  ]);
+  return {
+    connections: connections as { id: string; name: string }[],
+    family: family as { id: string; name: string }[],
+  };
+}
+
 export async function saveMomentDraft(
   kind: MomentKind,
   draftId: string,
@@ -206,12 +232,15 @@ export async function saveMomentDraft(
   }
   const id = draftId || randomUUID();
   const [existing] = (await sql`
-    SELECT kind, access_code_hash AS "accessCodeHash"
+    SELECT kind, access_code_hash AS "accessCodeHash", payload_json AS "payloadJson"
     FROM drafts WHERE id = ${id} AND user_id = ${user.id}
     LIMIT 1
-  `) as { kind: MomentKind; accessCodeHash: string | null }[];
+  `) as { kind: MomentKind; accessCodeHash: string | null; payloadJson: string }[];
   if (draftId && (!existing || existing.kind !== kind)) {
     return { error: "This draft is no longer available. Save it again as a new draft." };
+  }
+  if (kind === "personal" && personalMomentSendingEnabled(user.id) && existing?.accessCodeHash && !draft.accessCodeRequired) {
+    return { error: "This protected draft cannot be changed to an unprotected draft yet. Your saved draft is unchanged." };
   }
 
   let accessCodeHash: string | null = null;
@@ -232,14 +261,18 @@ export async function saveMomentDraft(
     accessCode: "",
   };
   if (existing) {
-    await sql`
+    const updated = await sql`
       UPDATE drafts
       SET title = ${draft.title.slice(0, 200)},
           payload_json = ${JSON.stringify(persistedDraft)},
           access_code_hash = ${accessCodeHash},
           updated_at = ${new Date().toISOString()}
       WHERE id = ${id} AND user_id = ${user.id}
+        AND (${kind !== "personal"} OR (access_code_hash IS NOT DISTINCT FROM ${existing.accessCodeHash}
+          AND payload_json = ${existing.payloadJson}))
+      RETURNING id
     `;
+    if (!updated.length) return { error: "This draft changed or is no longer available. Reload it before saving." };
   } else {
     const now = new Date().toISOString();
     await sql`
@@ -262,6 +295,18 @@ export async function publishMoment(
   if (!user) return { error: "Sign in to publish this moment." };
   if (!isMomentKind(kind) || !isMomentDraft(draft)) {
     return { error: "This moment has invalid data and could not be published." };
+  }
+  if (kind === "personal") {
+    if (!personalMomentSendingEnabled(user.id)) {
+      return { error: "Personal Moment sending is not available yet. You can save your draft." };
+    }
+    if (!draft.personalRecipientId || !["connection", "family"].includes(draft.personalRecipientKind ?? "")) {
+      return { error: "Choose one available recipient for this Personal Moment." };
+    }
+    if (draft.content.some((content) => content !== "written") || draft.photoData || draft.videoUploadId ||
+        draft.audioUploadId || draft.accessCodeRequired || draft.accessCode || draft.familyPlaceholderId) {
+      return { error: "Personal Moment sending currently supports written content without media, access codes, or placeholders. Your draft has not been changed." };
+    }
   }
   const uploadedMediaEnabled = kind === "shared" || (kind === "cannot-open-until" && cannotOpenUntilEnabled(user.id));
   if (!draft.title.trim() || draft.title.length > 200) {
@@ -350,16 +395,19 @@ export async function publishMoment(
 
   const savedDraftRows = draftId
     ? await sql`
-        SELECT kind, access_code_hash AS "accessCodeHash"
+        SELECT kind, access_code_hash AS "accessCodeHash", payload_json AS "payloadJson"
         FROM drafts WHERE id = ${draftId} AND user_id = ${user.id}
         LIMIT 1
       `
     : [];
   const savedDraft = savedDraftRows[0] as
-    | { kind: MomentKind; accessCodeHash: string | null }
+    | { kind: MomentKind; accessCodeHash: string | null; payloadJson: string }
     | undefined;
   if (draftId && (!savedDraft || savedDraft.kind !== kind)) {
     return { error: "This draft is no longer available. Save it and try again." };
+  }
+  if (kind === "personal" && savedDraft?.accessCodeHash) {
+    return { error: "This saved draft has an access code and cannot be sent yet. Your draft has not been changed." };
   }
 
   let accessCodeHash: string | null = null;
@@ -390,6 +438,9 @@ export async function publishMoment(
   };
 
   const statements = [];
+  if (kind === "personal" && draftId && savedDraft) {
+    statements.push(sql`SELECT lock_personal_moment_draft(${user.id}, ${draftId}, ${savedDraft.payloadJson})`);
+  }
   if (sendTimeCapsule) {
     statements.push(sql`SELECT lock_account_time_zone(${user.id}, ${user.timeZone})`);
   }
@@ -466,6 +517,10 @@ export async function publishMoment(
       ${delayMode ? null : draft.releaseDate}::date, ${draft.releaseTimezone},
       ${delayMode ? null : releaseTime}::time, ${delayMinutes}::integer)`);
   }
+  if (kind === "personal") {
+    statements.push(sql`SELECT deliver_personal_moment(
+      ${user.id}, ${momentId}, ${draft.personalRecipientKind}, ${draft.personalRecipientId})`);
+  }
   if (draftId) {
     statements.push(sql`
       DELETE FROM drafts WHERE id = ${draftId} AND user_id = ${user.id}
@@ -487,6 +542,12 @@ export async function publishMoment(
     }
     if (error instanceof Error && error.message.includes("Account time zone changed")) {
       return { error: "Your local time has changed. Please refresh the page and review the opening time." };
+    }
+    if (error instanceof Error && error.message.includes("Personal recipient is unavailable")) {
+      return { error: "That recipient is no longer available. Please choose another recipient." };
+    }
+    if (error instanceof Error && error.message.includes("Personal draft changed")) {
+      return { error: "This draft changed or is no longer available. Reload it before sending." };
     }
     if (error instanceof Error && (error.message.includes("Recipient is unavailable") ||
       error.message.includes("Choose a valid future date") || error.message.includes("Choose a valid time zone") ||

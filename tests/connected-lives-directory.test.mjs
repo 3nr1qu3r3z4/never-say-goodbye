@@ -169,7 +169,10 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
       assert.equal(id, "owner");
       return familyActivity;
     } },
-    "@/lib/family-activity": { getTimeCapsuleActivity: async () => preview.timeCapsules ?? [] },
+    "@/lib/family-activity": {
+      getTimeCapsuleActivity: async () => preview.timeCapsules ?? [],
+      getUnreadFamilyFeedActivity: async () => preview.unreadActivity ?? [],
+    },
     "@/lib/family-calendar-data": {
       getFamilyBulletins: async () => bulletins,
       getCalendarSettings: async (id) => { assert.equal(id, "owner"); return { trees: preview.trees ?? [] }; },
@@ -327,6 +330,18 @@ test("unread Cannot Open Until activity appears before recent activity without p
   assert.match(html, /Someone left you a Cannot Open Until™ Moment · New/);
   assert.match(html, /href="\/cannot-open-until\/inbox\/private%2Fid"/);
   assert.doesNotMatch(html, /secret story/);
+});
+
+test("a Personal Moment appears as private recipient activity with its native link", async () => {
+  const data = { counts: { sharedMoments: 0, personalMoments: 0, connectedLives: 0, newLivesRequests: 0,
+    unreadLivesNotifications: 0, futureMomentMakers: 0, drafts: 0 }, recentActivity: [] };
+  const page = loadDashboard(data, false, [], [], {
+    unreadActivity: [{ id: "n-personal", type: "personal_moment_received", entityId: "personal-1", createdAt: "2026-01-01T00:00:00Z" }],
+  });
+  const html = renderToStaticMarkup(await page());
+  assert.match(html, /Someone sent you a Personal Moment/);
+  assert.match(html, /href="\/personal-moments\/personal-1"/);
+  assert.doesNotMatch(html, /PRIVATE STORY/);
 });
 
 test("Moments in the Making shows shared media, relative time and moment links", async () => {
