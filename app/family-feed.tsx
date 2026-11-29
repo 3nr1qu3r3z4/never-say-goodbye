@@ -168,9 +168,11 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
 
   return (
     <>
-      <button type="button" onClick={() => open(null)} className="fixed bottom-5 right-5 z-40 min-h-12 rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+      <button type="button" onClick={() => open(null)}
+        aria-label={unreadCount !== null && unreadCount > 0 ? `Family Feed™, ${unreadCount} unread ${unreadCount === 1 ? "item" : "items"}${activityError ? ", updates unavailable" : ""}` : undefined}
+        className="fixed bottom-5 right-5 z-40 min-h-12 rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
         Family Feed™
-        {unreadCount !== null && unreadCount > 0 && <span className="ml-1">({unreadCount})</span>}
+        {unreadCount !== null && unreadCount > 0 && <span aria-hidden="true" className="absolute -top-3 left-4">{unreadCount}</span>}
         {activityError && <span className="ml-1 text-xs text-rose-300">Updates unavailable</span>}
       </button>
       <dialog ref={dialogRef} aria-labelledby="family-feed-heading"

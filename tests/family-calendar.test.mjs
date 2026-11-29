@@ -838,10 +838,10 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
     window: { setInterval: () => 1, clearInterval() {}, addEventListener: (name, fn) => { listeners[name] = fn; }, removeEventListener() {} },
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
     fetch: async () => ({ ok: !fail, status: 500, json: async () => ({
-      count, revision: String(count), activity: count ? [{
-        id: "delivery", type: "cannot_open_until_received", entityId: "private",
+      count, revision: String(count), activity: Array.from({ length: count }, (_, index) => ({
+        id: `delivery-${index}`, type: "cannot_open_until_received", entityId: "private",
         message: "Someone left you a Cannot Open Until™ Moment",
-      }] : [],
+      })),
     }) }),
     console: { error() {} },
   }).default;
@@ -852,15 +852,19 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
   render();
   const cleanup = effects[0]();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.match(render(), /Family Feed™<span[^>]*>\(1\)/);
+  assert.match(render(), /aria-label="Family Feed™, 1 unread item"[^>]*>Family Feed™<span aria-hidden="true" class="absolute -top-3 left-4">1<\/span>/);
   assert.match(render(), /Someone left you a Cannot Open Until™ Moment/);
   assert.equal(refreshes, 1);
   states[1] = [{ id: "personal", type: "personal_moment_received", entityId: "personal-1" }];
   assert.match(render(), /<a href="\/personal-moments\/personal-1">Someone sent you a Personal Moment<\/a>/);
+  count = 12;
+  listeners["nsg:family-activity-changed"]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(render(), /aria-label="Family Feed™, 12 unread items"[^>]*>Family Feed™<span aria-hidden="true" class="absolute -top-3 left-4">12<\/span>/);
   count = 0;
   listeners["nsg:family-activity-changed"]();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.doesNotMatch(render(), /\(1\)/);
+  assert.doesNotMatch(render(), /unread items?|class="absolute -top-3 left-4"/);
   fail = true;
   listeners.focus();
   await new Promise((resolve) => setImmediate(resolve));
