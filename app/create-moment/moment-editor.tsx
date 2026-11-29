@@ -763,50 +763,16 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
               </>
             )}
 
-            {kind === "personal" && personalSendingEnabled && <p className="mt-2 text-sm leading-6 text-slate-400">
-              Only you and the selected eligible recipient can view this Moment. Access-code-protected drafts cannot be sent yet and remain saved.
-            </p>}
-            {kind === "personal" && !personalSendingEnabled && (
+            {kind === "personal" && (
               <>
                 <p className="mt-2 text-sm leading-6 text-slate-400">
-                  This Personal Moment stays protected. You may add an access
-                  code as another layer of care.
+                  {personalSendingEnabled
+                    ? "Only you and the selected eligible recipient can view this Moment."
+                    : "This Personal Moment stays private."}
                 </p>
-                <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl border border-[color:var(--nsg-border)]/10 bg-white/[0.02] p-4">
-                  <input
-                    type="checkbox"
-                    checked={draft.accessCodeRequired}
-                    onChange={(event) =>
-                      updateDraft("accessCodeRequired", event.target.checked)
-                    }
-                    className="mt-1 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)]"
-                  />
-                  <span className="text-sm font-medium text-white">
-                    Require Access Code
-                  </span>
-                </label>
-                {draft.accessCodeRequired && (
-                  <div className="mt-4">
-                    <label htmlFor="access-code" className="block text-sm text-slate-300">
-                      Access Code
-                    </label>
-                    <input
-                      id="access-code"
-                      type="password"
-                      autoComplete="new-password"
-                      value={draft.accessCode}
-                      onChange={(event) =>
-                        updateDraft("accessCode", event.target.value)
-                      }
-                      placeholder={
-                        accessCodeSaved
-                          ? "Leave blank to keep your saved access code"
-                          : "Create an access code"
-                      }
-                      className={fieldClassName}
-                    />
-                  </div>
-                )}
+                {(accessCodeSaved || draft.accessCodeRequired) && <p role="status" className="mt-3 text-sm text-amber-300">
+                  This draft has an access code and cannot be sent yet. Its saved protection is retained.
+                </p>}
               </>
             )}
 

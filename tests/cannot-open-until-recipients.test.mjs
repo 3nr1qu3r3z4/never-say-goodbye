@@ -512,6 +512,7 @@ test("creation asks for an NSG recipient before content and does not present an 
   const personalHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal" }));
   assert.match(personalHtml, /Shared Moments and approved Cannot Open Until™ accounts only/);
   assert.match(personalHtml, /sending is being prepared/);
+  assert.doesNotMatch(personalHtml, /Require Access Code|Create an access code/);
   const personalPreview = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", personalSendingEnabled: true }));
   assert.ok(personalPreview.indexOf("Who is this Moment for?") < personalPreview.indexOf("Your Story"));
   assert.match(personalPreview, /Connected Life™/);
@@ -521,7 +522,13 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.match(personalPreview, /id="moment-title" required="" disabled=""/);
   assert.match(personalPreview, /Sending is currently limited to written Moments/);
   assert.doesNotMatch(personalPreview, /Require Access Code/);
+  assert.doesNotMatch(personalPreview, /Access-code-protected drafts cannot be sent/);
   assert.match(personalPreview, /Send Moment/);
+  types.initialMomentDraft = { ...types.initialMomentDraft, accessCodeRequired: true };
+  const protectedPersonal = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", personalSendingEnabled: true }));
+  assert.match(protectedPersonal, /This draft has an access code and cannot be sent yet/);
+  assert.doesNotMatch(protectedPersonal, /Require Access Code/);
+  types.initialMomentDraft = { ...types.initialMomentDraft, accessCodeRequired: false };
   types.initialMomentDraft = { ...types.initialMomentDraft, timeCapsuleReleaseMode: "delay" };
   const delayHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "cannot-open-until", timeCapsuleEnabled: true }));
   for (const label of ["15 Min", "1 Hour", "6 Hours", "12 Hours", "1 Day", "2 Days", "7 Days", "30 Days", "Custom"]) {
