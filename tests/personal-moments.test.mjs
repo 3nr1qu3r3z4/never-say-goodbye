@@ -40,6 +40,24 @@ test("Personal Moments list links the whole accessible sent or received card", a
   assert.match(html, /<a href="\/personal-moments\/received"[^>]*>[\s\S]*?Received[\s\S]*?From Author<\/span><\/a>/);
 });
 
+test("recipient options deduplicate people while retaining relationship-specific drafts", () => {
+  const { personalRecipientOptions, choosePersonalRecipient } = load("lib\\personal-recipient-options.ts", {});
+  const options = personalRecipientOptions({
+    connections: [{ id: "both", name: "Both" }, { id: "connected", name: "Connected" }],
+    family: [{ id: "both", name: "Both" }, { id: "family", name: "Family" }],
+  });
+  assert.deepEqual(Array.from(options, (option) => option.id), ["both", "connected", "family"]);
+  assert.equal(choosePersonalRecipient(options, "both", {}).personalRecipientKind, "connection");
+  assert.equal(choosePersonalRecipient(options, "family", {}).personalRecipientKind, "family");
+  assert.equal(choosePersonalRecipient(options, "both", {
+    personalRecipientId: "both", personalRecipientKind: "family",
+  }).personalRecipientKind, "family");
+  assert.equal(choosePersonalRecipient(options, "connected", {
+    personalRecipientId: "connected", personalRecipientKind: "family",
+  }).personalRecipientKind, "connection");
+  assert.equal(choosePersonalRecipient(options, "unrelated", {}).personalRecipientId, "");
+});
+
 test("personal delivery enforces eligibility, privacy, atomicity and native read state", {
   skip: process.env.CANNOT_OPEN_TEST_PGLITE ? false : "Set CANNOT_OPEN_TEST_PGLITE to an installed PGlite package path.",
 }, async () => {
@@ -156,6 +174,7 @@ test("personal delivery enforces eligibility, privacy, atomicity and native read
     await assert.rejects(page.default({ params }), /not found/);
     await actions.markFamilyFeedActivityRead(unread[0].id);
     assert.equal((await activity.getUnreadFamilyFeedActivity("connected")).length, 1);
+    await db.exec("INSERT INTO legacy_tree_members (tree_id, user_id, joined_at) VALUES ('tree', 'connected', '2026')");
     await db.exec("UPDATE connected_lives SET status = 'declined' WHERE id = 'connection'");
     assert.equal((await access.getPersonalMoments("connected")).length, 0);
     assert.equal((await activity.getUnreadFamilyFeedActivity("connected")).length, 0);

@@ -148,6 +148,7 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
       },
     },
     "@/app/actions/family-tree": { searchFamilyMomentMakers: async () => ({ results: [] }) },
+    "@/lib/personal-recipient-options": loadModule("lib/personal-recipient-options.ts", {}),
     "@/lib/moment-types": { initialMomentDraft: initialDraft },
     "@/lib/time-capsule-schedule": loadModule("lib/time-capsule-schedule.ts", {}),
     "@/lib/prepare-moment-photo": { prepareMomentPhoto: async () => ({}) },

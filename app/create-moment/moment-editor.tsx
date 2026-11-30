@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { upload } from "@vercel/blob/client";
+import { choosePersonalRecipient, personalRecipientOptions } from "@/lib/personal-recipient-options";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -144,6 +145,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
   const [previewNow, setPreviewNow] = useState<number | null>(null);
   const [sendFeedback, setSendFeedback] = useState<"sent" | "awaiting-claim" | "failed" | "uncertain" | null>(null);
   const momentConfig = config[kind];
+  const personalPeople = personalRecipientOptions(personalRecipients);
   const personalRecipientSelected = kind !== "personal" || !personalSendingEnabled ||
     (draft.personalRecipientKind === "family" ? personalRecipients.family : personalRecipients.connections)
       .some((person) => person.id === draft.personalRecipientId);
@@ -479,22 +481,17 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
           {kind === "personal" && (personalSendingEnabled ? (
             <section aria-labelledby="personal-recipient-heading" className={sectionClassName}>
               <StepHeading number="01" id="personal-recipient-heading" title="Who is this Moment for?" />
-              <label className="mt-5 block text-sm text-slate-300">Recipient type
-                <select value={draft.personalRecipientKind || "connection"} className={fieldClassName}
-                  onChange={(event) => setDraft((current) => ({ ...current, personalRecipientKind: event.target.value === "family" ? "family" : "connection", personalRecipientId: "" }))}>
-                  <option value="connection">Connected Life™</option>
-                  <option value="family">Family member in my Legacy Tree™</option>
-                </select>
-              </label>
-              <label className="mt-4 block text-sm text-slate-300">Select one recipient
-                <select required value={draft.personalRecipientId ?? ""} className={fieldClassName}
-                  onChange={(event) => updateDraft("personalRecipientId", event.target.value)}>
+              <label className="mt-5 block text-sm text-slate-300">Who would you like to send this to?
+                <select required value={personalRecipientSelected ? draft.personalRecipientId ?? "" : ""} className={fieldClassName}
+                  onChange={(event) => {
+                    const id = event.target.value;
+                    setDraft((current) => ({ ...current, ...choosePersonalRecipient(personalPeople, id, current) }));
+                  }}>
                   <option value="">Select a person</option>
-                  {(draft.personalRecipientKind === "family" ? personalRecipients.family : personalRecipients.connections).map((person) =>
+                  {personalPeople.map((person) =>
                     <option key={person.id} value={person.id}>{person.name}</option>)}
                 </select>
               </label>
-              <p className="mt-3 text-sm text-slate-400">Choose an accepted Connected Life™ or an account sharing your Legacy Tree™. Access depends on that relationship remaining active.</p>
               {!personalRecipientSelected && <p className="mt-2 text-sm text-slate-400">Select a recipient before creating your Moment.</p>}
             </section>
           ) : <p role="status" className={sectionClassName}>Personal Moment sending is being prepared. You can continue saving drafts, but sending is not available yet.</p>)}
@@ -624,7 +621,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                 </label>
               ))}
             </fieldset>
-            {kind === "personal" && personalSendingEnabled && <p className="mt-3 text-sm text-slate-400">Sending is currently limited to written Moments. Existing media drafts remain saved; remove media explicitly before sending.</p>}
+            {kind === "personal" && personalSendingEnabled && <p className="mt-3 text-sm text-slate-400">Photos, audio, and video are not available for Personal Moment sending yet. Existing media drafts remain saved; remove media before sending.</p>}
 
             {contentOptions
               .filter(

@@ -31,6 +31,11 @@ restores access and any unread state. The sender retains access to their own
 delivered Moment. Recipient Family Feed activity contains no title or story,
 and opening the Moment clears only that activity.
 
+The sender chooses a person from one combined list. A saved draft retains its
+chosen relationship while it remains eligible; new selections prefer an
+accepted connection when both relationship types exist. The stored relationship
+continues to govern access, as in the production Phase 1 release.
+
 This phase sends written content only. Existing unassigned Moments are not
 backfilled; existing drafts with media, access codes, or placeholders are not
 silently converted. Media can be explicitly removed from a draft; protected
