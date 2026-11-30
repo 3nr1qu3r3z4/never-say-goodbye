@@ -3,9 +3,10 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { resetPassword } from "@/app/actions/account-recovery";
 import RecoveryShell from "@/app/account-recovery/recovery-shell";
+import PasswordInput from "@/app/password-input";
 
 const inputClassName =
-  "mt-2 min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
+  "min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
 
 export default function ResetForm() {
   const [state, action, pending] = useActionState(resetPassword, {});
@@ -34,11 +35,11 @@ export default function ResetForm() {
           <input type="hidden" name="token" value={token} />
           <div>
             <label htmlFor="new-password" className="block text-sm text-slate-300">New Password</label>
-            <input id="new-password" name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required className={inputClassName} />
+            <PasswordInput id="new-password" name="password" visibilityLabel="new password" autoComplete="new-password" minLength={8} maxLength={128} required wrapperClassName="mt-2" className={inputClassName} />
           </div>
           <div>
             <label htmlFor="confirm-password" className="block text-sm text-slate-300">Confirm Password</label>
-            <input id="confirm-password" name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} required className={inputClassName} />
+            <PasswordInput id="confirm-password" name="confirmPassword" visibilityLabel="confirm password" autoComplete="new-password" minLength={8} maxLength={128} required wrapperClassName="mt-2" className={inputClassName} />
           </div>
           {state.error && <p role="alert" className="text-sm text-rose-300">{state.error}</p>}
           <button type="submit" disabled={pending} className="min-h-12 w-full rounded-full bg-[color:var(--nsg-accent)] px-6 py-3 text-sm font-semibold text-[color:var(--nsg-background)] transition hover:bg-[color:var(--nsg-accent-hover)] disabled:opacity-70">

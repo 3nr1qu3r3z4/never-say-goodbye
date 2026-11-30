@@ -36,6 +36,7 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}) {
       React.createElement("details", null, React.createElement("summary", { className: summaryClassName }, "Menu"), children) },
     "./first-message": { default: () => null },
     "./protected-moment": { default: () => null },
+    "@/app/password-input": { default: () => null },
     ...overrides,
   };
   vm.runInNewContext(compiled, {
@@ -337,6 +338,66 @@ test("signup lists all roadmap plans but allows only Free Legacy", () => {
     assert.match(input, /disabled=""/);
   }
   assert.match(html, /plan limits are not enforced/);
+});
+
+test("password visibility controls toggle without submitting or changing the entered value", () => {
+  let visible = false;
+  const PasswordInput = loadPage(["app", "password-input.tsx"], null, {
+    react: { useState: () => [visible, (update) => { visible = update(visible); }] },
+  });
+  const props = { id: "confirm-password", name: "confirmPassword", visibilityLabel: "confirm password", value: "example" };
+  let element = PasswordInput(props);
+  let [input, button] = element.props.children;
+  assert.equal(input.props.type, "password");
+  assert.equal(input.props.value, "example");
+  assert.equal(button.props.type, "button");
+  assert.equal(button.props["aria-label"], "Show confirm password");
+  assert.equal(button.props["aria-controls"], "confirm-password");
+  button.props.onClick();
+  element = PasswordInput(props);
+  [input, button] = element.props.children;
+  assert.equal(input.props.type, "text");
+  assert.equal(input.props.value, "example");
+  assert.equal(button.props["aria-label"], "Hide confirm password");
+  button.props.onClick();
+  assert.equal(PasswordInput(props).props.children[0].props.type, "password");
+});
+
+test("authentication forms expose a separate visibility control for each password", () => {
+  const PasswordInput = loadPage(["app", "password-input.tsx"]);
+  const react = {
+    ...React,
+    useActionState: () => [{}, () => {}, false],
+    useState: (initial) => [initial === null ? "test-token" : initial, () => {}],
+    useEffect: () => {},
+    useRef: () => ({ current: false }),
+  };
+  const shared = { react, "@/app/password-input": { default: PasswordInput } };
+  const forms = [
+    {
+      file: ["app", "login", "login-form.tsx"],
+      dependencies: { "@/app/actions/auth": { loginAction: () => {} } },
+      fields: [["login-password", "current-password", "password"]],
+    },
+    {
+      file: ["app", "signup", "signup-form.tsx"],
+      dependencies: { "@/app/actions/auth": { signupAction: () => {} }, "@/app/searchability-warning": { default: () => null } },
+      fields: [["password", "new-password", "password"], ["confirm-password", "new-password", "confirm password"]],
+    },
+    {
+      file: ["app", "reset-password", "reset-form.tsx"],
+      dependencies: { "@/app/actions/account-recovery": { resetPassword: () => {} }, "@/app/account-recovery/recovery-shell": { default: ({ children }) => children } },
+      fields: [["new-password", "new-password", "new password"], ["confirm-password", "new-password", "confirm password"]],
+    },
+  ];
+  for (const { file, dependencies, fields } of forms) {
+    const form = loadPage(file, null, { ...shared, ...dependencies });
+    const html = renderToStaticMarkup(React.createElement(form));
+    for (const [id, autocomplete, label] of fields) {
+      assert.match(html, new RegExp(`<input[^>]*autoComplete="${autocomplete}"[^>]*id="${id}"[^>]*type="password"`));
+      assert.match(html, new RegExp(`<button[^>]*type="button"[^>]*aria-label="Show ${label}"[^>]*aria-controls="${id}"`));
+    }
+  }
 });
 
 test("the discovery showcase link opens John's profile without the message fragment", () => {

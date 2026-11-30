@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { loginAction } from "@/app/actions/auth";
+import PasswordInput from "@/app/password-input";
 
 const inputClassName =
-  "mt-2 min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
+  "min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
 
 export default function LoginForm() {
   const [formState, formAction, isPending] = useActionState(loginAction, {});
@@ -46,7 +47,7 @@ export default function LoginForm() {
                 autoComplete="username"
                 autoCapitalize="none"
                 required
-                className={inputClassName}
+                className={`mt-2 ${inputClassName}`}
               />
               <p className="mt-2 text-xs text-slate-400">
                 You can also sign in with your email address.
@@ -59,12 +60,13 @@ export default function LoginForm() {
               >
                 Password
               </label>
-              <input
+              <PasswordInput
                 id="login-password"
                 name="password"
-                type="password"
+                visibilityLabel="password"
                 autoComplete="current-password"
                 required
+                wrapperClassName="mt-2"
                 className={inputClassName}
               />
             </div>

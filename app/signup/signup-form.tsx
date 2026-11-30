@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import Link from "next/link";
 import { signupAction } from "@/app/actions/auth";
 import SearchabilityWarning from "@/app/searchability-warning";
+import PasswordInput from "@/app/password-input";
 import { membershipPlans, membershipPrice } from "@/lib/membership-plans";
 
 const inputClassName =
@@ -15,29 +16,6 @@ const displayOptions = [
   { value: "custom", label: "Custom Display Name" },
 ] as const;
 
-function PasswordVisibilityIcon({ visible }: { visible: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      className="h-5 w-5"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"
-      />
-      <circle cx="12" cy="12" r="2.5" />
-      {!visible && (
-        <path strokeLinecap="round" d="m4 4 16 16" />
-      )}
-    </svg>
-  );
-}
-
 export default function SignupForm() {
   const [formState, formAction, isPending] = useActionState(signupAction, {});
   const [firstName, setFirstName] = useState("");
@@ -47,8 +25,6 @@ export default function SignupForm() {
   const [displayStyle, setDisplayStyle] =
     useState<(typeof displayOptions)[number]["value"]>("full-name");
   const [selectedPlan, setSelectedPlan] = useState("free");
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [discoverability, setDiscoverability] = useState<"private" | "searchable" | "public">("searchable");
   const [showSearchWarning, setShowSearchWarning] = useState(false);
@@ -193,26 +169,8 @@ export default function SignupForm() {
                 >
                   Password
                 </label>
-                <div className="relative">
-                  <input
-                    id="password"
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="new-password"
-                    minLength={8}
-                    required
-                    className={`${inputClassName} pr-14`}
-                  />
-                  <button
-                    type="button"
-                    aria-label={showPassword ? "Hide Password" : "Show Password"}
-                    aria-pressed={showPassword}
-                    onClick={() => setShowPassword((visible) => !visible)}
-                    className="absolute inset-y-0 right-2 my-auto inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-400 transition hover:bg-white/5 hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]"
-                  >
-                    <PasswordVisibilityIcon visible={showPassword} />
-                  </button>
-                </div>
+                <PasswordInput id="password" name="password" visibilityLabel="password"
+                  autoComplete="new-password" minLength={8} required className={inputClassName} />
               </div>
               <div>
                 <label
@@ -221,30 +179,8 @@ export default function SignupForm() {
                 >
                   Confirm Password
                 </label>
-                <div className="relative">
-                  <input
-                    id="confirm-password"
-                    name="confirmPassword"
-                    type={showConfirmPassword ? "text" : "password"}
-                    autoComplete="new-password"
-                    minLength={8}
-                    required
-                    className={`${inputClassName} pr-14`}
-                  />
-                  <button
-                    type="button"
-                    aria-label={
-                      showConfirmPassword ? "Hide Password" : "Show Password"
-                    }
-                    aria-pressed={showConfirmPassword}
-                    onClick={() =>
-                      setShowConfirmPassword((visible) => !visible)
-                    }
-                    className="absolute inset-y-0 right-2 my-auto inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-400 transition hover:bg-white/5 hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]"
-                  >
-                    <PasswordVisibilityIcon visible={showConfirmPassword} />
-                  </button>
-                </div>
+                <PasswordInput id="confirm-password" name="confirmPassword" visibilityLabel="confirm password"
+                  autoComplete="new-password" minLength={8} required className={inputClassName} />
               </div>
             </div>
           </section>

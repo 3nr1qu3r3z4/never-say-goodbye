@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import PasswordInput from "@/app/password-input";
 
 const accessCode = "JOHN2026";
 
@@ -118,10 +119,10 @@ export default function ProtectedMoment({ title }: { title: string }) {
               >
                 Access Code
               </label>
-              <input
+              <PasswordInput
                 id={inputId}
                 name="accessCode"
-                type="password"
+                visibilityLabel="access code"
                 autoComplete="off"
                 required
                 autoFocus
@@ -132,7 +133,8 @@ export default function ProtectedMoment({ title }: { title: string }) {
                 }}
                 aria-invalid={hasError}
                 aria-describedby={hasError ? errorId : undefined}
-                className="mt-2 min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/70 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20"
+                wrapperClassName="mt-2"
+                className="min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/70 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20"
               />
               {hasError && (
                 <p
