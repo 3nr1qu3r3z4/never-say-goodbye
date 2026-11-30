@@ -45,12 +45,17 @@ types. No production data or flags should be changed without approval.
 
 ## Moments for Us: isolated preview
 
-The discovery page and post-login redirect are disabled unless
-`MOMENTS_FOR_US_ENABLED=true`. Apply migration `046_moments_for_us` to the
-isolated test database before enabling it. For Preview, scope the flag, database
+The discovery page and its default post-login redirect are disabled unless
+`MOMENTS_FOR_US_ENABLED=true`. Apply migrations through `047_default_start_page`
+to the isolated test database before deploying this version. For Preview, scope the flag, database
 connection, and a private Blob store token to the feature branch; do not use
 production storage or change production flags. The existing Personal Moment
 acceptance Preview remains separate.
+
+Legacy Controls lets each user choose Moments for Us, My Legacy, or Family Tree
+as their start page. New and existing accounts default to Moments for Us. When
+that page is disabled, its selection temporarily opens My Legacy instead; the
+saved choice is preserved. These preferences do not change access permissions.
 
 On Vercel, a globally configured `BLOB_STORE_ID` enables OIDC and takes precedence
 over the branch token for server-side Blob operations. For an unconnected

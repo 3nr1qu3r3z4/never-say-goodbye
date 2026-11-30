@@ -7,7 +7,7 @@ import { getSql } from "@/lib/db";
 import { hashSecret, verifySecret } from "@/lib/password";
 import { emailPattern, usernamePattern } from "@/lib/account-validation";
 import { attributeSignup } from "@/lib/site-analytics";
-import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
+import { getUserStartPage } from "@/lib/start-page";
 
 export type AuthFormState = { error?: string };
 
@@ -177,8 +177,9 @@ export async function loginAction(
     return { error: "The username, email, or password is not correct." };
   }
 
+  const startPage = await getUserStartPage(user.id);
   await createSession(user.id);
-  redirect(momentsForUsEnabled() ? "/moments-for-us" : "/dashboard");
+  redirect(startPage);
 }
 
 export async function logoutAction() {

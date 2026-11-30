@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
   membership TEXT NOT NULL CHECK (membership IN ('free', 'tier-2', 'tier-3')),
   site_theme TEXT NOT NULL DEFAULT 'classic',
   time_zone TEXT,
+  default_start_page TEXT NOT NULL DEFAULT 'moments-for-us' CHECK (default_start_page IN ('moments-for-us', 'my-legacy', 'family-tree')),
   account_status TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'inactive', 'memorialized', 'frozen')),
   discoverability TEXT NOT NULL DEFAULT 'searchable' CHECK (discoverability IN ('private', 'searchable', 'public')),
   featured BOOLEAN NOT NULL DEFAULT FALSE,

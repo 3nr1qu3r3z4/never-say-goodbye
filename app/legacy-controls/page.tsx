@@ -3,6 +3,8 @@ import Link from "next/link";
 import { saveLegacyControls } from "@/app/actions/legacy-controls";
 import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
+import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
+import { startPages, type StartPage } from "@/lib/start-page";
 import LegacyControlsSaveNotice from "./save-notice";
 
 export const metadata: Metadata = {
@@ -14,6 +16,7 @@ export const metadata: Metadata = {
 export const instant = false;
 
 type LegacyControlSettings = {
+  defaultStartPage: StartPage;
   discoverability: "private" | "searchable" | "public";
   featured: boolean;
   publicProfilePhoto: boolean;
@@ -87,6 +90,7 @@ export default async function LegacyControlsPage({
   const sql = getSql();
   const [settings] = (await sql`
     SELECT
+      u.default_start_page AS "defaultStartPage",
       COALESCE(to_jsonb(u) ->> 'discoverability', 'searchable') AS discoverability,
       COALESCE((to_jsonb(u) ->> 'featured')::boolean, FALSE) AS featured,
       COALESCE((to_jsonb(u) ->> 'public_profile_photo')::boolean, TRUE) AS "publicProfilePhoto",
@@ -146,6 +150,31 @@ export default async function LegacyControlsPage({
           {saved === "1" && (
             <LegacyControlsSaveNotice />
           )}
+
+          <section aria-labelledby="start-page-heading" className={cardClassName}>
+            <h2 id="start-page-heading" className="font-serif text-xl text-white sm:text-2xl">
+              Default Start Page
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-slate-400">
+              Choose where you go after signing in. This does not change who can see your content.
+            </p>
+            <label htmlFor="default-start-page" className="mt-5 block text-sm font-semibold text-[color:var(--nsg-accent-light)]">
+              Start page
+            </label>
+            <select
+              id="default-start-page"
+              name="defaultStartPage"
+              defaultValue={settings.defaultStartPage}
+              className="mt-2 min-h-11 w-full rounded-xl border border-[color:var(--nsg-border)]/20 bg-[color:var(--nsg-background)] px-4 text-sm text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
+            >
+              {startPages.map((page) => <option key={page.value} value={page.value}>{page.label}</option>)}
+            </select>
+            {!momentsForUsEnabled() && (
+              <p className="mt-2 text-sm leading-6 text-slate-400">
+                Moments for Us™ is not available yet. Until it is available, that choice opens My Legacy™.
+              </p>
+            )}
+          </section>
 
           <section aria-labelledby="discoverability-heading" className={cardClassName}>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--nsg-accent)]">

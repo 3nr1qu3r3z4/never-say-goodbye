@@ -200,6 +200,7 @@ test("existing email and new username both work as login identifiers", async () 
       "@/lib/account-validation": validation,
       "@/lib/site-analytics": { attributeSignup: async () => {} },
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
+      "@/lib/start-page": { getUserStartPage: async () => enabled ? "/moments-for-us" : "/dashboard" },
     });
     await assert.rejects(
       actions.loginAction({}, form({ identifier, password: "password" })),

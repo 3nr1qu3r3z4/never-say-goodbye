@@ -34,6 +34,7 @@ test("signup requires terms and the existing visibility agreement on the server"
     "@/lib/password": { hashSecret: async () => "", verifySecret: async () => false },
     "@/lib/site-analytics": { attributeSignup: async () => {} },
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
+    "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
     "@/lib/account-validation": loadModule("lib/account-validation.ts"),
   });
   const data = new FormData();
