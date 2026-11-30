@@ -5,6 +5,7 @@ import { BlobNotFoundError, head } from "@vercel/blob";
 import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { getMomentVideoFormat, MAX_MOMENT_VIDEO_BYTES } from "@/lib/moment-video";
+import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 
 export async function beginMomentVideoUpload(filename: string, size: number) {
   const user = await getCurrentUser();
@@ -50,11 +51,11 @@ export async function completeMomentVideoUpload(id: string) {
   if (blob.pathname !== video.pathname || blob.contentType !== video.contentType || blob.size !== Number(video.sizeBytes)) {
     return { error: "The uploaded video did not match the selected file. Please try again." };
   }
-  const updated = await sql`
-    UPDATE moment_videos SET state = 'ready'
-    WHERE id = ${id} AND user_id = ${user.id} AND state = 'pending'
-    RETURNING id
-  `;
+  const updated = momentsForUsEnabled()
+    ? await sql`UPDATE moment_videos SET state = 'ready', uploaded_at = CURRENT_TIMESTAMP
+        WHERE id = ${id} AND user_id = ${user.id} AND state = 'pending' RETURNING id`
+    : await sql`UPDATE moment_videos SET state = 'ready'
+        WHERE id = ${id} AND user_id = ${user.id} AND state = 'pending' RETURNING id`;
   if (!updated.length) return { error: "This video upload is no longer available." };
   return { success: true };
 }

@@ -32,6 +32,23 @@ function loadModule(relativePath, dependencies, globals = {}) {
   return exports;
 }
 
+test("scrapbook filters use recorded dates and preserve shared-time ordering", () => {
+  const { filterMomentsForUs } = loadModule("lib/moments-for-us-filters.ts", {});
+  const moments = [
+    { id: "new", authorId: "a", tags: "Family, Holiday", dateTaken: "2020-02-29", photoUploadedAt: "2026-03-02T10:00:00Z", videoUploadedAt: null },
+    { id: "old", authorId: "b", tags: "Trip", dateTaken: null, photoUploadedAt: null, videoUploadedAt: "2026-02-01T10:00:00Z" },
+    { id: "unknown", authorId: "a", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null },
+  ];
+  const base = { taken: "", uploaded: "", author: "", topic: "", order: "newest" };
+  const ids = (filters) => Array.from(filterMomentsForUs(moments, { ...base, ...filters }), (item) => item.id);
+  assert.deepEqual(ids({}), ["new", "old", "unknown"]);
+  assert.deepEqual(ids({ order: "oldest" }), ["unknown", "old", "new"]);
+  assert.deepEqual(ids({ taken: "2020-02-29" }), ["new"]);
+  assert.deepEqual(ids({ uploaded: "2026-02-01" }), ["old"]);
+  assert.deepEqual(ids({ uploaded: "2026-03-02", author: "a", topic: "HOLIDAY" }), ["new"]);
+  assert.deepEqual(ids({ uploaded: "2020-02-29" }), []);
+});
+
 test("moment page authorizes before rendering and hides denied or missing moments", async () => {
   let allowed = false;
   let signedIn = true;
@@ -227,6 +244,7 @@ test("moment menu confirms deletion and hides management actions from non-author
       assert.equal(id, "moment");
       return fail ? { error: "Could not delete" } : { success: true };
     } },
+    "@/app/actions/moments-for-us": { muteMomentAuthor: async () => ({ success: true }) },
   }).default;
   function find(node, predicate) {
     if (!node || typeof node !== "object") return undefined;
@@ -404,12 +422,46 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.equal(familyFeed[0].photoData, null);
     assert.equal(familyFeed[1].hasVideo, true);
     assert.equal((await access.getRecentFamilyActivity("accepted"))[0].hasMessage, true);
+    const discoveryFor = async (viewer) => Array.from(await access.getMomentsForUs(viewer), (moment) => moment.id).sort();
+    assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    assert.deepEqual(await discoveryFor("relative"), ["family", "public"]);
+    assert.deepEqual(await discoveryFor("outsider"), []);
+    assert.deepEqual(await discoveryFor("author"), ["connections", "family", "public"]);
+    await db.exec("INSERT INTO moments_for_us_mutes (viewer_user_id, author_user_id, expires_at) VALUES ('accepted', 'author', NULL)");
+    assert.deepEqual(await discoveryFor("accepted"), []);
+    assert.deepEqual(await discoveryFor("relative"), ["family", "public"]);
+    assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
+    await db.exec("UPDATE moments_for_us_mutes SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE viewer_user_id = 'accepted'");
+    assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    await db.exec("DELETE FROM moments_for_us_mutes WHERE viewer_user_id = 'accepted'");
+    let actingUser = { id: "accepted" };
+    const muteActions = loadModule("app/actions/moments-for-us.ts", {
+      "next/cache": { revalidatePath() {} },
+      "@/lib/auth": { getCurrentUser: async () => actingUser },
+      "@/lib/db": { getSql: () => sql },
+      "@/lib/moment-access": access,
+      "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
+    });
+    assert.ok((await muteActions.muteMomentAuthor("connections", "invalid")).error);
+    assert.ok((await muteActions.muteMomentAuthor("private", "day")).error);
+    assert.equal((await muteActions.muteMomentAuthor("connections", "week")).success, true);
+    assert.deepEqual(await discoveryFor("accepted"), []);
+    assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
+    actingUser = { id: "relative" };
+    assert.ok((await muteActions.unmuteMomentAuthor("author")).error);
+    assert.deepEqual(await discoveryFor("accepted"), []);
+    actingUser = { id: "accepted" };
+    assert.equal((await muteActions.unmuteMomentAuthor("author")).success, true);
+    assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    actingUser = null;
+    assert.ok((await muteActions.muteMomentAuthor("connections", "day")).error);
     await db.query("UPDATE moments SET created_at = $1 WHERE id = 'connections'",
       [new Date(Date.now() - 5 * 60000).toISOString()]);
     assert.equal((await access.getRecentFamilyActivity("accepted"))[0].relativeTime, "5 minutes ago");
     await db.exec("UPDATE moments SET created_at = '2026-01-01' WHERE id = 'connections'");
     await db.exec("UPDATE connected_lives SET status = 'declined' WHERE id = 'accepted'");
     assert.deepEqual(await activityFor("accepted"), []);
+    assert.deepEqual(await discoveryFor("accepted"), []);
     await db.exec("UPDATE connected_lives SET status = 'accepted' WHERE id = 'accepted'");
     await db.exec("DELETE FROM legacy_tree_members WHERE tree_id = 'shared-tree' AND user_id = 'relative'");
     assert.deepEqual(await activityFor("relative"), []);
@@ -421,6 +473,7 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     }
     const recent = await activityFor("accepted");
     assert.equal(recent.length, 5);
+    assert.equal((await discoveryFor("accepted")).length, 14);
     assert.equal((await access.getRecentOwnMoments("author")).length, 5);
     assert.equal(recent[0], "recent-12");
     assert.equal(recent[4], "recent-8");
@@ -456,17 +509,24 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     const photoData = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
     const photoDraft = {
       ...initialMomentDraft, title: "Photo memory", content: ["photo"],
-      attachmentNames: { photo: "family.png" }, photoData, audience: "family",
+      attachmentNames: { photo: "family.png" }, photoData, audience: "family", dateTaken: "2020-02-29",
     };
     assert.match((await editor.publishMoment("shared", "", { ...photoDraft, photoData: "" })).error, /Choose a photo/);
     assert.ok((await editor.saveMomentDraft("shared", "", { ...photoDraft, photoData: "invalid" })).error);
     assert.ok((await editor.publishMoment("shared", "", { ...photoDraft, photoData: "invalid" })).error);
+    assert.match((await editor.saveMomentDraft("shared", "", { ...photoDraft, dateTaken: "2021-02-29" })).error, /valid date/);
+    assert.match((await editor.publishMoment("shared", "", { ...photoDraft, dateTaken: "2021-02-29" })).error, /valid date/);
     const saved = await editor.saveMomentDraft("shared", "", photoDraft);
     assert.ok(saved.draftId);
     assert.equal((await editor.loadMomentDraft("shared")).draft.photoData, photoData);
+    const [savedRow] = (await db.query("SELECT payload_json FROM drafts WHERE id = $1", [saved.draftId])).rows;
+    const photoUploadedAt = JSON.parse(savedRow.payload_json).photoUploadedAt;
+    assert.ok(Number.isFinite(Date.parse(photoUploadedAt)));
     assert.equal((await editor.publishMoment("shared", saved.draftId, photoDraft)).success, true);
     const [published] = (await db.query("SELECT id, details_json FROM moments WHERE title = 'Photo memory'")).rows;
     assert.equal(JSON.parse(published.details_json).photoData, photoData);
+    assert.equal(JSON.parse(published.details_json).photoUploadedAt, photoUploadedAt);
+    assert.equal(JSON.parse(published.details_json).dateTaken, "2020-02-29");
     assert.equal((await editor.loadMomentDraft("shared")).draft, null);
     assert.equal((await access.getAccessibleMoment("author", published.id)).photoData, photoData);
     assert.equal((await access.getAccessibleMoment("relative", published.id)).photoData, photoData);

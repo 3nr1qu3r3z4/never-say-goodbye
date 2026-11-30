@@ -22,9 +22,12 @@ export type AccessibleMoment = {
   authorName: string;
   authorId: string;
   isAuthor: boolean;
+  dateTaken: string | null;
+  photoUploadedAt: string | null;
+  videoUploadedAt: string | null;
 };
 
-async function findAccessibleMoments(viewerId: string | null, momentId: string | null, includePhoto: boolean, familyActivity = false, profileAuthorId: string | null = null, ownerOnly = false, searchTerm: string | null = null) {
+async function findAccessibleMoments(viewerId: string | null, momentId: string | null, includePhoto: boolean, familyActivity = false, profileAuthorId: string | null = null, ownerOnly = false, searchTerm: string | null = null, discovery = false) {
   const sql = getSql();
   return (await sql`
     SELECT m.id, m.audience, m.title, m.story, m.tags,
@@ -40,6 +43,10 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
            COALESCE(m.details_json::jsonb ->> 'photoData', '') <> '' AS "hasPhoto",
            BTRIM(COALESCE(m.details_json::jsonb ->> 'writtenMessage', '')) <> '' AS "hasMessage",
            m.created_at AS "createdAt",
+           m.details_json::jsonb ->> 'dateTaken' AS "dateTaken",
+           m.details_json::jsonb ->> 'photoUploadedAt' AS "photoUploadedAt",
+           (SELECT to_jsonb(mv) ->> 'uploaded_at' FROM moment_videos AS mv
+            WHERE mv.moment_id = m.id AND mv.state = 'attached' LIMIT 1) AS "videoUploadedAt",
            m.details_json::jsonb -> 'attachmentNames' ->> 'voice' AS "voiceName",
            COALESCE(NULLIF(BTRIM(u.display_name), ''), 'Moment Maker') AS "authorName",
            m.user_id AS "authorId",
@@ -66,10 +73,12 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
         )
       )
       AND (
-        NOT ${familyActivity}::boolean
+        NOT (${familyActivity}::boolean OR ${discovery}::boolean)
         OR (
-          m.user_id <> ${viewerId}
-          AND (
+          ${discovery}::boolean AND m.user_id = ${viewerId} AND m.audience <> 'private'
+        )
+        OR (
+          m.user_id <> ${viewerId} AND (
             EXISTS (
               SELECT 1 FROM connected_lives AS cl
               WHERE cl.status = 'accepted'
@@ -87,7 +96,7 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
       AND (
         m.user_id = ${viewerId}
         OR (
-          (${momentId}::text IS NOT NULL OR ${familyActivity}::boolean OR ${profileAuthorId}::text IS NOT NULL OR ${searchTerm}::text IS NOT NULL)
+          (${momentId}::text IS NOT NULL OR ${familyActivity}::boolean OR ${discovery}::boolean OR ${profileAuthorId}::text IS NOT NULL OR ${searchTerm}::text IS NOT NULL)
           AND m.audience = 'public'
           AND u.discoverability IN ('searchable', 'public')
           AND COALESCE((to_jsonb(u) ->> 'public_shared_moments')::boolean, TRUE)
@@ -122,6 +131,17 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
 
 export async function getAccessibleMoments(viewerId: string) {
   return findAccessibleMoments(viewerId, null, false);
+}
+
+export async function getMomentsForUs(viewerId: string, momentId: string | null = null) {
+  const [moments, muted] = await Promise.all([
+    findAccessibleMoments(viewerId, momentId, false, false, null, false, null, true),
+    getSql()`SELECT author_user_id AS "authorId" FROM moments_for_us_mutes
+      WHERE viewer_user_id = ${viewerId}
+        AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)`,
+  ]);
+  const mutedIds = new Set((muted as { authorId: string }[]).map((row) => row.authorId));
+  return moments.filter((moment) => !mutedIds.has(moment.authorId));
 }
 
 export async function getRecentOwnMoments(viewerId: string) {

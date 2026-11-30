@@ -3,15 +3,18 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { deleteSharedMoment } from "@/app/actions/moments";
+import { muteMomentAuthor } from "@/app/actions/moments-for-us";
 
 export default function MomentActionsMenu({
   momentId,
   title,
   isAuthor,
+  allowMute = false,
 }: {
   momentId: string;
   title: string;
   isAuthor: boolean;
+  allowMute?: boolean;
 }) {
   const router = useRouter();
   const menuRef = useRef<HTMLDetailsElement>(null);
@@ -63,13 +66,29 @@ export default function MomentActionsMenu({
     }
   }
 
+  async function mute(duration: string) {
+    if (pending) return;
+    setPending(true);
+    setError("");
+    try {
+      const result = await muteMomentAuthor(momentId, duration);
+      if (result.error) setError(result.error);
+      else router.refresh();
+    } catch (cause) {
+      console.error("Could not mute this person.", cause);
+      setError("Could not update your feed. Please try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <>
       <details ref={menuRef} className="absolute right-3 top-3 z-20">
         <summary
           ref={summaryRef}
           aria-label={`Actions for ${title}`}
-          className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full text-2xl text-slate-200 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)] [&::-webkit-details-marker]:hidden"
+          className={`flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full text-2xl text-slate-200 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)] [&::-webkit-details-marker]:hidden ${allowMute ? "bg-slate-950/80" : ""}`}
         >
           <span aria-hidden="true">⋮</span>
         </summary>
@@ -102,6 +121,17 @@ export default function MomentActionsMenu({
               </button>
             </>
           )}
+          {allowMute && !isAuthor && [
+            ["day", "Mute user for 1 day"],
+            ["week", "Mute user for 1 week"],
+            ["indefinite", "Mute user indefinitely"],
+          ].map(([duration, label]) => (
+            <button key={duration} type="button" disabled={pending} onClick={() => void mute(duration)}
+              className="block min-h-11 w-full rounded-lg px-4 py-3 text-left text-sm text-slate-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)] disabled:opacity-50">
+              {label}
+            </button>
+          ))}
+          {allowMute && error && <p role="alert" className="px-4 py-2 text-sm text-rose-300">{error}</p>}
         </div>
       </details>
       {isAuthor && (

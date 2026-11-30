@@ -516,6 +516,14 @@ CREATE TABLE IF NOT EXISTS moments (
 );
 CREATE INDEX IF NOT EXISTS moments_user_kind_idx ON moments(user_id, kind, created_at);
 
+CREATE TABLE IF NOT EXISTS moments_for_us_mutes (
+  viewer_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  author_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ,
+  PRIMARY KEY (viewer_user_id, author_user_id),
+  CHECK (viewer_user_id <> author_user_id)
+);
+
 CREATE TABLE IF NOT EXISTS personal_moment_recipients (
   moment_id TEXT PRIMARY KEY REFERENCES moments(id) ON DELETE CASCADE,
   recipient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -647,6 +655,7 @@ CREATE TABLE IF NOT EXISTS moment_videos (
   size_bytes BIGINT NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 104857600),
   state TEXT NOT NULL CHECK (state IN ('pending', 'ready', 'attached', 'deleting')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  uploaded_at TIMESTAMPTZ,
   last_used_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS moment_videos_cleanup_idx
@@ -1851,4 +1860,7 @@ ON CONFLICT (version) DO NOTHING;
 COMMIT;
 
 INSERT INTO schema_migrations (version) VALUES ('045_personal_moment_recipients')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version) VALUES ('046_moments_for_us')
 ON CONFLICT (version) DO NOTHING;

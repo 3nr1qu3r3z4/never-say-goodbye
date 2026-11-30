@@ -7,6 +7,7 @@ import { getSql } from "@/lib/db";
 import { hashSecret, verifySecret } from "@/lib/password";
 import { emailPattern, usernamePattern } from "@/lib/account-validation";
 import { attributeSignup } from "@/lib/site-analytics";
+import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 
 export type AuthFormState = { error?: string };
 
@@ -177,7 +178,7 @@ export async function loginAction(
   }
 
   await createSession(user.id);
-  redirect("/dashboard");
+  redirect(momentsForUsEnabled() ? "/moments-for-us" : "/dashboard");
 }
 
 export async function logoutAction() {

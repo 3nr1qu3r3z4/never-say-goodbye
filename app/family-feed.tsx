@@ -24,7 +24,7 @@ export function FamilyFeedLink({ treeId, bulletinId, className }: { treeId: stri
   return <a href={href} onClick={open} className={className}>View Shout-Out</a>;
 }
 
-export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTree?: boolean }) {
+export default function FamilyFeed({ preferOwnedTree = false, inline = false }: { preferOwnedTree?: boolean; inline?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -170,7 +170,7 @@ export default function FamilyFeed({ preferOwnedTree = false }: { preferOwnedTre
     <>
       <button type="button" onClick={() => open(null)}
         aria-label={unreadCount !== null && unreadCount > 0 ? `Family Feed™, ${unreadCount} unread ${unreadCount === 1 ? "item" : "items"}${activityError ? ", updates unavailable" : ""}` : undefined}
-        className="fixed bottom-5 right-5 z-40 min-h-12 rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+        className={`${inline ? "relative inline-flex items-center justify-center" : "fixed bottom-5 right-5 z-40"} min-h-12 rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]`}>
         Family Feed™
         {unreadCount !== null && unreadCount > 0 && <span aria-hidden="true" className="absolute -top-3 left-4">{unreadCount}</span>}
         {activityError && <span className="ml-1 text-xs text-rose-300">Updates unavailable</span>}

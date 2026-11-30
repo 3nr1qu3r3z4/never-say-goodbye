@@ -43,6 +43,26 @@ Confirm an unrelated account cannot view it; remove the selected relationship
 and confirm recipient access and unread activity disappear. Test both recipient
 types. No production data or flags should be changed without approval.
 
+## Moments for Us: isolated preview
+
+The discovery page and post-login redirect are disabled unless
+`MOMENTS_FOR_US_ENABLED=true`. Apply migration `046_moments_for_us` to the
+isolated test database before enabling it. For Preview, scope the flag, database
+connection, and a private Blob store token to the feature branch; do not use
+production storage or change production flags. The existing Personal Moment
+acceptance Preview remains separate.
+
+The page shows authorized, non-private Shared Moments from the viewer and
+currently connected or shared-tree authors. Existing audience and profile
+settings still apply. Muting is per viewer and does not change access or Family
+Feed activity. The muted-users control restores authors to the discovery page.
+
+Date Taken is optional for newly created Shared Moments. Date Uploaded filters
+match recorded photo or video upload dates (UTC); text-only Moments and
+historical media without a recorded upload date do not match that filter.
+Unknown dates are never inferred from the publication date. Topic filters
+match Moment tags, and ordering uses the shared Moment's creation time.
+
 ## Membership plans
 
 The public `/pricing` page presents the planned Free Legacy, Legacy Plus,
