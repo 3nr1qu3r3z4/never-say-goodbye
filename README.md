@@ -65,8 +65,10 @@ uploads and server-side reads use the isolated store after redeploying.
 
 The page shows authorized, non-private Shared Moments from the viewer and
 currently connected or shared-tree authors, alongside Honored Life stories and
-photos visible to members of their tree. It reads original records; no content
-or media is copied. The page refreshes periodically while visible and on focus.
+photos visible to members of their tree. Shared Moment audio plays through the
+existing authorized media endpoint. The page reads original records; no content
+or media is copied. Placeholder, research, administrative, and tree-management
+notes are not scrapbook memories. The page refreshes periodically while visible and on focus.
 Existing audience and profile settings still apply. Muting is per viewer and
 does not change access or Family Feed activity. New Honored Lives record their
 actual contributor; older entries with unknown contributors are labeled

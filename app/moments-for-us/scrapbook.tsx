@@ -110,6 +110,9 @@ export default function Scrapbook({ moments, mutedAuthors, viewerId }: {
           {moment.source === "moment" && moment.hasVideo && <video controls playsInline preload="metadata"
             src={`/api/moments/${encodeURIComponent(moment.id)}/video?v=${encodeURIComponent(moment.videoUploadedAt ?? "")}`} aria-label={`Video for ${moment.title}`}
             className="max-h-[42rem] w-full bg-black">Your browser does not support video playback.</video>}
+          {moment.source === "moment" && moment.hasAudio && <audio controls preload="none"
+            src={`/api/moments/${encodeURIComponent(moment.id)}/audio?v=${encodeURIComponent(moment.audioRevision ?? "")}`} aria-label={`Audio for ${moment.title}`}
+            className="w-full">Your browser does not support audio playback.</audio>}
           <div className="p-5">
             <h2 className="pr-12 font-serif text-xl text-white"><Link href={href} className="hover:underline">{moment.title}</Link></h2>
             <p className="mt-1 text-sm text-slate-400">{moment.authorName ? `By ${moment.authorName}` : "Honored Lives™"}</p>

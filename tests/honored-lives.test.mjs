@@ -75,6 +75,9 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
     moments: [
       { ...common, id: "known", title: "Known", authorId: "admin", authorName: "Contributor" },
       { ...common, id: "legacy", title: "Legacy", authorId: null, authorName: null },
+      { source: "moment", id: "audio/id", title: "A voice", authorId: "admin", authorName: "Contributor",
+        story: "", hasPhoto: false, hasVideo: false, hasAudio: true, audioRevision: "audio-revision",
+        createdAt: "2026-01-01", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null },
     ],
   }));
   assert.match(html, /data-menu="honored-life:known"/);
@@ -83,6 +86,7 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
   assert.match(html, /Honored Lives™/);
   assert.match(html, /href="\/legacy-tree#honored-life-legacy"/);
   assert.match(html, /src="\/api\/honored-lives\/legacy\/photo\?v=revision"/);
+  assert.match(html, /<audio[^>]*src="\/api\/moments\/audio%2Fid\/audio\?v=audio-revision"[^>]*aria-label="Audio for A voice"/);
 });
 
 test("scrapbook combines original sources in newest-first order", async () => {
@@ -246,6 +250,7 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       INSERT INTO honored_lives (family_placeholder_id, short_story)
       VALUES ('legacy', 'An older memory.');
     `);
+    await db.query("UPDATE family_placeholders SET notes = 'Research note' WHERE id IN ($1, 'existing')", [sameYearId]);
     const scrapbook = loadModule("lib/moments-for-us.ts", {
       "server-only": {}, "@/lib/db": dependencies["@/lib/db"],
     });
@@ -258,6 +263,8 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
     assert.equal(known.hasPhoto, true);
     assert.equal(legacy.authorId, null);
     assert.equal(legacy.authorName, null);
+    assert.equal(initial.some((item) => item.id === sameYearId), false);
+    assert.equal(JSON.stringify(initial).includes("Research note"), false);
     assert.equal((await scrapbook.getHonoredMemoriesForUs("outsider")).length, 0);
 
     const photoRoute = loadModule("app/api/honored-lives/[id]/photo/route.ts", {

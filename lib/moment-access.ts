@@ -17,6 +17,7 @@ export type AccessibleMoment = {
   hasAudio: boolean;
   hasPhoto: boolean;
   photoRevision: string | null;
+  audioRevision: string | null;
   hasMessage: boolean;
   createdAt: string;
   voiceName: string | null;
@@ -41,6 +42,9 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
                    WHERE mv.moment_id = m.id AND mv.state = 'attached') AS "hasVideo",
            EXISTS (SELECT 1 FROM moment_audio AS ma
                    WHERE ma.moment_id = m.id AND ma.state = 'attached') AS "hasAudio",
+           CASE WHEN ${discovery}::boolean THEN
+             (SELECT ma.id FROM moment_audio AS ma WHERE ma.moment_id = m.id AND ma.state = 'attached')
+           END AS "audioRevision",
            COALESCE(m.details_json::jsonb ->> 'photoData', '') <> '' AS "hasPhoto",
            CASE WHEN ${discovery}::boolean THEN md5(COALESCE(m.details_json::jsonb ->> 'photoData', '')) END AS "photoRevision",
            BTRIM(COALESCE(m.details_json::jsonb ->> 'writtenMessage', '')) <> '' AS "hasMessage",

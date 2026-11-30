@@ -324,6 +324,8 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
              ('unexpected-code', 'author', 'shared', 'Protected', 'Secret', '{}', 'connections', 'hash', '2026-01-01', '2026-01-01');
       INSERT INTO moment_videos (id, user_id, moment_id, pathname, filename, content_type, size_bytes, state)
       VALUES ('public-video', 'author', 'public', 'moment-videos/public.mp4', 'public.mp4', 'video/mp4', 100, 'attached');
+      INSERT INTO moment_audio (id, user_id, moment_id, pathname, filename, content_type, size_bytes, state)
+      VALUES ('connection-audio', 'author', 'connections', 'moment-audio/connection.mp3', 'connection.mp3', 'audio/mpeg', 100, 'attached');
     `);
     const sql = async (strings, ...values) => {
       const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
@@ -424,6 +426,13 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.equal((await access.getRecentFamilyActivity("accepted"))[0].hasMessage, true);
     const discoveryFor = async (viewer) => Array.from(await access.getMomentsForUs(viewer), (moment) => moment.id).sort();
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    assert.equal((await access.getMomentsForUs("accepted", "connections"))[0].audioRevision, "connection-audio");
+    await db.exec(`
+      UPDATE moment_audio SET state = 'deleting', moment_id = NULL WHERE id = 'connection-audio';
+      INSERT INTO moment_audio (id, user_id, moment_id, pathname, filename, content_type, size_bytes, state)
+      VALUES ('replacement-audio', 'author', 'connections', 'moment-audio/replacement.mp3', 'replacement.mp3', 'audio/mpeg', 100, 'attached');
+    `);
+    assert.equal((await access.getMomentsForUs("accepted", "connections"))[0].audioRevision, "replacement-audio");
     assert.deepEqual(await discoveryFor("relative"), ["family", "public"]);
     assert.deepEqual(await discoveryFor("outsider"), []);
     assert.deepEqual(await discoveryFor("author"), ["connections", "family", "public"]);
