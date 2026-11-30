@@ -5,3 +5,7 @@ export function personalMomentSendingEnabled(userId?: string | null) {
     (Boolean(userId) && (process.env.PERSONAL_MOMENT_PREVIEW_USER_IDS ?? "")
       .split(",").some((id) => id.trim() !== "" && id.trim() === userId));
 }
+
+export function personalMomentMediaEnabled(userId?: string | null) {
+  return personalMomentSendingEnabled(userId) && process.env.PERSONAL_MOMENT_MEDIA_ENABLED === "true";
+}

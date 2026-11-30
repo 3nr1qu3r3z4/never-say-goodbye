@@ -26,11 +26,11 @@ export async function streamMomentMedia(request: Request, media: StoredMedia, ki
     access: "private",
     headers: range ? { Range: `bytes=${range.start}-${range.end}` } : undefined,
   });
-  if (!blob || blob.statusCode !== 200) return new Response("Not found.", { status: 404 });
+  if (!blob || blob.statusCode !== 200) return new Response("Not found.", { status: 404, headers: { "Cache-Control": "private, no-store" } });
   if (range && blob.headers.get("content-range") !== `bytes ${range.start}-${range.end}/${size}`) {
     await blob.stream.cancel();
     console.error(`[moment-${kind}] Blob storage returned an unexpected range.`);
-    return new Response(`${kind === "video" ? "Video" : "Audio"} playback is temporarily unavailable.`, { status: 502 });
+    return new Response(`${kind === "video" ? "Video" : "Audio"} playback is temporarily unavailable.`, { status: 502, headers: { "Cache-Control": "private, no-store" } });
   }
 
   const headers = new Headers({

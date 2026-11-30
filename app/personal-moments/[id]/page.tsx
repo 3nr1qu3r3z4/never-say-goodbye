@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
@@ -23,6 +24,9 @@ export default async function PersonalMomentPage({ params }: { params: Promise<{
       <p className="mt-3 text-sm text-slate-400">{moment.isAuthor ? `For ${moment.recipientName}` : `From ${moment.authorName}`}</p>
       {moment.story && <p className="mt-8 whitespace-pre-wrap break-words leading-7 text-slate-300">{moment.story}</p>}
       {moment.writtenMessage && <p className="mt-6 whitespace-pre-wrap break-words leading-7 text-slate-300">{moment.writtenMessage}</p>}
+      {moment.hasPhoto && <Image src={`/api/moments/${encodeURIComponent(moment.id)}/photo`} alt={`Photo for ${moment.title}`} width={1600} height={1600} unoptimized className="mt-8 max-h-[42rem] w-auto max-w-full rounded-2xl object-contain" />}
+      {moment.hasVideo && <video controls playsInline preload="metadata" src={`/api/moments/${encodeURIComponent(moment.id)}/video`} aria-label={`Video for ${moment.title}`} className="mt-8 aspect-video w-full rounded-2xl bg-black">Your browser does not support video playback.</video>}
+      {moment.hasAudio && <audio controls preload="metadata" src={`/api/moments/${encodeURIComponent(moment.id)}/audio`} aria-label={`Audio for ${moment.title}`} className="mt-8 w-full">Your browser does not support audio playback.</audio>}
       {moment.tags && <p className="mt-6 break-words text-sm text-slate-400">Tags: {moment.tags}</p>}
     </article>
   </main>;

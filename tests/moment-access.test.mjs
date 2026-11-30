@@ -137,6 +137,7 @@ test("photo previews recheck access and return private image data only for autho
     "@/lib/auth": { getCurrentUser: async () => viewer },
     "@/lib/moment-access": { getAccessibleMoment: async (...args) => { calls.push(args); return result; } },
     "@/lib/cannot-open-until": { getAccessibleTimeCapsule: async () => null },
+    "@/lib/personal-moments": { getAccessiblePersonalMoment: async () => null },
     "@/lib/profile-photo": loadModule("lib/profile-photo.ts", { "server-only": {} }),
   });
   const get = () => route.GET(new Request("https://example.test/photo"), { params: Promise.resolve({ id: "moment" }) });
@@ -478,6 +479,7 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
       "@/lib/auth": { getCurrentUser: async () => photoViewer },
       "@/lib/moment-access": access,
       "@/lib/cannot-open-until": { getAccessibleTimeCapsule: async () => null },
+      "@/lib/personal-moments": { getAccessiblePersonalMoment: async () => null },
       "@/lib/profile-photo": { validatePhoto },
     });
     const getPhoto = () => photoRoute.GET(new Request("https://example.test/photo"), { params: Promise.resolve({ id: published.id }) });
@@ -617,6 +619,7 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
       "@/lib/auth": { getCurrentUser: async () => audioViewer },
       "@/lib/moment-access": access,
       "@/lib/cannot-open-until": { getAccessibleTimeCapsule: async () => null },
+      "@/lib/personal-moments": { getAccessiblePersonalMoment: async () => null },
       "@/lib/db": { getSql: () => sql },
       "@/lib/moment-media-stream": audioStream,
     });

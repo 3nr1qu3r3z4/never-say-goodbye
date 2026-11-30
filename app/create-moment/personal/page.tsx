@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
-import { personalMomentSendingEnabled } from "@/lib/personal-moments-enabled";
+import { personalMomentMediaEnabled, personalMomentSendingEnabled } from "@/lib/personal-moments-enabled";
 import MomentEditor from "../moment-editor";
 
 export const metadata: Metadata = {
@@ -11,5 +11,6 @@ export const instant = false;
 
 export default async function PersonalMomentPage() {
   const user = await requireUser();
-  return <MomentEditor kind="personal" personalSendingEnabled={personalMomentSendingEnabled(user.id)} />;
+  return <MomentEditor kind="personal" personalSendingEnabled={personalMomentSendingEnabled(user.id)}
+    personalMediaEnabled={personalMomentMediaEnabled(user.id)} />;
 }

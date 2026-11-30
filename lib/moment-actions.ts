@@ -6,7 +6,7 @@ import { getSql } from "@/lib/db";
 import { hashSecret } from "@/lib/password";
 import { validatePhoto } from "@/lib/profile-photo";
 import { cannotOpenUntilEnabled } from "@/lib/cannot-open-until";
-import { personalMomentSendingEnabled } from "@/lib/personal-moments-enabled";
+import { personalMomentMediaEnabled, personalMomentSendingEnabled } from "@/lib/personal-moments-enabled";
 import { timeCapsuleDelayMinutes } from "@/lib/time-capsule-schedule";
 import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
 import type {
@@ -169,21 +169,18 @@ export async function getPersonalMomentRecipients() {
   if (!user) return { error: "Sign in to choose a recipient." };
   if (!personalMomentSendingEnabled(user.id)) return { error: "Personal Moment sending is not available yet." };
   const sql = getSql();
-  const [connections, family] = await sql.transaction([
-    sql`SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
+  const people = await sql`
+    SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
       JOIN users u ON u.id = CASE WHEN c.owner_user_id = ${user.id} THEN c.connected_user_id ELSE c.owner_user_id END
       WHERE c.status = 'accepted' AND (c.owner_user_id = ${user.id} OR c.connected_user_id = ${user.id})
         AND u.id <> ${user.id}
-      ORDER BY name, u.id`,
-    sql`SELECT DISTINCT u.id, u.display_name AS name FROM legacy_tree_members a
+    UNION
+    SELECT DISTINCT u.id, u.display_name AS name FROM legacy_tree_members a
       JOIN legacy_tree_members b ON b.tree_id = a.tree_id JOIN users u ON u.id = b.user_id
       WHERE a.user_id = ${user.id} AND b.user_id <> ${user.id}
-      ORDER BY name, u.id`,
-  ]);
-  return {
-    connections: connections as { id: string; name: string }[],
-    family: family as { id: string; name: string }[],
-  };
+    ORDER BY name, id
+  `;
+  return { people: people as { id: string; name: string }[] };
 }
 
 export async function saveMomentDraft(
@@ -213,7 +210,7 @@ export async function saveMomentDraft(
   }
 
   const sql = getSql();
-  const uploadedMediaEnabled = kind === "shared" || (kind === "cannot-open-until" && cannotOpenUntilEnabled(user.id));
+  const uploadedMediaEnabled = kind === "shared" || kind === "personal" || (kind === "cannot-open-until" && cannotOpenUntilEnabled(user.id));
   if (uploadedMediaEnabled && draft.content.includes("video") && draft.videoUploadId) {
     const [video] = await sql`
       UPDATE moment_videos SET last_used_at = CURRENT_TIMESTAMP
@@ -300,15 +297,19 @@ export async function publishMoment(
     if (!personalMomentSendingEnabled(user.id)) {
       return { error: "Personal Moment sending is not available yet. You can save your draft." };
     }
-    if (!draft.personalRecipientId || !["connection", "family"].includes(draft.personalRecipientKind ?? "")) {
+    if (!draft.personalRecipientId) {
       return { error: "Choose one available recipient for this Personal Moment." };
     }
-    if (draft.content.some((content) => content !== "written") || draft.photoData || draft.videoUploadId ||
-        draft.audioUploadId || draft.accessCodeRequired || draft.accessCode || draft.familyPlaceholderId) {
-      return { error: "Personal Moment sending currently supports written content without media, access codes, or placeholders. Your draft has not been changed." };
+    if (draft.accessCodeRequired || draft.accessCode || draft.familyPlaceholderId) {
+      return { error: "Personal Moments with access codes or placeholders cannot be sent yet. Your draft has not been changed." };
+    }
+    if (!personalMomentMediaEnabled(user.id) && (draft.content.some((content) => content !== "written") ||
+        draft.photoData || draft.videoUploadId || draft.audioUploadId)) {
+      return { error: "Personal Moment media sending is not available yet. Your draft has not been changed." };
     }
   }
-  const uploadedMediaEnabled = kind === "shared" || (kind === "cannot-open-until" && cannotOpenUntilEnabled(user.id));
+  const uploadedMediaEnabled = kind === "shared" || (kind === "cannot-open-until" && cannotOpenUntilEnabled(user.id)) ||
+    (kind === "personal" && personalMomentMediaEnabled(user.id));
   if (!draft.title.trim() || draft.title.length > 200) {
     return { error: "Add a title of 200 characters or fewer." };
   }
@@ -519,7 +520,7 @@ export async function publishMoment(
   }
   if (kind === "personal") {
     statements.push(sql`SELECT deliver_personal_moment(
-      ${user.id}, ${momentId}, ${draft.personalRecipientKind}, ${draft.personalRecipientId})`);
+      ${user.id}, ${momentId}, ${draft.personalRecipientKind ?? ""}, ${draft.personalRecipientId})`);
   }
   if (draftId) {
     statements.push(sql`

@@ -7,31 +7,55 @@ and family connections.
 
 Personal Moment sending is disabled by default; existing drafts may still be
 saved, but new unassigned Personal Moments cannot be published. Apply migrations
-through `045_personal_moment_recipients` before deploying this application:
+through `045_personal_moment_recipients`, then
+`049_personal_moment_current_relationships` and `050_personal_moment_media`
+before deploying this application:
 the Family Feed query depends on the new database function even while sending is
-disabled. After deployment, set `PERSONAL_MOMENT_PREVIEW_USER_IDS` to a
+disabled. Migration 049 changes access to existing deliveries as soon as it is
+applied; preview and approve that change before applying it in production. After
+deployment, set `PERSONAL_MOMENT_PREVIEW_USER_IDS` to a
 comma-separated list of approved sender account IDs for founder testing.
 `PERSONAL_MOMENT_SENDING_ENABLED=true` enables sending for all accounts; do not
 enable it until rollout is approved. Recipients can view delivered Moments
 without being on the sender allowlist, including if sending is later disabled.
 
+**PRODUCTION VERIFIED**: As of November 29, 2026, Phase 1 is deployed with
+sending limited to the founder account. The founder accepted the Connected Lives
+recipient workflow, including production delivery, recipient access and reopening,
+Family Feed activity and unread behavior, and unrelated-user denial. Broader
+sender enablement remains a separate rollout decision. Relationship revocation
+was tested in Preview and automated tests, but has not been reported as verified
+in production. The unified recipient selector and migration 049 are subsequent
+changes and are not included in that production acceptance.
+
 Each new delivery has one recipient: an accepted Connected Life or a registered
 account sharing a Legacy Tree with the sender. Eligibility is checked again
-when sending, viewing, counting activity, and marking it read. Removing the
-chosen relationship removes recipient access and unread awareness; restoring it
-restores access and any unread state. The sender retains access to their own
-delivered Moment. Recipient Family Feed activity contains no title or story,
+when sending, viewing, counting activity, and marking it read. Access and unread
+awareness continue while either relationship exists, and disappear when both
+are absent; restoring either restores access and any unread state. Migration 049
+also applies this rule to previously delivered Personal Moments. The sender
+retains access to their own delivered Moment. Recipient Family Feed activity contains no title or story,
 and opening the Moment clears only that activity.
 
-This phase sends written content only. Existing unassigned Moments are not
+Production Phase 1 sends written content only. Phase 2 media sending is disabled
+by default and requires `PERSONAL_MOMENT_MEDIA_ENABLED=true` as well as sender
+eligibility through the existing Personal Moment sending controls. Enable it
+only in an approved preview first. Disabling the media flag prevents new media
+delivery but does not hide previously delivered media from authorized viewers.
+Photos use the existing optimized image preparation (up to 20 MiB input, 640 KiB
+after preparation); audio accepts MP3, M4A, or WAV and video accepts MP4, MOV, or
+M4V, each up to 100 MiB. Playback depends on browser codec support. Media is
+served through authenticated, private, no-store routes that recheck access.
+
+Existing unassigned Moments are not
 backfilled; existing drafts with media, access codes, or placeholders are not
-silently converted. Media can be explicitly removed from a draft; protected
-drafts remain saved but cannot be sent in this phase. Future Moment Makers,
-Family Placeholder claims, access-code verification, and media delivery remain
+silently converted. When media sending is disabled, saved media remains in the
+draft and must be explicitly removed to send. Protected drafts remain saved but
+cannot be sent. Future Moment Makers,
+Family Placeholder claims and access-code verification remain
 out of scope. `/personal-moments` lists delivered Moments, not legacy unassigned
-ones. This feature remains a launch blocker until founder acceptance testing.
-Personal Moments rely on signed-in recipient authorization; the creator does not
-offer a new access-code option. Previously protected drafts remain protected.
+ones. Personal Moments rely on signed-in recipient authorization; the creator
+does not offer a new access-code option. Previously protected drafts remain protected.
 The My Legacy snapshot and “View Personal Moments” link lead to the private
 list, so recipients can reopen accessible Moments after their activity is read.
 
@@ -39,9 +63,15 @@ To validate in a safe preview environment, use two test accounts with an
 accepted connection or shared tree. Allowlist the sender, create and send a
 written Personal Moment, then sign in as the recipient. Verify its Family Feed
 badge and Moments in the Making link, open it, and confirm the badge clears.
-Confirm an unrelated account cannot view it; remove the selected relationship
-and confirm recipient access and unread activity disappear. Test both recipient
-types. No production data or flags should be changed without approval.
+Confirm an unrelated account cannot view it; remove all eligible relationships
+and confirm recipient access and unread activity disappear. With both relationships
+present, remove each one in turn and confirm the other preserves access. Test
+both relationship paths. No production data or flags should be changed without approval.
+For Phase 2, test photo-only, audio-only, video-only, and combined deliveries;
+save and reopen drafts, play media as both sender and recipient, verify byte-range
+playback and unread clearing, and confirm unrelated and signed-out viewers are
+denied. Remove each relationship individually and then both; verify media and
+activity follow the same access rule, including restoration and archived Moments.
 
 ## Membership plans
 

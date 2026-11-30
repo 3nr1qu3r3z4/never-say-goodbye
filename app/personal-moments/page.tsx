@@ -13,7 +13,7 @@ export default async function PersonalMomentsPage() {
     <div className="mx-auto max-w-3xl">
       <Link href="/dashboard" className="text-sm text-[color:var(--nsg-accent-light)] hover:underline">My Legacy</Link>
       <h1 className="mt-8 font-serif text-4xl text-white">Personal Moments</h1>
-      <p className="mt-3 text-sm text-slate-400">Private written Moments you sent or received.</p>
+      <p className="mt-3 text-sm text-slate-400">Private Moments you sent or received.</p>
       {moments.length ? <ul className="mt-8 space-y-3">
         {moments.map((moment) => <li key={moment.id}>
           <Link href={`/personal-moments/${encodeURIComponent(moment.id)}`} prefetch={false}

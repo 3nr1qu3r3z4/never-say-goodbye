@@ -109,7 +109,7 @@ const sectionClassName =
 const secondaryButtonClassName =
   "inline-flex min-h-12 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:border-[color:var(--nsg-accent)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]";
 
-export default function MomentEditor({ kind, timeCapsuleEnabled = false, accountTimeZone = null, personalSendingEnabled = false }: { kind: MomentKind; timeCapsuleEnabled?: boolean; accountTimeZone?: string | null; personalSendingEnabled?: boolean }) {
+export default function MomentEditor({ kind, timeCapsuleEnabled = false, accountTimeZone = null, personalSendingEnabled = false, personalMediaEnabled = false }: { kind: MomentKind; timeCapsuleEnabled?: boolean; accountTimeZone?: string | null; personalSendingEnabled?: boolean; personalMediaEnabled?: boolean }) {
   const router = useRouter();
   const [draft, setDraft] = useState<MomentDraft>(kind === "cannot-open-until" && timeCapsuleEnabled
     ? { ...initialMomentDraft, timeCapsuleRecipientKind: "current", releaseTimezone: accountTimeZone ?? "" } : initialMomentDraft);
@@ -135,19 +135,16 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
     future: { id: string; name: string; relationship: string }[];
     placeholders: { id: string; name: string; relationship: string }[];
   }>({ current: [], future: [], placeholders: [] });
-  const [personalRecipients, setPersonalRecipients] = useState<{
-    connections: { id: string; name: string }[];
-    family: { id: string; name: string }[];
-  }>({ connections: [], family: [] });
+  const [personalRecipients, setPersonalRecipients] = useState<{ id: string; name: string }[]>([]);
   const [recipientSearch, setRecipientSearch] = useState("");
   const [recipientSearchError, setRecipientSearchError] = useState("");
   const [previewNow, setPreviewNow] = useState<number | null>(null);
   const [sendFeedback, setSendFeedback] = useState<"sent" | "awaiting-claim" | "failed" | "uncertain" | null>(null);
   const momentConfig = config[kind];
   const personalRecipientSelected = kind !== "personal" || !personalSendingEnabled ||
-    (draft.personalRecipientKind === "family" ? personalRecipients.family : personalRecipients.connections)
-      .some((person) => person.id === draft.personalRecipientId);
-  const uploadedMediaEnabled = kind === "shared" || (kind === "cannot-open-until" && timeCapsuleEnabled);
+    personalRecipients.some((person) => person.id === draft.personalRecipientId);
+  const uploadedMediaEnabled = kind === "shared" || (kind === "cannot-open-until" && timeCapsuleEnabled) ||
+    (kind === "personal" && personalSendingEnabled && personalMediaEnabled);
   const delayMinutes = timeCapsuleDelayMinutes(draft.delayAmount ?? "1", draft.delayUnit ?? "hours");
   const delayPreview = previewNow !== null && delayMinutes !== null
     && accountTimeZone ? formatTimeCapsuleInstant(previewNow + delayMinutes * 60000, accountTimeZone) : null;
@@ -172,7 +169,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
         } else if (result.draft) {
           setDraft(kind === "cannot-open-until" && timeCapsuleEnabled
             ? { ...result.draft, releaseKind: "date", timeCapsuleRecipientKind: result.draft.timeCapsuleRecipientKind || "current" }
-            : kind === "personal" ? { ...result.draft, personalRecipientKind: result.draft.personalRecipientKind || "connection" } : result.draft);
+            : result.draft);
           setDraftId(result.draftId);
           setAccessCodeSaved(result.accessCodeSaved);
           setStatusMessage("Your saved draft has been restored.");
@@ -235,7 +232,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
     getPersonalMomentRecipients().then((result) => {
       if (!active) return;
       if ("error" in result) setStatusMessage(result.error ?? "Recipients could not be loaded.");
-      else setPersonalRecipients(result);
+      else setPersonalRecipients(result.people);
     }).catch(() => {
       if (active) setStatusMessage("Recipients could not be loaded. Please try again.");
     });
@@ -401,7 +398,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
         setAccessCodeSaved(result.accessCodeSaved);
         setDraft((current) => ({ ...current, accessCode: "" }));
         setStatusMessage(
-          timeCapsuleEnabled && kind === "cannot-open-until"
+          (timeCapsuleEnabled && kind === "cannot-open-until") || kind === "personal"
             ? "Draft saved to your account. Photos, videos and audio are kept."
             : "Draft saved to your account. Photos and Shared Moment videos and audio are kept.",
         );
@@ -479,22 +476,14 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
           {kind === "personal" && (personalSendingEnabled ? (
             <section aria-labelledby="personal-recipient-heading" className={sectionClassName}>
               <StepHeading number="01" id="personal-recipient-heading" title="Who is this Moment for?" />
-              <label className="mt-5 block text-sm text-slate-300">Recipient type
-                <select value={draft.personalRecipientKind || "connection"} className={fieldClassName}
-                  onChange={(event) => setDraft((current) => ({ ...current, personalRecipientKind: event.target.value === "family" ? "family" : "connection", personalRecipientId: "" }))}>
-                  <option value="connection">Connected Life™</option>
-                  <option value="family">Family member in my Legacy Tree™</option>
-                </select>
-              </label>
-              <label className="mt-4 block text-sm text-slate-300">Select one recipient
-                <select required value={draft.personalRecipientId ?? ""} className={fieldClassName}
+              <label className="mt-5 block text-sm text-slate-300">Who would you like to send this to?
+                <select required value={personalRecipientSelected ? draft.personalRecipientId : ""} className={fieldClassName}
                   onChange={(event) => updateDraft("personalRecipientId", event.target.value)}>
                   <option value="">Select a person</option>
-                  {(draft.personalRecipientKind === "family" ? personalRecipients.family : personalRecipients.connections).map((person) =>
+                  {personalRecipients.map((person) =>
                     <option key={person.id} value={person.id}>{person.name}</option>)}
                 </select>
               </label>
-              <p className="mt-3 text-sm text-slate-400">Choose an accepted Connected Life™ or an account sharing your Legacy Tree™. Access depends on that relationship remaining active.</p>
               {!personalRecipientSelected && <p className="mt-2 text-sm text-slate-400">Select a recipient before creating your Moment.</p>}
             </section>
           ) : <p role="status" className={sectionClassName}>Personal Moment sending is being prepared. You can continue saving drafts, but sending is not available yet.</p>)}
@@ -602,7 +591,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   <input
                     type="checkbox"
                     checked={draft.content.includes(option.value)}
-                    disabled={!personalRecipientSelected || (option.value === "photo" && (isPhotoPreparing || (kind === "personal" && personalSendingEnabled && !draft.content.includes("photo")))) ||
+                    disabled={!personalRecipientSelected || (option.value === "photo" && (isPhotoPreparing || (kind === "personal" && personalSendingEnabled && !personalMediaEnabled && !draft.content.includes("photo")))) ||
                       (option.value === "video" && (isVideoUploading ||
                         (!uploadedMediaEnabled && !draft.content.includes("video")))) ||
                       (option.value === "voice" && (isAudioUploading ||
@@ -616,15 +605,17 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   {option.label}
                   {(option.value === "video" || option.value === "voice") && !uploadedMediaEnabled && (
                     <span className="text-xs text-slate-400">
-                      {kind === "cannot-open-until"
-                        ? "(Available to approved accounts)"
-                        : "(Shared Moments and approved Cannot Open Until™ accounts only)"}
+                      {kind === "personal" && personalSendingEnabled
+                        ? "(Not available for sending yet)"
+                        : kind === "cannot-open-until"
+                          ? "(Available to approved accounts)"
+                          : "(Shared Moments and approved Cannot Open Until™ accounts only)"}
                     </span>
                   )}
                 </label>
               ))}
             </fieldset>
-            {kind === "personal" && personalSendingEnabled && <p className="mt-3 text-sm text-slate-400">Sending is currently limited to written Moments. Existing media drafts remain saved; remove media explicitly before sending.</p>}
+            {kind === "personal" && personalSendingEnabled && !personalMediaEnabled && <p className="mt-3 text-sm text-slate-400">Photos, audio, and video are not available for Personal Moment sending yet. Existing media drafts remain saved; remove media before sending.</p>}
 
             {contentOptions
               .filter(

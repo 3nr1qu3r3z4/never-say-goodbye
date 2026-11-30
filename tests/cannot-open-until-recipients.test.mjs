@@ -516,12 +516,11 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.doesNotMatch(personalHtml, /purpose-heading|This Personal Moment stays private/);
   const personalPreview = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", personalSendingEnabled: true }));
   assert.ok(personalPreview.indexOf("Who is this Moment for?") < personalPreview.indexOf("Your Story"));
-  assert.match(personalPreview, /Connected Life™/);
-  assert.match(personalPreview, /Family member in my Legacy Tree™/);
-  assert.match(personalPreview, /Select one recipient/);
+  assert.doesNotMatch(personalPreview, /Recipient type|Connected Life™|Legacy Tree™|Select one recipient/);
+  assert.match(personalPreview, /Who would you like to send this to\?/);
   assert.match(personalPreview, /Select a recipient before creating your Moment/);
   assert.match(personalPreview, /id="moment-title" required="" disabled=""/);
-  assert.match(personalPreview, /Sending is currently limited to written Moments/);
+  assert.match(personalPreview, /Photos, audio, and video are not available for Personal Moment sending yet/);
   assert.doesNotMatch(personalPreview, /Require Access Code/);
   assert.doesNotMatch(personalPreview, /Access-code-protected drafts cannot be sent/);
   assert.doesNotMatch(personalPreview, /purpose-heading/);
