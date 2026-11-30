@@ -52,6 +52,12 @@ connection, and a private Blob store token to the feature branch; do not use
 production storage or change production flags. The existing Personal Moment
 acceptance Preview remains separate.
 
+On Vercel, a globally configured `BLOB_STORE_ID` enables OIDC and takes precedence
+over the branch token for server-side Blob operations. For an unconnected
+Preview store, override `BLOB_STORE_ID` with whitespace on this branch so the
+Blob SDK falls back to its branch-scoped read-write token. Verify that both
+uploads and server-side reads use the isolated store after redeploying.
+
 The page shows authorized, non-private Shared Moments from the viewer and
 currently connected or shared-tree authors. Existing audience and profile
 settings still apply. Muting is per viewer and does not change access or Family
