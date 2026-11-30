@@ -122,6 +122,9 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     react: {
       useEffect() {},
+      useLayoutEffect() {},
+      useRef: (initial) => ({ current: initial }),
+      useCallback: (callback) => callback,
       useState: (initial) => {
         const index = stateIndex++;
         if (!(index in states)) states[index] = initial;

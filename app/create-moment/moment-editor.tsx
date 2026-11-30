@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { upload } from "@vercel/blob/client";
 import { choosePersonalRecipient, personalRecipientOptions } from "@/lib/personal-recipient-options";
 import Image from "next/image";
@@ -144,6 +144,8 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
   const [recipientSearchError, setRecipientSearchError] = useState("");
   const [previewNow, setPreviewNow] = useState<number | null>(null);
   const [sendFeedback, setSendFeedback] = useState<"sent" | "awaiting-claim" | "failed" | "uncertain" | null>(null);
+  const editorVisible = useRef(false);
+  const resetAfterSend = useRef(false);
   const momentConfig = config[kind];
   const personalPeople = personalRecipientOptions(personalRecipients);
   const personalRecipientSelected = kind !== "personal" || !personalSendingEnabled ||
@@ -155,6 +157,28 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
     && accountTimeZone ? formatTimeCapsuleInstant(previewNow + delayMinutes * 60000, accountTimeZone) : null;
   const datePreview = draft.releaseDate && draft.releaseTime
     ? formatTimeCapsuleInstant(`${draft.releaseDate}T${draft.releaseTime}:00Z`, "UTC") : null;
+
+  const resetSentEditor = useCallback(() => {
+    setDraft(kind === "cannot-open-until" && timeCapsuleEnabled
+      ? { ...initialMomentDraft, timeCapsuleRecipientKind: "current", releaseTimezone: accountTimeZone ?? "" }
+      : initialMomentDraft);
+    setDraftId("");
+    setAccessCodeSaved(false);
+    setIsSaving(false);
+    setIsPreviewOpen(false);
+    setStatusMessage("");
+    setSendFeedback(null);
+  }, [kind, timeCapsuleEnabled, accountTimeZone]);
+
+  useLayoutEffect(() => {
+    editorVisible.current = true;
+    return () => {
+      editorVisible.current = false;
+      if (!resetAfterSend.current) return;
+      resetAfterSend.current = false;
+      resetSentEditor();
+    };
+  }, [resetSentEditor]);
 
   useEffect(() => {
     if (kind !== "cannot-open-until" || !timeCapsuleEnabled) return;
@@ -430,7 +454,12 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
         if (sending) setSendFeedback("failed");
         setIsSaving(false);
       } else if (sending) {
-        setSendFeedback(!sendingTimeCapsule || draft.timeCapsuleRecipientKind === "current" ? "sent" : "awaiting-claim");
+        if (editorVisible.current) {
+          resetAfterSend.current = true;
+          setSendFeedback(!sendingTimeCapsule || draft.timeCapsuleRecipientKind === "current" ? "sent" : "awaiting-claim");
+        } else {
+          resetSentEditor();
+        }
       } else {
         router.push("/dashboard?published=1");
       }
