@@ -32,21 +32,26 @@ function loadModule(relativePath, dependencies, globals = {}) {
   return exports;
 }
 
-test("scrapbook filters use recorded dates and preserve shared-time ordering", () => {
-  const { filterMomentsForUs } = loadModule("lib/moments-for-us-filters.ts", {});
+test("scrapbook sorts recorded dates without filtering memories and keeps unknown dates last", () => {
+  const { filterMomentsForUs } = loadModule("lib/moments-for-us-filters.ts", {
+    "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
+  });
   const moments = [
-    { id: "new", authorId: "a", tags: "Family, Holiday", dateTaken: "2020-02-29", photoUploadedAt: "2026-03-02T10:00:00Z", videoUploadedAt: null },
-    { id: "old", authorId: "b", tags: "Trip", dateTaken: null, photoUploadedAt: null, videoUploadedAt: "2026-02-01T10:00:00Z" },
     { id: "unknown", authorId: "a", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null },
+    { id: "invalid", authorId: "a", tags: "", dateTaken: "2025-02-29", photoUploadedAt: "2026-02-31T10:00:00Z", videoUploadedAt: "invalid" },
+    { id: "old", authorId: "b", tags: "Trip", dateTaken: "2019-01-01", photoUploadedAt: null, videoUploadedAt: "2026-02-01T10:00:00Z" },
+    { id: "new", authorId: "a", tags: "Family, Holiday", dateTaken: "2020-02-29", photoUploadedAt: "2026-01-01T10:00:00Z", videoUploadedAt: "2026-03-02T10:00:00Z" },
+    { id: "tied", authorId: "a", tags: "Family", dateTaken: "2020-02-29", photoUploadedAt: "2026-03-02T10:00:00Z", videoUploadedAt: null },
   ];
-  const base = { taken: "", uploaded: "", author: "", topic: "", order: "newest" };
+  const base = { author: "", topic: "", order: "newest" };
   const ids = (filters) => Array.from(filterMomentsForUs(moments, { ...base, ...filters }), (item) => item.id);
-  assert.deepEqual(ids({}), ["new", "old", "unknown"]);
-  assert.deepEqual(ids({ order: "oldest" }), ["unknown", "old", "new"]);
-  assert.deepEqual(ids({ taken: "2020-02-29" }), ["new"]);
-  assert.deepEqual(ids({ uploaded: "2026-02-01" }), ["old"]);
-  assert.deepEqual(ids({ uploaded: "2026-03-02", author: "a", topic: "HOLIDAY" }), ["new"]);
-  assert.deepEqual(ids({ uploaded: "2020-02-29" }), []);
+  assert.deepEqual(ids({}), ["unknown", "invalid", "old", "new", "tied"]);
+  assert.deepEqual(ids({ order: "oldest" }), ["tied", "new", "old", "invalid", "unknown"]);
+  assert.deepEqual(ids({ order: "taken" }), ["new", "tied", "old", "unknown", "invalid"]);
+  assert.deepEqual(ids({ order: "uploaded" }), ["new", "tied", "old", "unknown", "invalid"]);
+  assert.deepEqual(ids({ order: "taken", author: "a", topic: "FAMILY" }), ["new", "tied"]);
+  assert.deepEqual(ids({ order: "uploaded", author: "b" }), ["old"]);
+  assert.deepEqual(Array.from(moments, (item) => item.id), ["unknown", "invalid", "old", "new", "tied"]);
 });
 
 test("moment page authorizes before rendering and hides denied or missing moments", async () => {

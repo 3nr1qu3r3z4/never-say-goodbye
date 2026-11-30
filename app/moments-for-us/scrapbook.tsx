@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import FamilyFeed from "@/app/family-feed";
 import MomentActionsMenu from "@/app/moments/moment-actions-menu";
 import { unmuteMomentAuthor } from "@/app/actions/moments-for-us";
-import { filterMomentsForUs } from "@/lib/moments-for-us-filters";
+import { filterMomentsForUs, type ScrapbookOrder } from "@/lib/moments-for-us-filters";
 import type { ScrapbookMemory } from "@/lib/scrapbook-types";
 
 type MutedAuthor = { id: string; name: string; expiresAt: string | null };
@@ -20,11 +20,9 @@ export default function Scrapbook({ moments, mutedAuthors, viewerId }: {
   viewerId: string;
 }) {
   const router = useRouter();
-  const [taken, setTaken] = useState("");
-  const [uploaded, setUploaded] = useState("");
   const [author, setAuthor] = useState("");
   const [topic, setTopic] = useState("");
-  const [order, setOrder] = useState("newest");
+  const [order, setOrder] = useState<ScrapbookOrder>("newest");
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
@@ -45,7 +43,7 @@ export default function Scrapbook({ moments, mutedAuthors, viewerId }: {
     moment.authorId && moment.authorName ? [[moment.authorId, moment.authorName] as const] : [],
   )).entries())
     .sort((a, b) => a[1].localeCompare(b[1]));
-  const filtered = filterMomentsForUs(moments, { taken, uploaded, author, topic, order });
+  const filtered = filterMomentsForUs(moments, { author, topic, order });
 
   async function unmute(id: string) {
     setPending(id);
@@ -69,18 +67,28 @@ export default function Scrapbook({ moments, mutedAuthors, viewerId }: {
         <p className="mt-1 text-sm text-slate-400">By Moments from You.</p>
       </header>
       <details className="mb-6 text-sm">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-slate-600 px-4 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]">Sort By</summary>
+        <fieldset className="mt-3 space-y-2">
+          <legend className="sr-only">Sort memories</legend>
+          {([
+            ["newest", "Newest First"],
+            ["oldest", "Oldest First"],
+            ["taken", "Date Taken"],
+            ["uploaded", "Date Uploaded"],
+          ] as const).map(([value, label]) => <label key={value} className="flex min-h-11 items-center gap-3">
+            <input type="radio" name="scrapbook-order" value={value} checked={order === value} onChange={() => setOrder(value)} />
+            {label}
+          </label>)}
+        </fieldset>
+      </details>
+      <details className="mb-6 text-sm">
         <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-slate-600 px-4 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]">Filter</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <label>Date Taken<input className={fieldClass} type="date" value={taken} onChange={(event) => setTaken(event.target.value)} /></label>
-          <label>Date Uploaded<input className={fieldClass} type="date" value={uploaded} onChange={(event) => setUploaded(event.target.value)} /></label>
           <label>Uploader<select className={fieldClass} value={author} onChange={(event) => setAuthor(event.target.value)}>
             <option value="">All uploaders</option>
             {authors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select></label>
           <label>Topic<input className={fieldClass} value={topic} onChange={(event) => setTopic(event.target.value)} /></label>
-          <label>Order<select className={fieldClass} value={order} onChange={(event) => setOrder(event.target.value)}>
-            <option value="newest">Newest First</option><option value="oldest">Oldest First</option>
-          </select></label>
         </div>
       </details>
       {mutedAuthors.length > 0 && <details className="mb-6 text-sm">

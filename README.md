@@ -75,11 +75,13 @@ actual contributor; older entries with unknown contributors are labeled
 Honored Lives and cannot be muted by uploader. The muted-users control restores
 authors to the discovery page.
 
-Date Taken is optional for newly created Shared Moments. Date Uploaded filters
-match recorded photo or video upload dates (UTC); text-only Moments and
-historical media without a recorded upload date do not match that filter.
-Unknown dates are never inferred from the publication date. Topic filters
-match Moment tags, and ordering uses the shared Moment's creation time.
+Sort By offers newest or oldest shared first, Date Taken, and Date Uploaded.
+Date sorts show the newest known date first and unknown dates last; ties retain
+newest-shared order. Date Taken is optional for newly created Shared Moments.
+Date Uploaded uses the latest recorded photo or video upload time; audio-only
+and historical media without recorded upload times have an unknown date.
+Unknown dates are never inferred from the publication date. The separate Filter
+control narrows by uploader or Moment tags.
 
 ## Membership plans
 

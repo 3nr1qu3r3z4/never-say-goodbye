@@ -66,7 +66,9 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
     "@/app/moments/moment-actions-menu": { default: ({ momentId, source }) =>
       React.createElement("span", { "data-menu": `${source}:${momentId}` }) },
     "@/app/actions/moments-for-us": { unmuteMomentAuthor: async () => ({}) },
-    "@/lib/moments-for-us-filters": loadModule("lib/moments-for-us-filters.ts", {}),
+    "@/lib/moments-for-us-filters": loadModule("lib/moments-for-us-filters.ts", {
+      "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
+    }),
   }).default;
   const common = { source: "honored-life", treeId: "tree", story: "Memory", hasPhoto: true, photoRevision: "revision",
     createdAt: "2026-01-01", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null };
@@ -87,6 +89,11 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
   assert.match(html, /href="\/legacy-tree#honored-life-legacy"/);
   assert.match(html, /src="\/api\/honored-lives\/legacy\/photo\?v=revision"/);
   assert.match(html, /<audio[^>]*src="\/api\/moments\/audio%2Fid\/audio\?v=audio-revision"[^>]*aria-label="Audio for A voice"/);
+  assert.match(html, /<summary[^>]*>Sort By<\/summary>/);
+  assert.match(html, /<summary[^>]*>Filter<\/summary>/);
+  for (const label of ["Newest First", "Oldest First", "Date Taken", "Date Uploaded", "Uploader", "Topic"]) {
+    assert.ok(html.includes(label), label);
+  }
 });
 
 test("scrapbook combines original sources in newest-first order", async () => {
