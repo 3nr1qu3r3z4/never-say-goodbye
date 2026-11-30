@@ -69,19 +69,17 @@ photos visible to members of their tree. Shared Moment audio plays through the
 existing authorized media endpoint. The page reads original records; no content
 or media is copied. Placeholder, research, administrative, and tree-management
 notes are not scrapbook memories. The page refreshes periodically while visible and on focus.
-Existing audience and profile settings still apply. Muting is per viewer and
-does not change access or Family Feed activity. New Honored Lives record their
-actual contributor; older entries with unknown contributors are labeled
-Honored Lives and cannot be muted by uploader. The muted-users control restores
-authors to the discovery page.
+Existing audience and profile settings still apply. Saved mute preferences are
+retained but are not applied in the scrapbook MVP. New Honored Lives record
+their actual contributor; older entries with unknown contributors are labeled
+Honored Lives. Content management remains at the original source.
 
 Sort By offers newest or oldest shared first, Date Taken, and Date Uploaded.
 Date sorts show the newest known date first and unknown dates last; ties retain
 newest-shared order. Date Taken is optional for newly created Shared Moments.
 Date Uploaded uses the latest recorded photo or video upload time; audio-only
 and historical media without recorded upload times have an unknown date.
-Unknown dates are never inferred from the publication date. The separate Filter
-control narrows by uploader or Moment tags.
+Unknown dates are never inferred from the publication date.
 
 ## Membership plans
 

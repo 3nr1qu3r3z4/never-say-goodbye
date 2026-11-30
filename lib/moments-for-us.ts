@@ -22,9 +22,6 @@ export async function getHonoredMemoriesForUs(viewerId: string, id: string | nul
       AND EXISTS (SELECT 1 FROM legacy_tree_members member
         WHERE member.tree_id = p.legacy_tree_id AND member.user_id = ${viewerId})
       AND (BTRIM(h.short_story) <> '' OR NULLIF(h.profile_photo_data, '') IS NOT NULL)
-      AND NOT EXISTS (SELECT 1 FROM moments_for_us_mutes mute
-        WHERE mute.viewer_user_id = ${viewerId} AND mute.author_user_id = h.contributor_user_id
-          AND (mute.expires_at IS NULL OR mute.expires_at > CURRENT_TIMESTAMP))
   ` as HonoredMemory[];
 }
 
@@ -39,16 +36,4 @@ export async function getHonoredLifePhoto(viewerId: string, id: string) {
         WHERE member.tree_id = p.legacy_tree_id AND member.user_id = ${viewerId})
   ` as { photoData: string | null }[];
   return row?.photoData ?? null;
-}
-
-export async function getMutedMomentAuthors(viewerId: string) {
-  const sql = getSql();
-  return await sql`
-    SELECT u.id, COALESCE(NULLIF(BTRIM(u.display_name), ''), 'Moment Maker') AS name,
-      mute.expires_at AS "expiresAt"
-    FROM moments_for_us_mutes mute JOIN users u ON u.id = mute.author_user_id
-    WHERE mute.viewer_user_id = ${viewerId}
-      AND (mute.expires_at IS NULL OR mute.expires_at > CURRENT_TIMESTAMP)
-    ORDER BY name, u.id
-  ` as { id: string; name: string; expiresAt: string | null }[];
 }

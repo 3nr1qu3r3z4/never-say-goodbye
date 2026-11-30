@@ -33,7 +33,7 @@ function loadModule(relativePath, dependencies, globals = {}) {
 }
 
 test("scrapbook sorts recorded dates without filtering memories and keeps unknown dates last", () => {
-  const { filterMomentsForUs } = loadModule("lib/moments-for-us-filters.ts", {
+  const { sortMomentsForUs } = loadModule("lib/moments-for-us-sort.ts", {
     "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
   });
   const moments = [
@@ -43,14 +43,11 @@ test("scrapbook sorts recorded dates without filtering memories and keeps unknow
     { id: "new", authorId: "a", tags: "Family, Holiday", dateTaken: "2020-02-29", photoUploadedAt: "2026-01-01T10:00:00Z", videoUploadedAt: "2026-03-02T10:00:00Z" },
     { id: "tied", authorId: "a", tags: "Family", dateTaken: "2020-02-29", photoUploadedAt: "2026-03-02T10:00:00Z", videoUploadedAt: null },
   ];
-  const base = { author: "", topic: "", order: "newest" };
-  const ids = (filters) => Array.from(filterMomentsForUs(moments, { ...base, ...filters }), (item) => item.id);
-  assert.deepEqual(ids({}), ["unknown", "invalid", "old", "new", "tied"]);
-  assert.deepEqual(ids({ order: "oldest" }), ["tied", "new", "old", "invalid", "unknown"]);
-  assert.deepEqual(ids({ order: "taken" }), ["new", "tied", "old", "unknown", "invalid"]);
-  assert.deepEqual(ids({ order: "uploaded" }), ["new", "tied", "old", "unknown", "invalid"]);
-  assert.deepEqual(ids({ order: "taken", author: "a", topic: "FAMILY" }), ["new", "tied"]);
-  assert.deepEqual(ids({ order: "uploaded", author: "b" }), ["old"]);
+  const ids = (order) => Array.from(sortMomentsForUs(moments, order), (item) => item.id);
+  assert.deepEqual(ids("newest"), ["unknown", "invalid", "old", "new", "tied"]);
+  assert.deepEqual(ids("oldest"), ["tied", "new", "old", "invalid", "unknown"]);
+  assert.deepEqual(ids("taken"), ["new", "tied", "old", "unknown", "invalid"]);
+  assert.deepEqual(ids("uploaded"), ["new", "tied", "old", "unknown", "invalid"]);
   assert.deepEqual(Array.from(moments, (item) => item.id), ["unknown", "invalid", "old", "new", "tied"]);
 });
 
@@ -442,9 +439,13 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.deepEqual(await discoveryFor("outsider"), []);
     assert.deepEqual(await discoveryFor("author"), ["connections", "family", "public"]);
     await db.exec("INSERT INTO moments_for_us_mutes (viewer_user_id, author_user_id, expires_at) VALUES ('accepted', 'author', NULL)");
-    assert.deepEqual(await discoveryFor("accepted"), []);
+    assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM moments_for_us_mutes WHERE viewer_user_id = 'accepted' AND author_user_id = 'author'")).rows[0].count, 1);
     assert.deepEqual(await discoveryFor("relative"), ["family", "public"]);
     assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
+    await db.exec("UPDATE connected_lives SET status = 'declined' WHERE id = 'accepted'");
+    assert.deepEqual(await discoveryFor("accepted"), []);
+    await db.exec("UPDATE connected_lives SET status = 'accepted' WHERE id = 'accepted'");
     await db.exec("UPDATE moments_for_us_mutes SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE viewer_user_id = 'accepted'");
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
     await db.exec("DELETE FROM moments_for_us_mutes WHERE viewer_user_id = 'accepted'");
@@ -462,11 +463,11 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.ok((await muteActions.muteMomentAuthor("connections", "invalid")).error);
     assert.ok((await muteActions.muteMomentAuthor("private", "day")).error);
     assert.equal((await muteActions.muteMomentAuthor("connections", "week")).success, true);
-    assert.deepEqual(await discoveryFor("accepted"), []);
+    assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
     assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
     actingUser = { id: "relative" };
     assert.ok((await muteActions.unmuteMomentAuthor("author")).error);
-    assert.deepEqual(await discoveryFor("accepted"), []);
+    assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
     actingUser = { id: "accepted" };
     assert.equal((await muteActions.unmuteMomentAuthor("author")).success, true);
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
@@ -480,7 +481,7 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
       } else {
         assert.ok(Number(mute.remaining) > seconds - 10 && Number(mute.remaining) <= seconds + 10, duration);
       }
-      assert.deepEqual(await discoveryFor("accepted"), []);
+      assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
       assert.deepEqual(await discoveryFor("relative"), ["family", "public"]);
       assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
       assert.equal((await muteActions.unmuteMomentAuthor("author")).success, true);

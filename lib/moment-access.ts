@@ -140,14 +140,7 @@ export async function getAccessibleMoments(viewerId: string) {
 }
 
 export async function getMomentsForUs(viewerId: string, momentId: string | null = null) {
-  const [moments, muted] = await Promise.all([
-    findAccessibleMoments(viewerId, momentId, false, false, null, false, null, true),
-    getSql()`SELECT author_user_id AS "authorId" FROM moments_for_us_mutes
-      WHERE viewer_user_id = ${viewerId}
-        AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)`,
-  ]);
-  const mutedIds = new Set((muted as { authorId: string }[]).map((row) => row.authorId));
-  return moments.filter((moment) => !mutedIds.has(moment.authorId));
+  return findAccessibleMoments(viewerId, momentId, false, false, null, false, null, true);
 }
 
 export async function getRecentOwnMoments(viewerId: string) {

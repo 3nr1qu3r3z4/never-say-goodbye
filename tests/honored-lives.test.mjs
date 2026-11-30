@@ -63,35 +63,34 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/app/family-feed": { default: () => null },
-    "@/app/moments/moment-actions-menu": { default: ({ momentId, source }) =>
-      React.createElement("span", { "data-menu": `${source}:${momentId}` }) },
-    "@/app/actions/moments-for-us": { unmuteMomentAuthor: async () => ({}) },
-    "@/lib/moments-for-us-filters": loadModule("lib/moments-for-us-filters.ts", {
+    "@/lib/moments-for-us-sort": loadModule("lib/moments-for-us-sort.ts", {
       "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
     }),
   }).default;
   const common = { source: "honored-life", treeId: "tree", story: "Memory", hasPhoto: true, photoRevision: "revision",
     createdAt: "2026-01-01", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null };
   const html = renderToStaticMarkup(React.createElement(Scrapbook, {
-    viewerId: "viewer", mutedAuthors: [],
     moments: [
       { ...common, id: "known", title: "Known", authorId: "admin", authorName: "Contributor" },
       { ...common, id: "legacy", title: "Legacy", authorId: null, authorName: null },
       { source: "moment", id: "audio/id", title: "A voice", authorId: "admin", authorName: "Contributor",
         story: "", hasPhoto: false, hasVideo: false, hasAudio: true, audioRevision: "audio-revision",
         createdAt: "2026-01-01", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null },
+      { source: "moment", id: "own", title: "Own memory", authorId: "viewer", authorName: "Viewer",
+        story: "", hasPhoto: false, hasVideo: false, hasAudio: false,
+        createdAt: "2026-01-01", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null },
     ],
   }));
-  assert.match(html, /data-menu="honored-life:known"/);
-  assert.doesNotMatch(html, /data-menu="honored-life:legacy"/);
+  assert.doesNotMatch(html, /Actions for|Edit Moment|Delete Moment|Mute user|Muted users/);
   assert.match(html, /By Contributor/);
   assert.match(html, /Honored Lives™/);
   assert.match(html, /href="\/legacy-tree#honored-life-legacy"/);
+  assert.match(html, /href="\/moments\/own"/);
   assert.match(html, /src="\/api\/honored-lives\/legacy\/photo\?v=revision"/);
   assert.match(html, /<audio[^>]*src="\/api\/moments\/audio%2Fid\/audio\?v=audio-revision"[^>]*aria-label="Audio for A voice"/);
   assert.match(html, /<summary[^>]*>Sort By<\/summary>/);
-  assert.match(html, /<summary[^>]*>Filter<\/summary>/);
-  for (const label of ["Newest First", "Oldest First", "Date Taken", "Date Uploaded", "Uploader", "Topic"]) {
+  assert.doesNotMatch(html, /<summary[^>]*>Filter<\/summary>|Uploader|Topic/);
+  for (const label of ["Newest First", "Oldest First", "Date Taken", "Date Uploaded"]) {
     assert.ok(html.includes(label), label);
   }
 });
@@ -104,7 +103,6 @@ test("scrapbook combines original sources in newest-first order", async () => {
     "@/lib/moment-access": { getMomentsForUs: async () => [{ id: "shared", createdAt: "2026-02-01T00:00:00Z" }] },
     "@/lib/moments-for-us": {
       getHonoredMemoriesForUs: async () => [{ id: "honored", source: "honored-life", createdAt: "2026-03-01T00:00:00Z" }],
-      getMutedMomentAuthors: async () => [],
     },
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
     "./scrapbook": { default: () => null },
@@ -302,9 +300,13 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
     user = { id: "member" };
     assert.ok((await mute.muteMomentAuthor("legacy", "day", "honored-life")).error);
     assert.equal((await mute.muteMomentAuthor("existing", "week", "honored-life")).success, true);
-    assert.equal((await scrapbook.getHonoredMemoriesForUs("member")).some((item) => item.id === "existing"), false);
+    assert.equal((await scrapbook.getHonoredMemoriesForUs("member")).some((item) => item.id === "existing"), true);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM moments_for_us_mutes WHERE viewer_user_id = 'member' AND author_user_id = 'admin'")).rows[0].count, 1);
     assert.equal((await scrapbook.getHonoredMemoriesForUs("member")).some((item) => item.id === "legacy"), true);
     assert.equal((await scrapbook.getHonoredMemoriesForUs("owner")).some((item) => item.id === "existing"), true);
+    await db.exec("DELETE FROM legacy_tree_members WHERE tree_id = 'tree' AND user_id = 'member'");
+    assert.equal((await scrapbook.getHonoredMemoriesForUs("member")).length, 0);
+    await db.exec("INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at) VALUES ('tree', 'member', 'member', '2026-01-01')");
     assert.equal((await mute.unmuteMomentAuthor("admin")).success, true);
     await db.exec("UPDATE honored_lives SET short_story = 'Updated story' WHERE family_placeholder_id = 'existing'");
     assert.equal((await scrapbook.getHonoredMemoriesForUs("member", "existing"))[0].story, "Updated story");
