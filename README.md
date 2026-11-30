@@ -46,7 +46,7 @@ types. No production data or flags should be changed without approval.
 ## Moments for Us: isolated preview
 
 The discovery page and its default post-login redirect are disabled unless
-`MOMENTS_FOR_US_ENABLED=true`. Apply migrations through `047_default_start_page`
+`MOMENTS_FOR_US_ENABLED=true`. Apply migrations through `048_honored_life_contributor`
 to the isolated test database before deploying this version. For Preview, scope the flag, database
 connection, and a private Blob store token to the feature branch; do not use
 production storage or change production flags. The existing Personal Moment
@@ -64,9 +64,14 @@ Blob SDK falls back to its branch-scoped read-write token. Verify that both
 uploads and server-side reads use the isolated store after redeploying.
 
 The page shows authorized, non-private Shared Moments from the viewer and
-currently connected or shared-tree authors. Existing audience and profile
-settings still apply. Muting is per viewer and does not change access or Family
-Feed activity. The muted-users control restores authors to the discovery page.
+currently connected or shared-tree authors, alongside Honored Life stories and
+photos visible to members of their tree. It reads original records; no content
+or media is copied. The page refreshes periodically while visible and on focus.
+Existing audience and profile settings still apply. Muting is per viewer and
+does not change access or Family Feed activity. New Honored Lives record their
+actual contributor; older entries with unknown contributors are labeled
+Honored Lives and cannot be muted by uploader. The muted-users control restores
+authors to the discovery page.
 
 Date Taken is optional for newly created Shared Moments. Date Uploaded filters
 match recorded photo or video upload dates (UTC); text-only Moments and

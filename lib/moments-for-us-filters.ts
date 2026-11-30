@@ -1,4 +1,4 @@
-import type { AccessibleMoment } from "@/lib/moment-access";
+import type { ScrapbookMemory } from "@/lib/scrapbook-types";
 
 type Filters = { taken: string; uploaded: string; author: string; topic: string; order: string };
 
@@ -8,7 +8,7 @@ function day(value: string | null) {
   return Number.isFinite(date.valueOf()) ? date.toISOString().slice(0, 10) : "";
 }
 
-export function filterMomentsForUs(moments: AccessibleMoment[], filters: Filters) {
+export function filterMomentsForUs(moments: ScrapbookMemory[], filters: Filters) {
   const filtered = moments.filter((moment) =>
     (!filters.taken || moment.dateTaken === filters.taken) &&
     (!filters.uploaded || [moment.photoUploadedAt, moment.videoUploadedAt].some((value) => day(value) === filters.uploaded)) &&

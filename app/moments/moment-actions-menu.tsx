@@ -10,11 +10,15 @@ export default function MomentActionsMenu({
   title,
   isAuthor,
   allowMute = false,
+  source = "moment",
+  href,
 }: {
   momentId: string;
   title: string;
   isAuthor: boolean;
   allowMute?: boolean;
+  source?: "moment" | "honored-life";
+  href?: string;
 }) {
   const router = useRouter();
   const menuRef = useRef<HTMLDetailsElement>(null);
@@ -71,7 +75,7 @@ export default function MomentActionsMenu({
     setPending(true);
     setError("");
     try {
-      const result = await muteMomentAuthor(momentId, duration);
+      const result = await muteMomentAuthor(momentId, duration, source);
       if (result.error) setError(result.error);
       else router.refresh();
     } catch (cause) {
@@ -94,12 +98,12 @@ export default function MomentActionsMenu({
         </summary>
         <div className="absolute right-0 mt-1 w-52 rounded-xl border border-[color:var(--nsg-border)]/15 bg-slate-900 p-1 shadow-xl">
           <a
-            href={`/moments/${encodeURIComponent(momentId)}`}
+            href={href ?? `/moments/${encodeURIComponent(momentId)}`}
             className="block rounded-lg px-4 py-3 text-sm text-slate-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]"
           >
-            View Moment
+            {source === "moment" ? "View Moment" : "View Honored Life"}
           </a>
-          {isAuthor && (
+          {isAuthor && source === "moment" && (
             <>
               <button
                 type="button"
@@ -134,7 +138,7 @@ export default function MomentActionsMenu({
           {allowMute && error && <p role="alert" className="px-4 py-2 text-sm text-rose-300">{error}</p>}
         </div>
       </details>
-      {isAuthor && (
+      {isAuthor && source === "moment" && (
         <dialog
           ref={dialogRef}
           aria-labelledby={titleId}

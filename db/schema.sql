@@ -303,7 +303,8 @@ CREATE TABLE IF NOT EXISTS honored_lives (
   passing_date DATE,
   short_story TEXT NOT NULL DEFAULT '',
   profile_photo_data TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  contributor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS legacy_successors (

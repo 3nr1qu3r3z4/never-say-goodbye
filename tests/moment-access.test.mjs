@@ -441,6 +441,9 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
       "@/lib/db": { getSql: () => sql },
       "@/lib/moment-access": access,
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
+      "@/lib/moments-for-us": loadModule("lib/moments-for-us.ts", {
+        "server-only": {}, "@/lib/db": { getSql: () => sql },
+      }),
     });
     assert.ok((await muteActions.muteMomentAuthor("connections", "invalid")).error);
     assert.ok((await muteActions.muteMomentAuthor("private", "day")).error);
