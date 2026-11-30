@@ -194,6 +194,12 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
     },
     "@/app/moments/moment-card": { default: ({ moment }) => React.createElement("li", null, moment.title) },
     "@/lib/frequent-visits": { frequentVisitsEnabled: () => false },
+    "@/lib/activity-time": loadModule("lib/activity-time.ts"),
+    "./clear-recent-activity": loadModule("app/dashboard/clear-recent-activity.tsx", {
+      react: React, "react/jsx-runtime": jsxRuntime,
+      "next/navigation": { useRouter: () => ({ refresh() {} }) },
+      "@/app/actions/recent-activity": { clearRecentActivity: async () => {} },
+    }),
     "./signup-welcome": { default: () => null },
     "./frequent-visits": { default: () => null },
   }).default;
@@ -351,7 +357,7 @@ test("Moments in the Making shows shared media, relative time and moment links",
       sharedMoments: 0, personalMoments: 0, connectedLives: 0, newLivesRequests: 0,
       unreadLivesNotifications: 0, futureMomentMakers: 0, drafts: 0,
     },
-    recentActivity: [{ id: "own", action: "Created", detail: "Existing activity" }],
+    recentActivity: [{ id: "own", action: "Created", detail: "Existing activity", createdAt: "2026-01-01T00:00:00Z" }],
   };
   const entries = [
     { id: "video/id", authorName: "Kiowea", createdAt: "2026-01-01", relativeTime: "5 minutes ago", hasVideo: true, hasPhoto: true, hasMessage: true },
@@ -454,8 +460,9 @@ test("dashboard links accessible Personal Moments after their activity is read",
     },
     futureMomentMakers: [],
     recentActivity: [
-      { id: "moment-sent", action: "Created", detail: "Sent title" },
-      { id: "moment-legacy", action: "Created", detail: "Old title" },
+      { id: "moment-sent", action: "Created", detail: "Sent title", createdAt: "2026-01-01T00:00:00Z" },
+      { id: "moment-legacy", action: "Created", detail: "Old title", createdAt: "2026-01-01T00:00:00Z" },
+      { id: "connection-one", action: "Connected", detail: "Someone", createdAt: "2026-01-02T00:00:00Z" },
     ],
   }, false, [], [], {
     personalMoments: [
@@ -468,6 +475,10 @@ test("dashboard links accessible Personal Moments after their activity is read",
   assert.match(html, /href="\/personal-moments"[^>]*>View Personal Moments<\/a>/);
   assert.match(html, /href="\/personal-moments\/sent"[^>]*>Sent title<\/a>/);
   assert.doesNotMatch(html, /href="\/personal-moments\/legacy"/);
+  assert.match(html, /Recent Activity<\/h2>[\s\S]*?<button[^>]*>Clear All<\/button>/);
+  assert.match(html, /Sent title<\/a>[\s\S]*?<time dateTime="2026-01-01T00:00:00.000Z"[^>]*>/);
+  assert.match(html, /Old title<\/span>[\s\S]*?<time dateTime="2026-01-01T00:00:00.000Z"[^>]*>/);
+  assert.match(html, /Someone<\/span>[\s\S]*?<time dateTime="2026-01-02T00:00:00.000Z"[^>]*>/);
 });
 
 test("dashboard groups moment, people, and profile destinations without losing draft count", async () => {

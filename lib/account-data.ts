@@ -20,7 +20,7 @@ export type DashboardData = {
     relationship: string;
     momentCount: number;
   }[];
-  recentActivity: { id: string; action: string; detail: string }[];
+  recentActivity: { id: string; action: string; detail: string; createdAt: string }[];
 };
 
 export type SavedDraft = {
@@ -88,9 +88,15 @@ export async function getDashboardData(
       LIMIT 5
     `,
     sql`
-      SELECT id, kind, title, created_at AS "createdAt"
-      FROM moments WHERE user_id = ${user.id} AND archived_at IS NULL
-      ORDER BY created_at DESC LIMIT 5
+      SELECT m.id, m.kind, m.title, m.created_at AS "createdAt"
+      FROM moments m
+      WHERE m.user_id = ${user.id} AND m.archived_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM recent_activity_acknowledgments a
+          WHERE a.user_id = ${user.id} AND a.activity_id = 'moment-' || m.id
+            AND a.occurred_at = m.created_at
+        )
+      ORDER BY m.created_at DESC, m.id LIMIT 5
     `,
     sql`
       SELECT cl.id,
@@ -99,13 +105,18 @@ export async function getDashboardData(
                  THEN COALESCE(NULLIF(BTRIM(recipient.display_name), ''), cl.display_name)
                ELSE COALESCE(NULLIF(BTRIM(requester.display_name), ''), cl.display_name)
              END AS "displayName",
-             cl.created_at AS "createdAt"
+             COALESCE(to_char(cl.accepted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), cl.created_at) AS "createdAt"
       FROM connected_lives AS cl
       LEFT JOIN users AS requester ON requester.id = cl.owner_user_id
       LEFT JOIN users AS recipient ON recipient.id = cl.connected_user_id
       WHERE (cl.owner_user_id = ${user.id} OR cl.connected_user_id = ${user.id})
         AND cl.status = 'accepted'
-      ORDER BY cl.created_at DESC LIMIT 5
+        AND NOT EXISTS (
+          SELECT 1 FROM recent_activity_acknowledgments a
+          WHERE a.user_id = ${user.id} AND a.activity_id = 'connection-' || cl.id
+            AND a.occurred_at = COALESCE(to_char(cl.accepted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), cl.created_at)
+        )
+      ORDER BY COALESCE(cl.accepted_at, cl.created_at::timestamptz) DESC, cl.id LIMIT 5
     `,
     sql`
       WITH selected_tree AS (
@@ -168,9 +179,8 @@ export async function getDashboardData(
       createdAt: connection.createdAt,
     })),
   ]
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 5)
-    .map(({ id, action, detail }) => ({ id, action, detail }));
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id))
+    .slice(0, 5);
 
   const familyTree = summarizeReflectionTree((treePeople as {
     kind: ReflectionTreePerson["kind"];

@@ -3,6 +3,14 @@
 Never Say Goodbye is a Moment Maker platform for preserving stories, moments,
 and family connections.
 
+## Recent Activity acknowledgments
+
+Apply `051_recent_activity_acknowledgments.sql` before deploying the Recent
+Activity changes; the dashboard requires its table. Clear All acknowledges only the
+items shown to the signed-in viewer, without deleting their source records or
+changing Family Feed notifications. Older unacknowledged items and new activity
+can still appear. Accepted connections use their acceptance time when available.
+
 ## Personal Moments: staged recipient delivery
 
 Personal Moment sending is disabled by default; existing drafts may still be

@@ -342,6 +342,14 @@ CREATE TABLE IF NOT EXISTS connected_lives (
 CREATE INDEX IF NOT EXISTS connected_lives_owner_idx ON connected_lives(owner_user_id, status);
 CREATE INDEX IF NOT EXISTS connected_lives_connected_idx ON connected_lives(connected_user_id, status);
 
+CREATE TABLE IF NOT EXISTS recent_activity_acknowledgments (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  activity_id TEXT NOT NULL,
+  occurred_at TEXT NOT NULL,
+  acknowledged_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, activity_id, occurred_at)
+);
+
 CREATE TABLE IF NOT EXISTS connected_lives_person_tags (
   id TEXT PRIMARY KEY,
   connection_id TEXT NOT NULL REFERENCES connected_lives(id) ON DELETE CASCADE,
