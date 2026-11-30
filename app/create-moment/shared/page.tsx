@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
+import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 import MomentEditor from "../moment-editor";
 
 export const metadata: Metadata = {
@@ -10,5 +11,5 @@ export const instant = false;
 
 export default async function SharedMomentPage() {
   await requireUser();
-  return <MomentEditor kind="shared" />;
+  return <MomentEditor kind="shared" dateTakenEnabled={momentsForUsEnabled()} />;
 }

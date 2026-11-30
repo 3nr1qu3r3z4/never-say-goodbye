@@ -34,6 +34,10 @@ const guides = [
         question: "What is the difference between searchable and hidden?",
         answer: "Searchable Only and Public profiles can appear in Search; the profile and content shown still depend on visibility settings. Private profiles are hidden from Search. You can change this choice later in Legacy Controls™.",
       },
+      {
+        question: "How do I choose my start page?",
+        answer: "In Legacy Controls™, choose Moments for Us™, My Legacy™, or Family Tree™ under Default Start Page and save your changes. The choice applies when you sign in and does not change access to content. If Moments for Us™ is unavailable, My Legacy™ opens until it becomes available.",
+      },
     ],
   },
   {

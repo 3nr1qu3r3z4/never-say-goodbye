@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
   membership TEXT NOT NULL CHECK (membership IN ('free', 'tier-2', 'tier-3')),
   site_theme TEXT NOT NULL DEFAULT 'classic',
   time_zone TEXT,
+  default_start_page TEXT NOT NULL DEFAULT 'moments-for-us' CHECK (default_start_page IN ('moments-for-us', 'my-legacy', 'family-tree')),
   account_status TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'inactive', 'memorialized', 'frozen')),
   discoverability TEXT NOT NULL DEFAULT 'searchable' CHECK (discoverability IN ('private', 'searchable', 'public')),
   featured BOOLEAN NOT NULL DEFAULT FALSE,
@@ -302,7 +303,8 @@ CREATE TABLE IF NOT EXISTS honored_lives (
   passing_date DATE,
   short_story TEXT NOT NULL DEFAULT '',
   profile_photo_data TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  contributor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS legacy_successors (
@@ -524,6 +526,14 @@ CREATE TABLE IF NOT EXISTS moments (
 );
 CREATE INDEX IF NOT EXISTS moments_user_kind_idx ON moments(user_id, kind, created_at);
 
+CREATE TABLE IF NOT EXISTS moments_for_us_mutes (
+  viewer_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  author_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ,
+  PRIMARY KEY (viewer_user_id, author_user_id),
+  CHECK (viewer_user_id <> author_user_id)
+);
+
 CREATE TABLE IF NOT EXISTS personal_moment_recipients (
   moment_id TEXT PRIMARY KEY REFERENCES moments(id) ON DELETE CASCADE,
   recipient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -655,6 +665,7 @@ CREATE TABLE IF NOT EXISTS moment_videos (
   size_bytes BIGINT NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 104857600),
   state TEXT NOT NULL CHECK (state IN ('pending', 'ready', 'attached', 'deleting')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  uploaded_at TIMESTAMPTZ,
   last_used_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS moment_videos_cleanup_idx
@@ -1859,4 +1870,7 @@ ON CONFLICT (version) DO NOTHING;
 COMMIT;
 
 INSERT INTO schema_migrations (version) VALUES ('045_personal_moment_recipients')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version) VALUES ('046_moments_for_us')
 ON CONFLICT (version) DO NOTHING;

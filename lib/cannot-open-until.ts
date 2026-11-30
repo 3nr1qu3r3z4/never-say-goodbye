@@ -30,6 +30,7 @@ export async function getAccessibleTimeCapsule(viewerId: string | null, momentId
            m.details_json::jsonb -> 'attachmentNames' ->> 'voice' AS "voiceName",
            EXISTS (SELECT 1 FROM moment_videos v WHERE v.moment_id = m.id AND v.state = 'attached') AS "hasVideo",
            EXISTS (SELECT 1 FROM moment_audio a WHERE a.moment_id = m.id AND a.state = 'attached') AS "hasAudio",
+           NULL::text AS "audioRevision",
            COALESCE(m.details_json::jsonb ->> 'photoData', '') <> '' AS "hasPhoto",
            BTRIM(COALESCE(m.details_json::jsonb ->> 'writtenMessage', '')) <> '' AS "hasMessage",
            m.created_at AS "createdAt",

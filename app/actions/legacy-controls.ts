@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
+import { isStartPage } from "@/lib/start-page";
 
 const discoverabilityOptions = ["private", "searchable", "public"] as const;
 const treeParticipationOptions = [
@@ -15,8 +16,10 @@ const treeParticipationOptions = [
 export async function saveLegacyControls(formData: FormData): Promise<void> {
   const discoverability = formData.get("discoverability");
   const treeParticipation = formData.get("treeParticipation");
+  const defaultStartPage = formData.get("defaultStartPage");
 
   if (
+    !isStartPage(defaultStartPage) ||
     typeof discoverability !== "string" ||
     !discoverabilityOptions.includes(
       discoverability as (typeof discoverabilityOptions)[number],
@@ -49,6 +52,7 @@ export async function saveLegacyControls(formData: FormData): Promise<void> {
         family_contributions = ${formData.get("familyContributions") === "on"},
         connected_life_contributions = ${formData.get("connectedLifeContributions") === "on"},
         require_moment_approval = ${formData.get("requireMomentApproval") === "on"},
+        default_start_page = ${defaultStartPage},
         updated_at = ${new Date().toISOString()}
     WHERE id = ${user.id}
   `;

@@ -292,10 +292,12 @@ test("Legacy Controls save both visibility settings for the authenticated user",
       "@/lib/auth": { requireUser: async () => ({ id: "person" }) },
       "@/lib/db": { getSql: () => async (strings, ...values) =>
         calls.push({ text: strings.join("?"), values }) },
+      "@/lib/start-page": { isStartPage: (value) => value === "my-legacy" },
     });
     const data = new FormData();
     data.set("discoverability", "public");
     data.set("treeParticipation", "owner");
+    data.set("defaultStartPage", "my-legacy");
     if (showBirth) data.set("publicBirthplace", "on");
     if (showLocation) data.set("publicLocation", "on");
     await actions.saveLegacyControls(data);

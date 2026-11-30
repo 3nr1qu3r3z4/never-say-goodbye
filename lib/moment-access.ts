@@ -16,15 +16,20 @@ export type AccessibleMoment = {
   hasVideo: boolean;
   hasAudio: boolean;
   hasPhoto: boolean;
+  photoRevision: string | null;
+  audioRevision: string | null;
   hasMessage: boolean;
   createdAt: string;
   voiceName: string | null;
   authorName: string;
   authorId: string;
   isAuthor: boolean;
+  dateTaken: string | null;
+  photoUploadedAt: string | null;
+  videoUploadedAt: string | null;
 };
 
-async function findAccessibleMoments(viewerId: string | null, momentId: string | null, includePhoto: boolean, familyActivity = false, profileAuthorId: string | null = null, ownerOnly = false, searchTerm: string | null = null) {
+async function findAccessibleMoments(viewerId: string | null, momentId: string | null, includePhoto: boolean, familyActivity = false, profileAuthorId: string | null = null, ownerOnly = false, searchTerm: string | null = null, discovery = false) {
   const sql = getSql();
   return (await sql`
     SELECT m.id, m.audience, m.title, m.story, m.tags,
@@ -37,9 +42,17 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
                    WHERE mv.moment_id = m.id AND mv.state = 'attached') AS "hasVideo",
            EXISTS (SELECT 1 FROM moment_audio AS ma
                    WHERE ma.moment_id = m.id AND ma.state = 'attached') AS "hasAudio",
+           CASE WHEN ${discovery}::boolean THEN
+             (SELECT ma.id FROM moment_audio AS ma WHERE ma.moment_id = m.id AND ma.state = 'attached')
+           END AS "audioRevision",
            COALESCE(m.details_json::jsonb ->> 'photoData', '') <> '' AS "hasPhoto",
+           CASE WHEN ${discovery}::boolean THEN md5(COALESCE(m.details_json::jsonb ->> 'photoData', '')) END AS "photoRevision",
            BTRIM(COALESCE(m.details_json::jsonb ->> 'writtenMessage', '')) <> '' AS "hasMessage",
            m.created_at AS "createdAt",
+           m.details_json::jsonb ->> 'dateTaken' AS "dateTaken",
+           m.details_json::jsonb ->> 'photoUploadedAt' AS "photoUploadedAt",
+           (SELECT to_jsonb(mv) ->> 'uploaded_at' FROM moment_videos AS mv
+            WHERE mv.moment_id = m.id AND mv.state = 'attached' LIMIT 1) AS "videoUploadedAt",
            m.details_json::jsonb -> 'attachmentNames' ->> 'voice' AS "voiceName",
            COALESCE(NULLIF(BTRIM(u.display_name), ''), 'Moment Maker') AS "authorName",
            m.user_id AS "authorId",
@@ -66,10 +79,12 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
         )
       )
       AND (
-        NOT ${familyActivity}::boolean
+        NOT (${familyActivity}::boolean OR ${discovery}::boolean)
         OR (
-          m.user_id <> ${viewerId}
-          AND (
+          ${discovery}::boolean AND m.user_id = ${viewerId} AND m.audience <> 'private'
+        )
+        OR (
+          m.user_id <> ${viewerId} AND (
             EXISTS (
               SELECT 1 FROM connected_lives AS cl
               WHERE cl.status = 'accepted'
@@ -87,7 +102,7 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
       AND (
         m.user_id = ${viewerId}
         OR (
-          (${momentId}::text IS NOT NULL OR ${familyActivity}::boolean OR ${profileAuthorId}::text IS NOT NULL OR ${searchTerm}::text IS NOT NULL)
+          (${momentId}::text IS NOT NULL OR ${familyActivity}::boolean OR ${discovery}::boolean OR ${profileAuthorId}::text IS NOT NULL OR ${searchTerm}::text IS NOT NULL)
           AND m.audience = 'public'
           AND u.discoverability IN ('searchable', 'public')
           AND COALESCE((to_jsonb(u) ->> 'public_shared_moments')::boolean, TRUE)
@@ -122,6 +137,10 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
 
 export async function getAccessibleMoments(viewerId: string) {
   return findAccessibleMoments(viewerId, null, false);
+}
+
+export async function getMomentsForUs(viewerId: string, momentId: string | null = null) {
+  return findAccessibleMoments(viewerId, momentId, false, false, null, false, null, true);
 }
 
 export async function getRecentOwnMoments(viewerId: string) {

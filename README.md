@@ -56,6 +56,44 @@ Confirm an unrelated account cannot view it; remove the selected relationship
 and confirm recipient access and unread activity disappear. Test both recipient
 types. No production data or flags should be changed without approval.
 
+## Moments for Us: isolated preview
+
+The discovery page and its default post-login redirect are disabled unless
+`MOMENTS_FOR_US_ENABLED=true`. Apply migrations through `048_honored_life_contributor`
+to the isolated test database before deploying this version. For Preview, scope the flag, database
+connection, and a private Blob store token to the feature branch; do not use
+production storage or change production flags. The existing Personal Moment
+acceptance Preview remains separate.
+
+Legacy Controls lets each user choose Moments for Us, My Legacy, or Family Tree
+as their start page. New and existing accounts default to Moments for Us. When
+that page is disabled, its selection temporarily opens My Legacy instead; the
+saved choice is preserved. These preferences do not change access permissions.
+
+On Vercel, a globally configured `BLOB_STORE_ID` enables OIDC and takes precedence
+over the branch token for server-side Blob operations. For an unconnected
+Preview store, override `BLOB_STORE_ID` with whitespace on this branch so the
+Blob SDK falls back to its branch-scoped read-write token. Verify that both
+uploads and server-side reads use the isolated store after redeploying.
+
+The page shows authorized, non-private Shared Moments from the viewer and
+currently connected or shared-tree authors, alongside Honored Life stories and
+photos visible to members of their tree. Shared Moment audio plays through the
+existing authorized media endpoint. The page reads original records; no content
+or media is copied. Placeholder, research, administrative, and tree-management
+notes are not scrapbook memories. The page refreshes periodically while visible and on focus.
+Existing audience and profile settings still apply. Saved mute preferences are
+retained but are not applied in the scrapbook MVP. New Honored Lives record
+their actual contributor; older entries with unknown contributors are labeled
+Honored Lives. Content management remains at the original source.
+
+Sort By offers newest or oldest shared first, Date Taken, and Date Uploaded.
+Date sorts show the newest known date first and unknown dates last; ties retain
+newest-shared order. Date Taken is optional for newly created Shared Moments.
+Date Uploaded uses the latest recorded photo or video upload time; audio-only
+and historical media without recorded upload times have an unknown date.
+Unknown dates are never inferred from the publication date.
+
 ## Membership plans
 
 The public `/pricing` page presents the planned Free Legacy, Legacy Plus,

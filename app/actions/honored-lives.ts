@@ -72,8 +72,8 @@ export async function createHonoredLife(
               AND (${passingYear}::int IS NULL OR fp.memorial_date IS NULL OR EXTRACT(YEAR FROM fp.memorial_date) = ${passingYear})
             RETURNING fp.id
           )
-          INSERT INTO honored_lives (family_placeholder_id, passing_date, short_story, profile_photo_data)
-          SELECT id, ${passingDate || null}::date, ${story}, ${photo || null} FROM updated
+          INSERT INTO honored_lives (family_placeholder_id, passing_date, short_story, profile_photo_data, contributor_user_id)
+          SELECT id, ${passingDate || null}::date, ${story}, ${photo || null}, ${user.id} FROM updated
           RETURNING family_placeholder_id
         `
       : await sql`
@@ -89,8 +89,8 @@ export async function createHonoredLife(
                 AND member.user_id = ${user.id} AND member.role IN ('owner', 'admin'))
             RETURNING id
           )
-          INSERT INTO honored_lives (family_placeholder_id, passing_date, short_story, profile_photo_data)
-          SELECT id, ${passingDate || null}::date, ${story}, ${photo || null} FROM created
+          INSERT INTO honored_lives (family_placeholder_id, passing_date, short_story, profile_photo_data, contributor_user_id)
+          SELECT id, ${passingDate || null}::date, ${story}, ${photo || null}, ${user.id} FROM created
           RETURNING family_placeholder_id
         `;
   } catch (error) {
@@ -106,5 +106,6 @@ export async function createHonoredLife(
   revalidatePath("/honored-lives");
   revalidatePath("/family-calendar");
   revalidatePath("/dashboard");
+  revalidatePath("/moments-for-us");
   return { success: "Honored Life added to your Legacy Tree™.", treeId };
 }

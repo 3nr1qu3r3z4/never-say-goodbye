@@ -110,7 +110,7 @@ const sectionClassName =
 const secondaryButtonClassName =
   "inline-flex min-h-12 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:border-[color:var(--nsg-accent)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]";
 
-export default function MomentEditor({ kind, timeCapsuleEnabled = false, accountTimeZone = null, personalSendingEnabled = false }: { kind: MomentKind; timeCapsuleEnabled?: boolean; accountTimeZone?: string | null; personalSendingEnabled?: boolean }) {
+export default function MomentEditor({ kind, timeCapsuleEnabled = false, accountTimeZone = null, personalSendingEnabled = false, dateTakenEnabled = false }: { kind: MomentKind; timeCapsuleEnabled?: boolean; accountTimeZone?: string | null; personalSendingEnabled?: boolean; dateTakenEnabled?: boolean }) {
   const router = useRouter();
   const [draft, setDraft] = useState<MomentDraft>(kind === "cannot-open-until" && timeCapsuleEnabled
     ? { ...initialMomentDraft, timeCapsuleRecipientKind: "current", releaseTimezone: accountTimeZone ?? "" } : initialMomentDraft);
@@ -577,6 +577,14 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   className={fieldClassName}
                 />
               </div>
+              {kind === "shared" && dateTakenEnabled && <div>
+                <label htmlFor="moment-date-taken" className="block text-sm text-slate-300">
+                  Date Taken <span className="text-slate-500">(optional)</span>
+                </label>
+                <input id="moment-date-taken" type="date" value={draft.dateTaken ?? ""}
+                  onChange={(event) => updateDraft("dateTaken", event.target.value)}
+                  className={fieldClassName} />
+              </div>}
             </div>
           </section>
 
