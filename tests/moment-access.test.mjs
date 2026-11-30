@@ -465,6 +465,22 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     actingUser = { id: "accepted" };
     assert.equal((await muteActions.unmuteMomentAuthor("author")).success, true);
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    for (const [duration, seconds] of [["day", 86400], ["week", 604800], ["indefinite", null]]) {
+      assert.equal((await muteActions.muteMomentAuthor("connections", duration)).success, true);
+      const [mute] = (await db.query(`SELECT expires_at,
+        EXTRACT(EPOCH FROM (expires_at - CURRENT_TIMESTAMP)) AS remaining
+        FROM moments_for_us_mutes WHERE viewer_user_id = 'accepted' AND author_user_id = 'author'`)).rows;
+      if (seconds === null) {
+        assert.equal(mute.expires_at, null);
+      } else {
+        assert.ok(Number(mute.remaining) > seconds - 10 && Number(mute.remaining) <= seconds + 10, duration);
+      }
+      assert.deepEqual(await discoveryFor("accepted"), []);
+      assert.deepEqual(await discoveryFor("relative"), ["family", "public"]);
+      assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
+      assert.equal((await muteActions.unmuteMomentAuthor("author")).success, true);
+      assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    }
     actingUser = null;
     assert.ok((await muteActions.muteMomentAuthor("connections", "day")).error);
     await db.query("UPDATE moments SET created_at = $1 WHERE id = 'connections'",
