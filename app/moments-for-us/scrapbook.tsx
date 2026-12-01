@@ -8,8 +8,6 @@ import FamilyFeed from "@/app/family-feed";
 import { sortMomentsForUs, type ScrapbookOrder } from "@/lib/moments-for-us-sort";
 import type { ScrapbookMemory } from "@/lib/scrapbook-types";
 
-const bottomButton = "inline-flex min-h-12 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]";
-
 export default function Scrapbook({ moments }: {
   moments: ScrapbookMemory[];
 }) {
@@ -31,7 +29,7 @@ export default function Scrapbook({ moments }: {
 
   const sorted = sortMomentsForUs(moments, order);
 
-  return <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-10 text-slate-100 sm:px-8">
+  return <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 pt-10 pb-28 text-slate-100 sm:px-8">
     <div className="mx-auto max-w-3xl">
       <header className="mb-6">
         <h1 className="font-serif text-2xl text-white">Moments for Us.</h1>
@@ -77,9 +75,14 @@ export default function Scrapbook({ moments }: {
           </div>
         </li>})}
       </ul> : <p className="py-8 text-sm text-slate-400">No shared memories to show.</p>}
-      <nav aria-label="Quick navigation" className="mt-10 flex flex-wrap items-center gap-3">
+      <nav aria-label="Quick navigation" className="fixed right-5 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 flex max-w-[calc(100vw-2.5rem)] items-center gap-3">
         <FamilyFeed inline />
-        <Link href="/dashboard" className={bottomButton}>My Legacy™</Link>
+        <button type="button" aria-label="Scroll to Top"
+          onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })}
+          className="group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] text-xl text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+          <span aria-hidden="true">↑</span>
+          <span aria-hidden="true" className="pointer-events-none invisible absolute right-0 bottom-full mb-2 whitespace-nowrap rounded-lg bg-[color:var(--nsg-surface)] px-3 py-2 text-xs font-semibold text-[color:var(--nsg-accent-light)] shadow-lg group-hover:visible group-focus-visible:visible group-active:visible">Scroll to Top</span>
+        </button>
       </nav>
     </div>
   </main>;
