@@ -22,6 +22,7 @@ export type MomentDraft = {
   photoData: string;
   videoUploadId: string;
   audioUploadId?: string;
+  dateTaken?: string;
   writtenMessage: string;
   audience: Audience;
   accessCodeRequired: boolean;
@@ -55,6 +56,7 @@ export const initialMomentDraft: MomentDraft = {
   photoData: "",
   videoUploadId: "",
   audioUploadId: "",
+  dateTaken: "",
   writtenMessage: "",
   audience: "connections",
   accessCodeRequired: false,

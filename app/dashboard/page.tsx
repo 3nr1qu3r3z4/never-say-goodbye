@@ -9,6 +9,7 @@ import { frequentVisitsEnabled, getFrequentVisitSections } from "@/lib/frequent-
 import { getRecentFamilyActivity, getRecentOwnMoments } from "@/lib/moment-access";
 import { getTimeCapsuleActivity, getUnreadFamilyFeedActivity } from "@/lib/family-activity";
 import { getPersonalMoments } from "@/lib/personal-moments";
+import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 import { getCalendarEvents, getCalendarSettings, getFamilyBulletins } from "@/lib/family-calendar-data";
 import { datedCalendarMilestones, occurrences } from "@/lib/family-calendar";
 import { getTreeMilestones } from "@/lib/tree-milestones-data";
@@ -18,6 +19,8 @@ import MomentCard from "@/app/moments/moment-card";
 import SignupWelcome from "./signup-welcome";
 import FrequentVisits from "./frequent-visits";
 import { FamilyFeedLink } from "@/app/family-feed";
+import { formatActivityTime } from "@/lib/activity-time";
+import ClearRecentActivity from "./clear-recent-activity";
 
 export const metadata: Metadata = {
   title: "My Legacy | Never Say Goodbye",
@@ -317,6 +320,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
             {[
               { label: "Create Moment", href: "/create-moment" },
+              ...(momentsForUsEnabled() ? [{ label: "Moments for Us™", href: "/moments-for-us" }] : []),
               { label: "Open Legacy Tree™", href: "/legacy-tree" },
               { label: "Legacy Controls™", href: "/legacy-controls" },
               { label: "Appearance", href: "/my-profile#appearance" },
@@ -457,37 +461,43 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </section>
 
         <section aria-labelledby="activity-heading">
-          <div className="mb-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-              The story keeps growing
-            </p>
-            <h2
-              id="activity-heading"
-              className="mt-2 font-serif text-2xl text-white sm:text-3xl"
-            >
-              Recent Activity
-            </h2>
+          <div className="mb-5 flex items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
+                The story keeps growing
+              </p>
+              <h2
+                id="activity-heading"
+                className="mt-2 font-serif text-2xl text-white sm:text-3xl"
+              >
+                Recent Activity
+              </h2>
+            </div>
+            <ClearRecentActivity items={data.recentActivity.map(({ id, createdAt }) => ({ id, createdAt }))} />
           </div>
           <ol className="divide-y divide-white/10 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] px-5 sm:px-7">
             {data.recentActivity.length > 0 ? data.recentActivity.map((activity) => {
               const personalHref = personalActivityLinks.get(activity.id);
               return (
-              <li
-                key={activity.id}
-                className="flex gap-4 py-5"
-              >
-                <span
-                  aria-hidden="true"
-                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[color:var(--nsg-accent)] shadow-[0_0_10px_color-mix(in_srgb,var(--nsg-accent)_45%,transparent)]"
-                />
-                <p className="text-sm leading-6 text-slate-300">
-                  <span className="text-slate-500">{activity.action}:</span>{" "}
-                  {personalHref ? (
-                    <Link href={personalHref} prefetch={false}
-                      className={`text-white hover:underline ${actionFocusClassName}`}>{activity.detail}</Link>
-                  ) : <span className="text-white">{activity.detail}</span>}
-                </p>
-              </li>
+                <li key={activity.id} className="flex gap-4 py-5">
+                  <span
+                    aria-hidden="true"
+                    className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[color:var(--nsg-accent)] shadow-[0_0_10px_color-mix(in_srgb,var(--nsg-accent)_45%,transparent)]"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
+                    <p className="text-sm leading-6 text-slate-300">
+                      <span className="text-slate-500">{activity.action}:</span>{" "}
+                      {personalHref ? (
+                        <Link href={personalHref} prefetch={false}
+                          className={`text-white hover:underline ${actionFocusClassName}`}>{activity.detail}</Link>
+                      ) : <span className="text-white">{activity.detail}</span>}
+                    </p>
+                    <time dateTime={Number.isFinite(Date.parse(activity.createdAt))
+                      ? new Date(activity.createdAt).toISOString() : undefined} className="text-xs text-slate-400">
+                      {formatActivityTime(activity.createdAt, user.timeZone, today.getTime())}
+                    </time>
+                  </div>
+                </li>
             ); }) : (
               <li className="py-5 text-sm text-slate-400">
                 Your recent moments and connections will appear here.

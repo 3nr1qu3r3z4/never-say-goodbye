@@ -486,6 +486,7 @@ test("creation asks for an NSG recipient before content and does not present an 
     "@/lib/moment-actions": { loadMomentDraft: noop, getFamilyPlaceholders: noop, getTimeCapsuleRecipients: noop, getPersonalMomentRecipients: noop, publishMoment: noop, saveMomentDraft: noop },
     "@/app/actions/family-tree": { searchFamilyMomentMakers: noop },
     "@/lib/moment-types": types, "@/lib/prepare-moment-photo": { prepareMomentPhoto: noop },
+    "@/lib/personal-recipient-options": load("lib\\personal-recipient-options.ts", {}),
     "@/lib/time-capsule-schedule": load("lib\\time-capsule-schedule.ts", {}),
     "@/lib/moment-video-actions": { beginMomentVideoUpload: noop, completeMomentVideoUpload: noop },
     "@/lib/moment-video": {}, "@/lib/moment-audio-actions": { beginMomentAudioUpload: noop, completeMomentAudioUpload: noop },
@@ -516,7 +517,7 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.doesNotMatch(personalHtml, /purpose-heading|This Personal Moment stays private/);
   const personalPreview = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", personalSendingEnabled: true }));
   assert.ok(personalPreview.indexOf("Who is this Moment for?") < personalPreview.indexOf("Your Story"));
-  assert.doesNotMatch(personalPreview, /Recipient type|Connected Life™|Legacy Tree™|Select one recipient/);
+  assert.doesNotMatch(personalPreview, /Recipient type|Family member in my Legacy Tree™|Choose an accepted Connected Life™/);
   assert.match(personalPreview, /Who would you like to send this to\?/);
   assert.match(personalPreview, /Select a recipient before creating your Moment/);
   assert.match(personalPreview, /id="moment-title" required="" disabled=""/);
@@ -550,8 +551,8 @@ test("send feedback distinguishes success, claim, failure and an uncertain respo
       return exports;
     };
     const types = load("lib\\moment-types.ts", {});
-    const states = [];
-    let index = 0, outcome = "sent", timer, delay, destination;
+    const states = [], refs = [];
+    let index = 0, refIndex = 0, outcome = "sent", timer, delay, destination, layoutEffect, cleanup, finishSend;
     const jsx = (type, props) => ({ type, props });
     const noop = async () => ({});
     const Editor = load("app\\create-moment\\moment-editor.tsx", {
@@ -565,6 +566,17 @@ test("send feedback distinguishes success, claim, failure and an uncertain respo
         useEffect(effect, dependencies) {
           if (dependencies?.some((value) => ["sent", "awaiting-claim", "failed", "uncertain"].includes(value))) effect();
         },
+        useRef(initial) {
+          const i = refIndex++;
+          return refs[i] ??= { current: initial };
+        },
+        useCallback(callback) { return callback; },
+        useLayoutEffect(effect) {
+          if (!layoutEffect) {
+            layoutEffect = effect;
+            cleanup = effect();
+          }
+        },
       },
       "@vercel/blob/client": { upload: noop }, "next/image": { default: () => null },
       "next/link": { default: () => null }, "next/navigation": { useRouter: () => ({ push: (url) => { destination = url; } }) },
@@ -572,15 +584,17 @@ test("send feedback distinguishes success, claim, failure and an uncertain respo
         loadMomentDraft: noop, getFamilyPlaceholders: noop, getTimeCapsuleRecipients: noop, saveMomentDraft: noop,
         publishMoment: async () => {
           if (outcome === "uncertain") throw new Error("Network error");
+          if (outcome === "delayed") return new Promise((resolve) => { finishSend = resolve; });
           return outcome === "failed" ? { error: "Recipient unavailable." } : { success: true };
         },
       },
       "@/app/actions/family-tree": { searchFamilyMomentMakers: noop }, "@/lib/moment-types": types,
+      "@/lib/personal-recipient-options": load("lib\\personal-recipient-options.ts", {}),
       "@/lib/time-capsule-schedule": load("lib\\time-capsule-schedule.ts", {}),
       "@/lib/prepare-moment-photo": {}, "@/lib/moment-video-actions": {}, "@/lib/moment-video": {},
       "@/lib/moment-audio-actions": {}, "@/lib/moment-audio": {},
     }, { window: { setTimeout: (callback, ms) => { timer = callback; delay = ms; return 1; }, clearTimeout() {} } }).default;
-    const render = () => { index = 0; return Editor({ kind: "cannot-open-until", timeCapsuleEnabled: true }); };
+    const render = () => { index = 0; refIndex = 0; return Editor({ kind: "cannot-open-until", timeCapsuleEnabled: true }); };
     const find = (node, predicate) => {
       if (!node || typeof node !== "object") return undefined;
       if (predicate(node)) return node;
@@ -592,6 +606,10 @@ test("send feedback distinguishes success, claim, failure and an uncertain respo
     const submit = (tree) => find(tree, (node) => node.type === "form").props.onSubmit({ preventDefault() {} });
     render();
     assert.equal(states[0].timeCapsuleRecipientKind, "current");
+    states[0] = { ...states[0], title: "Unsent draft" };
+    cleanup();
+    assert.equal(states[0].title, "Unsent draft");
+    cleanup = layoutEffect();
     states[2] = true;
     outcome = "failed";
     await submit(render());
@@ -621,4 +639,26 @@ test("send feedback distinguishes success, claim, failure and an uncertain respo
     await submit(render());
     tree = render();
     assert.ok(find(tree, (node) => node.type === "p" && node.props.children === "Moment saved successfully. The recipient will need an approved claim."));
+    cleanup();
+    assert.equal(states[0].title, "");
+    assert.equal(states[0].timeCapsuleRecipientKind, "current");
+    assert.equal(states[6], false);
+    destination = undefined;
+    timer = undefined;
+    cleanup = layoutEffect();
+    render();
+    assert.equal(timer, undefined);
+    assert.equal(destination, undefined);
+    states[0] = { ...states[0], title: "Sending while navigating" };
+    outcome = "delayed";
+    const pending = submit(render());
+    cleanup();
+    finishSend({ success: true });
+    await pending;
+    assert.equal(states[0].title, "");
+    assert.equal(states[6], false);
+    cleanup = layoutEffect();
+    render();
+    assert.equal(timer, undefined);
+    assert.equal(destination, undefined);
 });

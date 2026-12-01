@@ -3,16 +3,22 @@
 Never Say Goodbye is a Moment Maker platform for preserving stories, moments,
 and family connections.
 
+## Recent Activity acknowledgments
+
+Apply `051_recent_activity_acknowledgments.sql` before deploying the Recent
+Activity changes; the dashboard requires its table. Clear All acknowledges only the
+items shown to the signed-in viewer, without deleting their source records or
+changing Family Feed notifications. Older unacknowledged items and new activity
+can still appear. Accepted connections use their acceptance time when available.
+
 ## Personal Moments: staged recipient delivery
 
 Personal Moment sending is disabled by default; existing drafts may still be
 saved, but new unassigned Personal Moments cannot be published. Apply migrations
-through `045_personal_moment_recipients`, then
-`049_personal_moment_current_relationships` and `050_personal_moment_media`
-before deploying this application:
+through `052_personal_moment_relationship_binding` before deploying this application:
 the Family Feed query depends on the new database function even while sending is
-disabled. Migration 049 changes access to existing deliveries as soon as it is
-applied; preview and approve that change before applying it in production. After
+disabled. Migrations 049 and 050 are compatibility markers; migration 052 installs
+media support and relationship binding atomically. After
 deployment, set `PERSONAL_MOMENT_PREVIEW_USER_IDS` to a
 comma-separated list of approved sender account IDs for founder testing.
 `PERSONAL_MOMENT_SENDING_ENABLED=true` enables sending for all accounts; do not
@@ -25,17 +31,23 @@ recipient workflow, including production delivery, recipient access and reopenin
 Family Feed activity and unread behavior, and unrelated-user denial. Broader
 sender enablement remains a separate rollout decision. Relationship revocation
 was tested in Preview and automated tests, but has not been reported as verified
-in production. The unified recipient selector and migration 049 are subsequent
-changes and are not included in that production acceptance.
+in production. Phase 2 media is not included in that production acceptance.
 
 Each new delivery has one recipient: an accepted Connected Life or a registered
 account sharing a Legacy Tree with the sender. Eligibility is checked again
-when sending, viewing, counting activity, and marking it read. Access and unread
-awareness continue while either relationship exists, and disappear when both
-are absent; restoring either restores access and any unread state. Migration 049
-also applies this rule to previously delivered Personal Moments. The sender
-retains access to their own delivered Moment. Recipient Family Feed activity contains no title or story,
-and opening the Moment clears only that activity.
+when sending, viewing, counting activity, and marking it read. For deliveries
+made after migration 052, access is tied to the specific connection or tree
+selected at delivery. Another connection or tree does not restore access; restoring
+the recorded connection or membership of the recorded tree does. When multiple
+eligible relationships of the selected type exist, the server selects the first
+by ID. Existing deliveries retain the Phase 1 relationship-type rule because their
+specific relationship was not recorded. The sender retains access to their own
+delivered Moment. Recipient Family Feed activity contains no title or story, and
+opening the Moment clears only that activity.
+
+The sender chooses a person from one combined list. A saved draft retains its
+chosen relationship type while it remains eligible; new selections prefer an
+accepted connection when both relationship types exist.
 
 Production Phase 1 sends written content only. Phase 2 media sending is disabled
 by default and requires `PERSONAL_MOMENT_MEDIA_ENABLED=true` as well as sender
@@ -47,8 +59,7 @@ after preparation); audio accepts MP3, M4A, or WAV and video accepts MP4, MOV, o
 M4V, each up to 100 MiB. Playback depends on browser codec support. Media is
 served through authenticated, private, no-store routes that recheck access.
 
-Existing unassigned Moments are not
-backfilled; existing drafts with media, access codes, or placeholders are not
+Existing unassigned Moments are not backfilled; existing drafts with media, access codes, or placeholders are not
 silently converted. When media sending is disabled, saved media remains in the
 draft and must be explicitly removed to send. Protected drafts remain saved but
 cannot be sent. Future Moment Makers,
@@ -63,15 +74,54 @@ To validate in a safe preview environment, use two test accounts with an
 accepted connection or shared tree. Allowlist the sender, create and send a
 written Personal Moment, then sign in as the recipient. Verify its Family Feed
 badge and Moments in the Making link, open it, and confirm the badge clears.
-Confirm an unrelated account cannot view it; remove all eligible relationships
-and confirm recipient access and unread activity disappear. With both relationships
-present, remove each one in turn and confirm the other preserves access. Test
-both relationship paths. No production data or flags should be changed without approval.
+Confirm an unrelated account cannot view it. For each relationship type, remove
+the recorded relationship while another type remains, and confirm recipient access
+and unread activity disappear. Restore the recorded relationship and verify access
+returns. Also verify a different connection or tree cannot restore a new delivery.
+No production data or flags should be changed without approval.
 For Phase 2, test photo-only, audio-only, video-only, and combined deliveries;
 save and reopen drafts, play media as both sender and recipient, verify byte-range
 playback and unread clearing, and confirm unrelated and signed-out viewers are
-denied. Remove each relationship individually and then both; verify media and
-activity follow the same access rule, including restoration and archived Moments.
+denied. Verify media and activity follow the same access rule, including
+revocation, restoration and archived Moments.
+
+## Moments for Us: isolated preview
+
+The discovery page and its default post-login redirect are disabled unless
+`MOMENTS_FOR_US_ENABLED=true`. Apply migrations through `048_honored_life_contributor`
+to the isolated test database before deploying this version. For Preview, scope the flag, database
+connection, and a private Blob store token to the feature branch; do not use
+production storage or change production flags. The existing Personal Moment
+acceptance Preview remains separate.
+
+Legacy Controls lets each user choose Moments for Us, My Legacy, or Family Tree
+as their start page. New and existing accounts default to Moments for Us. When
+that page is disabled, its selection temporarily opens My Legacy instead; the
+saved choice is preserved. These preferences do not change access permissions.
+
+On Vercel, a globally configured `BLOB_STORE_ID` enables OIDC and takes precedence
+over the branch token for server-side Blob operations. For an unconnected
+Preview store, override `BLOB_STORE_ID` with whitespace on this branch so the
+Blob SDK falls back to its branch-scoped read-write token. Verify that both
+uploads and server-side reads use the isolated store after redeploying.
+
+The page shows authorized, non-private Shared Moments from the viewer and
+currently connected or shared-tree authors, alongside Honored Life stories and
+photos visible to members of their tree. Shared Moment audio plays through the
+existing authorized media endpoint. The page reads original records; no content
+or media is copied. Placeholder, research, administrative, and tree-management
+notes are not scrapbook memories. The page refreshes periodically while visible and on focus.
+Existing audience and profile settings still apply. Saved mute preferences are
+retained but are not applied in the scrapbook MVP. New Honored Lives record
+their actual contributor; older entries with unknown contributors are labeled
+Honored Lives. Content management remains at the original source.
+
+Sort By offers newest or oldest shared first, Date Taken, and Date Uploaded.
+Date sorts show the newest known date first and unknown dates last; ties retain
+newest-shared order. Date Taken is optional for newly created Shared Moments.
+Date Uploaded uses the latest recorded photo or video upload time; audio-only
+and historical media without recorded upload times have an unknown date.
+Unknown dates are never inferred from the publication date.
 
 ## Membership plans
 

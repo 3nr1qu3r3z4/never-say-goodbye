@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
   membership TEXT NOT NULL CHECK (membership IN ('free', 'tier-2', 'tier-3')),
   site_theme TEXT NOT NULL DEFAULT 'classic',
   time_zone TEXT,
+  default_start_page TEXT NOT NULL DEFAULT 'moments-for-us' CHECK (default_start_page IN ('moments-for-us', 'my-legacy', 'family-tree')),
   account_status TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'inactive', 'memorialized', 'frozen')),
   discoverability TEXT NOT NULL DEFAULT 'searchable' CHECK (discoverability IN ('private', 'searchable', 'public')),
   featured BOOLEAN NOT NULL DEFAULT FALSE,
@@ -302,7 +303,8 @@ CREATE TABLE IF NOT EXISTS honored_lives (
   passing_date DATE,
   short_story TEXT NOT NULL DEFAULT '',
   profile_photo_data TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  contributor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS legacy_successors (
@@ -341,6 +343,14 @@ CREATE TABLE IF NOT EXISTS connected_lives (
 );
 CREATE INDEX IF NOT EXISTS connected_lives_owner_idx ON connected_lives(owner_user_id, status);
 CREATE INDEX IF NOT EXISTS connected_lives_connected_idx ON connected_lives(connected_user_id, status);
+
+CREATE TABLE IF NOT EXISTS recent_activity_acknowledgments (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  activity_id TEXT NOT NULL,
+  occurred_at TEXT NOT NULL,
+  acknowledged_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, activity_id, occurred_at)
+);
 
 CREATE TABLE IF NOT EXISTS connected_lives_person_tags (
   id TEXT PRIMARY KEY,
@@ -516,10 +526,19 @@ CREATE TABLE IF NOT EXISTS moments (
 );
 CREATE INDEX IF NOT EXISTS moments_user_kind_idx ON moments(user_id, kind, created_at);
 
+CREATE TABLE IF NOT EXISTS moments_for_us_mutes (
+  viewer_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  author_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ,
+  PRIMARY KEY (viewer_user_id, author_user_id),
+  CHECK (viewer_user_id <> author_user_id)
+);
+
 CREATE TABLE IF NOT EXISTS personal_moment_recipients (
   moment_id TEXT PRIMARY KEY REFERENCES moments(id) ON DELETE CASCADE,
   recipient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  relationship_kind TEXT NOT NULL CHECK (relationship_kind IN ('connection', 'family'))
+  relationship_kind TEXT NOT NULL CHECK (relationship_kind IN ('connection', 'family')),
+  relationship_id TEXT
 );
 CREATE INDEX IF NOT EXISTS personal_moment_recipients_user_idx ON personal_moment_recipients(recipient_user_id);
 
@@ -647,6 +666,7 @@ CREATE TABLE IF NOT EXISTS moment_videos (
   size_bytes BIGINT NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 104857600),
   state TEXT NOT NULL CHECK (state IN ('pending', 'ready', 'attached', 'deleting')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  uploaded_at TIMESTAMPTZ,
   last_used_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS moment_videos_cleanup_idx
@@ -675,13 +695,15 @@ RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
       AND m.access_code_hash IS NULL
       AND m.content_json::jsonb <@ '["written", "photo", "voice", "video"]'::jsonb
       AND (
-        EXISTS (
+        (r.relationship_kind = 'connection' AND EXISTS (
           SELECT 1 FROM connected_lives c WHERE c.status = 'accepted'
+            AND (r.relationship_id IS NULL OR c.id = r.relationship_id)
             AND ((c.owner_user_id = m.user_id AND c.connected_user_id = p_viewer)
-              OR (c.connected_user_id = m.user_id AND c.owner_user_id = p_viewer)))
-        OR EXISTS (
+              OR (c.connected_user_id = m.user_id AND c.owner_user_id = p_viewer))))
+        OR (r.relationship_kind = 'family' AND EXISTS (
           SELECT 1 FROM legacy_tree_members a JOIN legacy_tree_members b ON a.tree_id = b.tree_id
-          WHERE a.user_id = m.user_id AND b.user_id = p_viewer)
+          WHERE a.user_id = m.user_id AND b.user_id = p_viewer
+            AND (r.relationship_id IS NULL OR a.tree_id = r.relationship_id)))
       )
   );
 $$;
@@ -689,7 +711,7 @@ $$;
 CREATE OR REPLACE FUNCTION deliver_personal_moment(p_owner TEXT, p_moment TEXT, p_kind TEXT, p_recipient TEXT)
 RETURNS VOID LANGUAGE plpgsql AS $$
 DECLARE
-  selected_kind TEXT;
+  selected_relationship_id TEXT;
 BEGIN
   PERFORM 1 FROM moments m WHERE m.id = p_moment AND m.user_id = p_owner
     AND m.kind = 'personal' AND m.audience = 'private' AND m.archived_at IS NULL
@@ -698,21 +720,22 @@ BEGIN
     FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Personal Moment is unavailable'; END IF;
   IF p_recipient IS NULL OR p_recipient = p_owner THEN RAISE EXCEPTION 'Personal recipient is unavailable'; END IF;
-  PERFORM 1 FROM connected_lives c WHERE c.status = 'accepted'
-    AND ((c.owner_user_id = p_owner AND c.connected_user_id = p_recipient)
-      OR (c.connected_user_id = p_owner AND c.owner_user_id = p_recipient))
-    LIMIT 1 FOR SHARE;
-  IF FOUND THEN
-    selected_kind := 'connection';
-  ELSE
-    PERFORM 1 FROM legacy_tree_members a JOIN legacy_tree_members b ON b.tree_id = a.tree_id
+  IF p_kind = 'connection' THEN
+    SELECT c.id INTO selected_relationship_id FROM connected_lives c WHERE c.status = 'accepted'
+      AND ((c.owner_user_id = p_owner AND c.connected_user_id = p_recipient)
+        OR (c.connected_user_id = p_owner AND c.owner_user_id = p_recipient))
+      ORDER BY c.id LIMIT 1 FOR SHARE;
+  ELSIF p_kind = 'family' THEN
+    SELECT a.tree_id INTO selected_relationship_id FROM legacy_tree_members a
+      JOIN legacy_tree_members b ON b.tree_id = a.tree_id
       WHERE a.user_id = p_owner AND b.user_id = p_recipient
-      LIMIT 1 FOR SHARE OF a, b;
-    IF NOT FOUND THEN RAISE EXCEPTION 'Personal recipient is unavailable'; END IF;
-    selected_kind := 'family';
+      ORDER BY a.tree_id LIMIT 1 FOR SHARE OF a, b;
+  ELSE
+    RAISE EXCEPTION 'Personal recipient is unavailable';
   END IF;
-  INSERT INTO personal_moment_recipients (moment_id, recipient_user_id, relationship_kind)
-    VALUES (p_moment, p_recipient, selected_kind);
+  IF NOT FOUND THEN RAISE EXCEPTION 'Personal recipient is unavailable'; END IF;
+  INSERT INTO personal_moment_recipients (moment_id, recipient_user_id, relationship_kind, relationship_id)
+    VALUES (p_moment, p_recipient, p_kind, selected_relationship_id);
   INSERT INTO notifications
     (id, recipient_user_id, actor_user_id, type, related_entity_type, related_entity_id, message, created_at, updated_at)
     VALUES (gen_random_uuid()::text, p_recipient, p_owner, 'personal_moment_received', 'moment',
@@ -1848,4 +1871,7 @@ ON CONFLICT (version) DO NOTHING;
 COMMIT;
 
 INSERT INTO schema_migrations (version) VALUES ('045_personal_moment_recipients')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version) VALUES ('046_moments_for_us')
 ON CONFLICT (version) DO NOTHING;

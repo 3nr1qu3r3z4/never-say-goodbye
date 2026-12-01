@@ -451,7 +451,7 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
             }
             const member = person.data;
             return (
-                    <li key={`placeholder-${member.id}`} className={`${cardClassName} w-40 shrink-0 sm:w-56`}>
+                    <li key={`placeholder-${member.id}`} id={member.isHonored ? `honored-life-${member.id}` : undefined} className={`${cardClassName} w-40 shrink-0 scroll-mt-6 sm:w-56`}>
                       <span className="inline-flex rounded-full border border-[color:var(--nsg-accent)]/30 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">
                         {member.isHonored ? "🕊 Honored Life™" : "Family Placeholder"}
                       </span>

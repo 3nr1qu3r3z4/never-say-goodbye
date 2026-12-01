@@ -48,7 +48,7 @@ test("the person selector preserves eligible saved recipients and shows a placeh
     const hooks = { ...React, useEffect() {}, useState(initial) {
       const index = stateIndex++;
       if (index === 0) return [{ ...types.initialMomentDraft, personalRecipientKind: "connection", personalRecipientId: recipientId }, () => {}];
-      if (index === 17) return [[{ id: "family", name: "Family" }, { id: "connected", name: "Connected" }], () => {}];
+      if (index === 17) return [{ connections: [{ id: "connected", name: "Connected" }], family: [{ id: "family", name: "Family" }] }, () => {}];
       return [initial, () => {}];
     } };
     const editor = load("app\\create-moment\\moment-editor.tsx", {
@@ -60,22 +60,41 @@ test("the person selector preserves eligible saved recipients and shows a placeh
       "@/app/actions/family-tree": { searchFamilyMomentMakers: noop },
       "@/lib/moment-types": types, "@/lib/prepare-moment-photo": { prepareMomentPhoto: noop },
       "@/lib/time-capsule-schedule": load("lib\\time-capsule-schedule.ts", {}),
+      "@/lib/personal-recipient-options": load("lib\\personal-recipient-options.ts", {}),
       "@/lib/moment-video-actions": {}, "@/lib/moment-video": {},
       "@/lib/moment-audio-actions": {}, "@/lib/moment-audio": {},
     });
     return renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", personalSendingEnabled: true, personalMediaEnabled }));
   }
-  const eligible = render("family");
-  assert.match(eligible, /<option value="family" selected="">Family<\/option>/);
+  const eligible = render("connected");
+  assert.match(eligible, /<option value="connected" selected="">Connected<\/option>/);
   assert.doesNotMatch(eligible, /id="moment-title" required="" disabled=""/);
   const unavailable = render("removed");
   assert.match(unavailable, /<option value="" selected="">Select a person<\/option>/);
   assert.match(unavailable, /id="moment-title" required="" disabled=""/);
-  const mediaEnabled = render("family", true);
+  const mediaEnabled = render("connected", true);
   assert.doesNotMatch(mediaEnabled, /Photos, audio, and video are not available/);
   for (const label of ["Photo", "Video", "Audio"]) {
     assert.match(mediaEnabled, new RegExp(`<input type="checkbox" class="[^"]*"\\/><span[^>]*>[^<]*<\\/span>${label}`));
   }
+});
+
+test("recipient options deduplicate people while retaining relationship-specific drafts", () => {
+  const { personalRecipientOptions, choosePersonalRecipient } = load("lib\\personal-recipient-options.ts", {});
+  const options = personalRecipientOptions({
+    connections: [{ id: "both", name: "Both" }, { id: "connected", name: "Connected" }],
+    family: [{ id: "both", name: "Both" }, { id: "family", name: "Family" }],
+  });
+  assert.deepEqual(Array.from(options, (option) => option.id), ["both", "connected", "family"]);
+  assert.equal(choosePersonalRecipient(options, "both", {}).personalRecipientKind, "connection");
+  assert.equal(choosePersonalRecipient(options, "family", {}).personalRecipientKind, "family");
+  assert.equal(choosePersonalRecipient(options, "both", {
+    personalRecipientId: "both", personalRecipientKind: "family",
+  }).personalRecipientKind, "family");
+  assert.equal(choosePersonalRecipient(options, "connected", {
+    personalRecipientId: "connected", personalRecipientKind: "family",
+  }).personalRecipientKind, "connection");
+  assert.equal(choosePersonalRecipient(options, "unrelated", {}).personalRecipientId, "");
 });
 
 test("personal delivery enforces eligibility, privacy, atomicity and native read state", {
@@ -111,8 +130,18 @@ test("personal delivery enforces eligibility, privacy, atomicity and native read
     const currentRelationships = fs.readFileSync(path.join(root, "db", "migrations", "049_personal_moment_current_relationships.sql"), "utf8");
     await db.exec(currentRelationships);
     await db.exec(currentRelationships);
-    assert.equal((await db.query("SELECT personal_moment_recipient_has_access('before-migration', 'connected') AS allowed")).rows[0].allowed, true);
+    await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "050_personal_moment_media.sql"), "utf8"));
+    const binding = fs.readFileSync(path.join(root, "db", "migrations", "052_personal_moment_relationship_binding.sql"), "utf8");
+    await db.exec(binding);
+    await db.exec(binding);
+    assert.equal((await db.query("SELECT personal_moment_recipient_has_access('before-migration', 'connected') AS allowed")).rows[0].allowed, false);
     assert.equal((await db.query("SELECT personal_moment_recipient_has_access('before-migration', 'outsider') AS allowed")).rows[0].allowed, false);
+    await db.exec(`INSERT INTO connected_lives (id, owner_user_id, connected_user_id, display_name, relationship, status, created_at, updated_at)
+      VALUES ('replacement', 'owner', 'connected', 'Connected', 'Family', 'accepted', '2026', '2026')`);
+    assert.equal((await db.query("SELECT personal_moment_recipient_has_access('before-migration', 'connected') AS allowed")).rows[0].allowed, true);
+    await db.exec("DELETE FROM connected_lives WHERE id = 'replacement'");
+    await db.exec("UPDATE connected_lives SET status = 'accepted' WHERE id = 'connection'");
+    assert.equal((await db.query("SELECT personal_moment_recipient_has_access('before-migration', 'connected') AS allowed")).rows[0].allowed, true);
     await db.exec(`
       DELETE FROM notifications WHERE related_entity_id = 'before-migration';
       DELETE FROM moments WHERE id = 'before-migration';
@@ -146,7 +175,8 @@ test("personal delivery enforces eligibility, privacy, atomicity and native read
     assert.equal(enabled.personalMomentSendingEnabled("owner"), true);
     assert.equal(enabled.personalMomentSendingEnabled("outsider"), false);
     const candidates = await creator.getPersonalMomentRecipients();
-    assert.deepEqual([...candidates.people.map((item) => item.id)], ["connected", "family"]);
+    assert.deepEqual([...candidates.connections.map((item) => item.id)], ["connected"]);
+    assert.deepEqual([...candidates.family.map((item) => item.id)], ["connected", "family"]);
     await db.exec("DELETE FROM legacy_tree_members WHERE tree_id = 'tree' AND user_id = 'connected'");
     const saved = await creator.saveMomentDraft("personal", "", draft);
     assert.ok(saved.draftId);
@@ -211,6 +241,7 @@ test("personal delivery enforces eligibility, privacy, atomicity and native read
     await assert.rejects(page.default({ params }), /not found/);
     await actions.markFamilyFeedActivityRead(unread[0].id);
     assert.equal((await activity.getUnreadFamilyFeedActivity("connected")).length, 1);
+    await db.exec("INSERT INTO legacy_tree_members (tree_id, user_id, joined_at) VALUES ('tree', 'connected', '2026')");
     await db.exec("UPDATE connected_lives SET status = 'declined' WHERE id = 'connection'");
     assert.equal((await access.getPersonalMoments("connected")).length, 0);
     assert.equal((await activity.getUnreadFamilyFeedActivity("connected")).length, 0);
@@ -223,7 +254,7 @@ test("personal delivery enforces eligibility, privacy, atomicity and native read
     assert.equal((await (await feedRoute.GET()).json()).count, 0);
     assert.equal((await access.getPersonalMoments("connected")).length, 1);
     user = { id: "owner" };
-    const familyDraft = await creator.saveMomentDraft("personal", "", { ...draft, personalRecipientKind: "connection", personalRecipientId: "family" });
+    const familyDraft = await creator.saveMomentDraft("personal", "", { ...draft, personalRecipientKind: "family", personalRecipientId: "family" });
     const restoredFamilyDraft = await creator.loadMomentDraft("personal");
     assert.equal(restoredFamilyDraft.draft.personalRecipientId, "family");
     assert.equal((await creator.publishMoment("personal", familyDraft.draftId, restoredFamilyDraft.draft)).success, true);
@@ -232,12 +263,11 @@ test("personal delivery enforces eligibility, privacy, atomicity and native read
     assert.equal((await access.getPersonalMoments("family")).length, 0);
     assert.equal((await activity.getUnreadFamilyFeedActivity("family")).length, 0);
     assert.match((await creator.publishMoment("personal", "", { ...draft, personalRecipientId: "family" })).error, /no longer available/);
-    await db.exec("INSERT INTO legacy_tree_members (tree_id, user_id, joined_at) VALUES ('tree', 'connected', '2026')");
-    assert.equal((await creator.publishMoment("personal", "", { ...draft, personalRecipientKind: "" })).success, true);
+    assert.equal((await creator.publishMoment("personal", "", draft)).success, true);
     assert.equal((await activity.getUnreadFamilyFeedActivity("connected")).length, 1);
     await db.exec("UPDATE connected_lives SET status = 'declined' WHERE id = 'connection'");
-    assert.equal((await access.getPersonalMoments("connected")).length, 2);
-    assert.equal((await activity.getUnreadFamilyFeedActivity("connected")).length, 1);
+    assert.equal((await access.getPersonalMoments("connected")).length, 0);
+    assert.equal((await activity.getUnreadFamilyFeedActivity("connected")).length, 0);
     await db.exec("DELETE FROM legacy_tree_members WHERE tree_id = 'tree' AND user_id = 'connected'");
     assert.equal((await access.getPersonalMoments("connected")).length, 0);
     assert.equal((await activity.getUnreadFamilyFeedActivity("connected")).length, 0);
@@ -269,6 +299,9 @@ test("private media delivery, playback, draft preservation and revocation", {
     const migration = fs.readFileSync(path.join(root, "db", "migrations", "050_personal_moment_media.sql"), "utf8");
     await db.exec(migration);
     await db.exec(migration);
+    const binding = fs.readFileSync(path.join(root, "db", "migrations", "052_personal_moment_relationship_binding.sql"), "utf8");
+    await db.exec(binding);
+    await db.exec(binding);
     await db.exec(`
       INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
       SELECT id, id || '@example.test', 'hash', id, 'Test', id, 'full-name', 'free', '2026', '2026'
@@ -331,6 +364,7 @@ test("private media delivery, playback, draft preservation and revocation", {
     await db.exec("DROP TRIGGER reject_media_notification ON notifications; DROP FUNCTION reject_media_notification()");
     assert.equal((await creator.publishMoment("personal", saved.draftId, restored.draft)).success, true);
     const [moment] = (await db.query("SELECT id FROM moments WHERE title = 'Private media'")).rows;
+    assert.equal((await db.query("SELECT relationship_id FROM personal_moment_recipients WHERE moment_id = $1", [moment.id])).rows[0].relationship_id, "connection");
     assert.equal((await db.query("SELECT state FROM moment_audio WHERE id = 'audio'")).rows[0].state, "attached");
     assert.equal((await db.query("SELECT state FROM moment_videos WHERE id = 'video'")).rows[0].state, "attached");
     for (const item of [
@@ -371,9 +405,9 @@ test("private media delivery, playback, draft preservation and revocation", {
     };
     const routes = Object.fromEntries(["photo", "audio", "video"].map((kind) =>
       [kind, load(`app\\api\\moments\\[id]\\${kind}\\route.ts`, routeDeps)]));
-    const fetch = (kind, range = "") => routes[kind].GET(new Request("https://example.test/media", {
+    const fetch = (kind, range = "", id = moment.id) => routes[kind].GET(new Request("https://example.test/media", {
       headers: range ? { Range: range } : {},
-    }), { params: Promise.resolve({ id: moment.id }) });
+    }), { params: Promise.resolve({ id }) });
     let markedIds;
     const page = load("app\\personal-moments\\[id]\\page.tsx", {
       "react/jsx-runtime": jsxRuntime, "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) },
@@ -417,7 +451,10 @@ test("private media delivery, playback, draft preservation and revocation", {
     for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind)).status, 200);
     await db.exec("INSERT INTO legacy_tree_members (tree_id, user_id, joined_at) VALUES ('tree', 'recipient', '2026')");
     await db.exec("UPDATE connected_lives SET status = 'declined' WHERE id = 'connection'");
-    for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind)).status, 200);
+    await db.exec(`INSERT INTO connected_lives
+      (id, owner_user_id, connected_user_id, display_name, relationship, status, created_at, updated_at)
+      VALUES ('other-connection', 'owner', 'recipient', 'Recipient', 'Family', 'accepted', '2026', '2026')`);
+    for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind)).status, 404);
     await db.exec("DELETE FROM legacy_tree_members WHERE tree_id = 'tree' AND user_id = 'recipient'");
     for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind)).status, 404);
     await assert.rejects(page.default({ params: Promise.resolve({ id: moment.id }) }), /not found/);
@@ -435,6 +472,46 @@ test("private media delivery, playback, draft preservation and revocation", {
     assert.equal((await activity.getUnreadFamilyFeedActivity("recipient")).length, 3);
     await db.query("UPDATE moments SET archived_at = CURRENT_TIMESTAMP WHERE id = $1", [moment.id]);
     for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind)).status, 404);
+
+    await db.exec(`
+      INSERT INTO legacy_tree_members (tree_id, user_id, joined_at) VALUES ('tree', 'recipient', '2026');
+      INSERT INTO moment_audio (id, user_id, pathname, filename, content_type, size_bytes, state)
+      VALUES ('family-audio', 'owner', 'audio/family.mp3', 'audio.mp3', 'audio/mpeg', 10, 'ready');
+      INSERT INTO moment_videos (id, user_id, pathname, filename, content_type, size_bytes, state)
+      VALUES ('family-video', 'owner', 'video/family.mp4', 'video.mp4', 'video/mp4', 10, 'ready');
+    `);
+    user = { id: "owner" };
+    env.PERSONAL_MOMENT_MEDIA_ENABLED = "true";
+    assert.equal((await creator.publishMoment("personal", "", {
+      ...draft, title: "Family media", personalRecipientKind: "family",
+      audioUploadId: "family-audio", videoUploadId: "family-video",
+    })).success, true);
+    const [familyMoment] = (await db.query("SELECT id FROM moments WHERE title = 'Family media'")).rows;
+    const [bindingRow] = (await db.query("SELECT relationship_kind, relationship_id FROM personal_moment_recipients WHERE moment_id = $1", [familyMoment.id])).rows;
+    assert.equal(bindingRow.relationship_kind, "family");
+    assert.equal(bindingRow.relationship_id, "tree");
+    user = { id: "recipient" };
+    for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind, "", familyMoment.id)).status, 200);
+    assert.equal((await activity.getUnreadFamilyFeedActivity("recipient")).some((item) => item.entityId === familyMoment.id), true);
+    await db.exec(`
+      INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+      VALUES ('other-tree', 'owner', 'Other', '2026', '2026');
+      INSERT INTO legacy_tree_members (tree_id, user_id, joined_at)
+      VALUES ('other-tree', 'owner', '2026'), ('other-tree', 'recipient', '2026');
+      DELETE FROM legacy_tree_members WHERE tree_id = 'tree' AND user_id = 'recipient';
+    `);
+    for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind, "", familyMoment.id)).status, 404);
+    await assert.rejects(page.default({ params: Promise.resolve({ id: familyMoment.id }) }), /not found/);
+    assert.equal((await activity.getUnreadFamilyFeedActivity("recipient")).some((item) => item.entityId === familyMoment.id), false);
+    const [familyNotification] = (await db.query("SELECT id FROM notifications WHERE related_entity_id = $1", [familyMoment.id])).rows;
+    await actions.markFamilyFeedActivityRead(familyNotification.id);
+    await db.exec("INSERT INTO legacy_tree_members (tree_id, user_id, joined_at) VALUES ('tree', 'recipient', '2026')");
+    for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind, "", familyMoment.id)).status, 200);
+    assert.equal((await activity.getUnreadFamilyFeedActivity("recipient")).some((item) => item.entityId === familyMoment.id), true);
+    user = { id: "outsider" };
+    for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind, "", familyMoment.id)).status, 404);
+    user = null;
+    for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind, "", familyMoment.id)).status, 404);
   } finally {
     await db.close();
   }

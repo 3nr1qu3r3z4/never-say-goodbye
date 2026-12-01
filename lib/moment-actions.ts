@@ -41,6 +41,7 @@ function isMomentDraft(value: unknown): value is MomentDraft {
     typeof draft.photoData === "string" &&
     typeof draft.videoUploadId === "string" &&
     (draft.audioUploadId === undefined || typeof draft.audioUploadId === "string") &&
+    (draft.dateTaken === undefined || typeof draft.dateTaken === "string") &&
     typeof draft.writtenMessage === "string" &&
     audiences.includes(draft.audience as Audience) &&
     typeof draft.accessCodeRequired === "boolean" &&
@@ -66,6 +67,26 @@ function isMomentDraft(value: unknown): value is MomentDraft {
     (draft.delayAmount === undefined || typeof draft.delayAmount === "string") &&
     (draft.delayUnit === undefined || draft.delayUnit === "minutes" || draft.delayUnit === "hours" || draft.delayUnit === "days")
   );
+}
+
+function validDateTaken(value: string | undefined) {
+  if (!value) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000-")) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
+function photoUploadDate(photoData: string, previousPayload: string | undefined, now: string) {
+  if (!photoData) return null;
+  if (previousPayload) {
+    const previous: unknown = JSON.parse(previousPayload);
+    if (previous && typeof previous === "object" && "photoData" in previous &&
+        previous.photoData === photoData) {
+      return "photoUploadedAt" in previous && typeof previous.photoUploadedAt === "string"
+        ? previous.photoUploadedAt : null;
+    }
+  }
+  return now;
 }
 
 function isMomentKind(value: string): value is MomentKind {
@@ -169,18 +190,21 @@ export async function getPersonalMomentRecipients() {
   if (!user) return { error: "Sign in to choose a recipient." };
   if (!personalMomentSendingEnabled(user.id)) return { error: "Personal Moment sending is not available yet." };
   const sql = getSql();
-  const people = await sql`
-    SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
+  const [connections, family] = await sql.transaction([
+    sql`SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
       JOIN users u ON u.id = CASE WHEN c.owner_user_id = ${user.id} THEN c.connected_user_id ELSE c.owner_user_id END
       WHERE c.status = 'accepted' AND (c.owner_user_id = ${user.id} OR c.connected_user_id = ${user.id})
         AND u.id <> ${user.id}
-    UNION
-    SELECT DISTINCT u.id, u.display_name AS name FROM legacy_tree_members a
+      ORDER BY name, u.id`,
+    sql`SELECT DISTINCT u.id, u.display_name AS name FROM legacy_tree_members a
       JOIN legacy_tree_members b ON b.tree_id = a.tree_id JOIN users u ON u.id = b.user_id
       WHERE a.user_id = ${user.id} AND b.user_id <> ${user.id}
-    ORDER BY name, id
-  `;
-  return { people: people as { id: string; name: string }[] };
+      ORDER BY name, u.id`,
+  ]);
+  return {
+    connections: connections as { id: string; name: string }[],
+    family: family as { id: string; name: string }[],
+  };
 }
 
 export async function saveMomentDraft(
@@ -193,6 +217,7 @@ export async function saveMomentDraft(
   if (!isMomentKind(kind) || !isMomentDraft(draft)) {
     return { error: "This draft has invalid data and could not be saved." };
   }
+  if (!validDateTaken(draft.dateTaken)) return { error: "Choose a valid date taken." };
   if (draft.photoData) {
     const photo = validatePhoto(draft.photoData);
     if (typeof photo !== "string") return photo;
@@ -253,6 +278,8 @@ export async function saveMomentDraft(
     ...draft,
     attachmentNames,
     photoData: draft.content.includes("photo") ? draft.photoData : "",
+    photoUploadedAt: kind === "shared" && draft.content.includes("photo")
+      ? photoUploadDate(draft.photoData, existing?.payloadJson, new Date().toISOString()) : null,
     videoUploadId: uploadedMediaEnabled && draft.content.includes("video") ? draft.videoUploadId : "",
     audioUploadId: uploadedMediaEnabled && draft.content.includes("voice") ? draft.audioUploadId || "" : "",
     accessCode: "",
@@ -293,11 +320,12 @@ export async function publishMoment(
   if (!isMomentKind(kind) || !isMomentDraft(draft)) {
     return { error: "This moment has invalid data and could not be published." };
   }
+  if (!validDateTaken(draft.dateTaken)) return { error: "Choose a valid date taken." };
   if (kind === "personal") {
     if (!personalMomentSendingEnabled(user.id)) {
       return { error: "Personal Moment sending is not available yet. You can save your draft." };
     }
-    if (!draft.personalRecipientId) {
+    if (!draft.personalRecipientId || !["connection", "family"].includes(draft.personalRecipientKind ?? "")) {
       return { error: "Choose one available recipient for this Personal Moment." };
     }
     if (draft.accessCodeRequired || draft.accessCode || draft.familyPlaceholderId) {
@@ -433,6 +461,9 @@ export async function publishMoment(
     writtenMessage: draft.writtenMessage,
     attachmentNames,
     photoData: draft.content.includes("photo") ? draft.photoData : null,
+    dateTaken: kind === "shared" ? draft.dateTaken || null : null,
+    photoUploadedAt: kind === "shared" && draft.content.includes("photo")
+      ? photoUploadDate(draft.photoData, savedDraft?.payloadJson, now) : null,
     releaseKind: draft.releaseKind,
     customOccasionDate: draft.customOccasionDate,
     createRecipient: draft.createRecipient,

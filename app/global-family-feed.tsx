@@ -14,6 +14,6 @@ export default function GlobalFamilyFeed() {
   const pathname = usePathname();
   if (!pathname) return null;
   const path = pathname.replace(/\/+$/, "") || "/";
-  if (publicPages.has(path) || path === "/moment-maker" || path.startsWith("/moment-maker/")) return null;
+  if (publicPages.has(path) || path === "/moments-for-us" || path === "/moment-maker" || path.startsWith("/moment-maker/")) return null;
   return <FamilyFeed preferOwnedTree={path === "/family-calendar"} />;
 }

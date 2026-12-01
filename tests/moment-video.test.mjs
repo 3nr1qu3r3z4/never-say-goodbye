@@ -36,6 +36,7 @@ test("video format and size validation rejects unsupported and oversized files",
     "@/lib/auth": { getCurrentUser: async () => ({ id: "owner" }) },
     "@/lib/db": { getSql: () => async (strings, ...values) => { inserts.push(values); return []; } },
     "@/lib/moment-video": video,
+    "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
   });
   assert.ok((await actions.beginMomentVideoUpload("bad.webm", 1)).error);
   assert.ok((await actions.beginMomentVideoUpload("big.mp4", video.MAX_MOMENT_VIDEO_BYTES + 1)).error);
@@ -96,6 +97,7 @@ test("video completion verifies the owner's actual uploaded blob before marking 
       return [{ id: "video" }];
     } },
     "@/lib/moment-video": video,
+    "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
   });
   owner = "other";
   assert.ok((await actions.completeMomentVideoUpload("video")).error);
@@ -120,6 +122,9 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     react: {
       useEffect() {},
+      useLayoutEffect() {},
+      useRef: (initial) => ({ current: initial }),
+      useCallback: (callback) => callback,
       useState: (initial) => {
         const index = stateIndex++;
         if (!(index in states)) states[index] = initial;
@@ -148,6 +153,7 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
       },
     },
     "@/app/actions/family-tree": { searchFamilyMomentMakers: async () => ({ results: [] }) },
+    "@/lib/personal-recipient-options": loadModule("lib/personal-recipient-options.ts", {}),
     "@/lib/moment-types": { initialMomentDraft: initialDraft },
     "@/lib/time-capsule-schedule": loadModule("lib/time-capsule-schedule.ts", {}),
     "@/lib/prepare-moment-photo": { prepareMomentPhoto: async () => ({}) },

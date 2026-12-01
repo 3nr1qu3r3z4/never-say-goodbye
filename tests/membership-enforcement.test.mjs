@@ -304,6 +304,8 @@ test("signup enrolls only new accounts after the family-audience rollout is enab
       "@/lib/db": { getSql: () => sql },
       "@/lib/password": { hashSecret: async () => "hash", verifySecret: async () => false },
       "@/lib/site-analytics": { attributeSignup: async () => {} },
+      "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
+      "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
       "@/lib/account-validation": load("lib\\account-validation.ts", {}),
     }, env);
     async function signup(username) {

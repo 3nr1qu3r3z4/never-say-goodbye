@@ -114,6 +114,9 @@ test("editor uploads audio privately before saving and publishing", async () => 
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     react: {
       useEffect() {},
+      useLayoutEffect() {},
+      useRef: (initial) => ({ current: initial }),
+      useCallback: (callback) => callback,
       useState: (initial) => {
         const index = stateIndex++;
         if (!(index in states)) states[index] = initial;
@@ -138,6 +141,7 @@ test("editor uploads audio privately before saving and publishing", async () => 
     },
     "@/app/actions/family-tree": { searchFamilyMomentMakers: async () => ({ results: [] }) },
     "@/lib/moment-types": { initialMomentDraft: initialDraft },
+    "@/lib/personal-recipient-options": loadModule("lib/personal-recipient-options.ts", {}),
     "@/lib/time-capsule-schedule": loadModule("lib/time-capsule-schedule.ts", {}),
     "@/lib/prepare-moment-photo": { prepareMomentPhoto: async () => ({}) },
     "@/lib/moment-video-actions": {},

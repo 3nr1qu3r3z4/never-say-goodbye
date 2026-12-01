@@ -172,14 +172,14 @@ test("repeated requests are throttled without revealing account existence", asyn
 
 test("existing email and new username both work as login identifiers", async () => {
   const validation = loadModule("lib/account-validation.ts");
-  for (const identifier of ["PERSON@example.test", "PERSON_1"]) {
+  for (const [identifier, enabled] of [["PERSON@example.test", false], ["PERSON_1", true]]) {
     const calls = [];
     let sessionUser = null;
     const actions = loadModule("app/actions/auth.ts", {
       "node:crypto": crypto,
       "next/navigation": {
         redirect: (destination) => {
-          assert.equal(destination, "/dashboard");
+          assert.equal(destination, enabled ? "/moments-for-us" : "/dashboard");
           throw new Error("redirect");
         },
       },
@@ -199,6 +199,8 @@ test("existing email and new username both work as login identifiers", async () 
       },
       "@/lib/account-validation": validation,
       "@/lib/site-analytics": { attributeSignup: async () => {} },
+      "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
+      "@/lib/start-page": { getUserStartPage: async () => enabled ? "/moments-for-us" : "/dashboard" },
     });
     await assert.rejects(
       actions.loginAction({}, form({ identifier, password: "password" })),
