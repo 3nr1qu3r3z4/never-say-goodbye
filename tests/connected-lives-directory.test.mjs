@@ -174,6 +174,7 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
       getUnreadFamilyFeedActivity: async () => preview.unreadActivity ?? [],
     },
     "@/lib/personal-moments": { getPersonalMoments: async () => preview.personalMoments ?? [] },
+    "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => Boolean(preview.momentsForUsEnabled) },
     "@/lib/family-calendar-data": {
       getFamilyBulletins: async () => bulletins,
       getCalendarSettings: async (id) => { assert.equal(id, "owner"); return { trees: preview.trees ?? [] }; },
@@ -450,6 +451,24 @@ test("My Legacy keeps requested quick actions and retains request and update lin
   preview.unreadActivity = [{ id: "personal", type: "personal_moment_received", entityId: "moment", createdAt: "2026-01-01" }];
   const html = renderToStaticMarkup(await dashboard());
   assert.doesNotMatch(html, />1 New Update<\/a>/);
+});
+
+test("Moments for Us quick action links directly to the scrapbook when enabled", async () => {
+  const data = {
+    counts: { sharedMoments: 0, personalMoments: 0, connectedLives: 0, newLivesRequests: 0,
+      unreadLivesNotifications: 0, futureMomentMakers: 0, drafts: 0 },
+    recentActivity: [],
+  };
+  const enabled = renderToStaticMarkup(await loadDashboard(data, false, [], [], { momentsForUsEnabled: true })());
+  const actions = enabled.match(/<section aria-labelledby="legacy-quick-actions-heading"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(actions);
+  const create = actions.match(/<a href="\/create-moment" class="([^"]*)"[^>]*>Create Moment<\/a>/);
+  const scrapbook = actions.match(/<a href="\/moments-for-us" class="([^"]*)"[^>]*>Moments for Us™<\/a>/);
+  assert.ok(create);
+  assert.ok(scrapbook);
+  assert.equal(scrapbook[1], create[1]);
+  const disabled = renderToStaticMarkup(await loadDashboard(data)());
+  assert.doesNotMatch(disabled, /href="\/moments-for-us"/);
 });
 
 test("dashboard links accessible Personal Moments after their activity is read", async () => {

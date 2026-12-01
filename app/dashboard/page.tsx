@@ -9,6 +9,7 @@ import { frequentVisitsEnabled, getFrequentVisitSections } from "@/lib/frequent-
 import { getRecentFamilyActivity, getRecentOwnMoments } from "@/lib/moment-access";
 import { getTimeCapsuleActivity, getUnreadFamilyFeedActivity } from "@/lib/family-activity";
 import { getPersonalMoments } from "@/lib/personal-moments";
+import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 import { getCalendarEvents, getCalendarSettings, getFamilyBulletins } from "@/lib/family-calendar-data";
 import { datedCalendarMilestones, occurrences } from "@/lib/family-calendar";
 import { getTreeMilestones } from "@/lib/tree-milestones-data";
@@ -319,6 +320,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
             {[
               { label: "Create Moment", href: "/create-moment" },
+              ...(momentsForUsEnabled() ? [{ label: "Moments for Us™", href: "/moments-for-us" }] : []),
               { label: "Open Legacy Tree™", href: "/legacy-tree" },
               { label: "Legacy Controls™", href: "/legacy-controls" },
               { label: "Appearance", href: "/my-profile#appearance" },
