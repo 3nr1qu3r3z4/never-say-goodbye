@@ -94,7 +94,6 @@ test("clear acknowledges only the submitted activity for the viewer", {
     sql.transaction = (queries) => Promise.all(queries);
     const dashboard = load("lib/account-data.ts", {
       "server-only": {}, "@/lib/db": { getSql: () => sql },
-      "@/lib/legacy-reflection": { summarizeReflectionTree: () => ({}), legacyReflection: () => "" },
     });
     let user = { id: "owner" };
     let revalidations = 0;

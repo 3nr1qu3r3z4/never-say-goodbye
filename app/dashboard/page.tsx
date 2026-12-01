@@ -177,14 +177,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <p className="mt-2 text-slate-400">
               Keep building the moments that matter most.
             </p>
-            <section aria-labelledby="legacy-reflection-heading" className="mt-7 max-w-md">
-              <h2 id="legacy-reflection-heading" className="text-sm font-semibold text-[color:var(--nsg-accent-light)]">
-                <span aria-hidden="true">🌳 </span>Legacy Reflection
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-slate-300">
-                {data.reflection}
-              </p>
-            </section>
             <section aria-labelledby="owner-profile-heading" className="mt-8 flex max-w-xl flex-wrap items-start gap-4 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">
               <span className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[color:var(--nsg-accent)]/30 bg-slate-900 font-serif text-2xl text-[color:var(--nsg-accent-light)]">
                 {profile.profilePhoto ? (
