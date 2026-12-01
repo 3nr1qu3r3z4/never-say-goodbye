@@ -13,14 +13,14 @@ import ts from "typescript";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-function loadModule(relativePath, dependencies) {
+function loadModule(relativePath, dependencies, globals = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
-    exports, Date, Buffer, Response,
+    exports, Date, Buffer, Response, ...globals,
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -111,6 +111,41 @@ test("scrapbook combines original sources in newest-first order", async () => {
   assert.deepEqual(Array.from(element.props.moments, (item) => `${item.source}:${item.id}`), [
     "honored-life:honored", "moment:shared",
   ]);
+});
+
+test("scrapbook keeps Family Feed and scroll-to-top controls available for long timelines", () => {
+  let reducedMotion = false;
+  const calls = [];
+  const FamilyFeed = () => null;
+  const Scrapbook = loadModule("app/moments-for-us/scrapbook.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    react: { ...React, useState: () => ["newest", () => {}], useEffect: () => {} },
+    "next/image": { default: () => null },
+    "next/link": { default: () => null },
+    "next/navigation": { useRouter: () => ({ refresh() {} }) },
+    "@/app/family-feed": { default: FamilyFeed },
+    "@/lib/moments-for-us-sort": { sortMomentsForUs: (moments) => moments },
+  }, {
+    window: {
+      matchMedia: (query) => {
+        assert.equal(query, "(prefers-reduced-motion: reduce)");
+        return { matches: reducedMotion };
+      },
+      scrollTo: (options) => calls.push(options),
+    },
+  }).default;
+  const content = Scrapbook({ moments: [] }).props.children;
+  const nav = content.props.children.find((child) => child?.type === "nav");
+  assert.match(nav.props.className, /\bfixed\b/);
+  const [feed, button] = nav.props.children;
+  assert.equal(feed.type, FamilyFeed);
+  assert.equal(feed.props.inline, true);
+  assert.equal(button.props["aria-label"], "Scroll to Top");
+  assert.equal(button.props.children[1].props.children, "Scroll to Top");
+  button.props.onClick();
+  reducedMotion = true;
+  button.props.onClick();
+  assert.deepEqual(calls.map(({ top, behavior }) => [top, behavior]), [[0, "smooth"], [0, "instant"]]);
 });
 
 test("Honored Lives creation, access and atomicity in PostgreSQL", {
