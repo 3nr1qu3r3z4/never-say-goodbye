@@ -172,13 +172,7 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => Boolean(preview.momentsForUsEnabled) },
     "@/lib/family-calendar-data": {
       getFamilyBulletins: async () => bulletins,
-      getCalendarSettings: async (id) => { assert.equal(id, "owner"); return { trees: preview.trees ?? [] }; },
-      getCalendarEvents: async (id, tree) => { assert.equal(id, "owner"); assert.equal(tree, preview.trees.find((item) => item.ownerId === id).id); return preview.events ?? []; },
     },
-    "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
-    "@/lib/tree-milestones-data": { getTreeMilestones: async (id, tree) => {
-      assert.equal(id, "owner"); assert.equal(tree, preview.trees.find((item) => item.ownerId === id).id); return preview.milestones ?? [];
-    } },
     "@/lib/my-legacy-data": {
       getLegacyProfile: async (id) => { assert.equal(id, "owner"); return preview.profile ?? { displayName: "Owner", bio: "", profilePhoto: null, discoverability: "private" }; },
       getLegacyConnections: async (id) => { assert.equal(id, "owner"); return preview.connections ?? []; },
@@ -253,33 +247,20 @@ test("My Legacy brings owner details and existing destinations together with emp
   }
   assert.match(html, /You haven&#x27;t published a Shared Moment yet/);
   assert.match(html, /Your accepted connections will appear here/);
-  assert.match(html, /Create your Legacy Tree™ to see your family calendar/);
-  assert.match(html, /Your family trees will appear here/);
   await assert.rejects(loadDashboard(data, false, [], [], { unauthenticated: true })(), /Not authenticated/);
 });
 
-test("My Legacy previews own moments, connections and the owned tree's upcoming dates", async () => {
+test("My Legacy previews own moments and connections", async () => {
   const data = { counts: { sharedMoments: 1, personalMoments: 0, connectedLives: 1, newLivesRequests: 0,
     unreadLivesNotifications: 0, futureMomentMakers: 0, drafts: 0 }, recentActivity: [] };
-  const date = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   const html = renderToStaticMarkup(await loadDashboard(data, false, [], [], {
     profile: { displayName: "Owner", bio: "", profilePhoto: null, discoverability: "searchable" },
     ownMoments: [{ id: "own", title: "My memory" }],
     connections: [{ id: "connection", displayName: "Family member" }],
-    trees: [{ id: "tree-two", name: "Second tree", ownerId: "other" }, { id: "tree/one", name: "First tree", ownerId: "owner" }],
-    events: [{ id: "event", title: "Family gathering", date, repeatsYearly: false, source: "Manual Event" },
-      { id: "past", title: "Past event", date: "2000-01-01", repeatsYearly: false, source: "Manual Event" }],
-    milestones: [{ id: "milestone", kind: "birthday", personName: "Jane", title: "Birthday", year: null,
-      month: Number(date.slice(5, 7)), day: Number(date.slice(8, 10)), repeatsYearly: true }],
   })());
   assert.match(html, /Profile visibility: Searchable Only/);
   assert.match(html, /Your Moments[\s\S]*My memory/);
   assert.match(html, /Connected Lives™[\s\S]*Family member/);
-  assert.match(html, /First tree · Next 90 days[\s\S]*Family gathering[\s\S]*Jane Birthday|First tree · Next 90 days[\s\S]*Jane Birthday[\s\S]*Family gathering/);
-  assert.doesNotMatch(html, /Past event/);
-  assert.match(html, /href="\/family-calendar\?view=agenda"/);
-  assert.match(html, /href="\/legacy-tree#legacy-tree-item-tree%2Fone"/);
-  assert.match(html, /Second tree/);
 });
 
 test("family bulletins share the recent activity limit and link to their calendar", async () => {
@@ -533,11 +514,12 @@ test("dashboard snapshot shares the card row and links available metrics", async
   const html = renderToStaticMarkup(await dashboard());
   const snapshot = html.match(/<section aria-labelledby="summary-heading"[\s\S]*?<\/section>/)?.[0];
   assert.ok(snapshot);
-  const cards = html.match(/<div class="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-5">[\s\S]*?<\/section><\/div>/)?.[0];
+  const cards = html.match(/<div class="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">[\s\S]*?<\/section><\/div>/)?.[0];
   assert.ok(cards);
-  for (const heading of ["connections-preview-heading", "calendar-preview-heading", "tree-preview-heading", "summary-heading", "profile-preview-heading"]) {
+  for (const heading of ["connections-preview-heading", "summary-heading", "profile-preview-heading"]) {
     assert.match(cards, new RegExp(`aria-labelledby="${heading}"`));
   }
+  assert.doesNotMatch(html, /calendar-preview-heading|tree-preview-heading/);
   for (const [label, count, href] of [
     ["Shared Moments", 3, "/moments"],
     ["Personal Moments", 2, "/personal-moments"],

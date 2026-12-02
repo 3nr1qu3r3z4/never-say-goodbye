@@ -10,9 +10,7 @@ import { getRecentFamilyActivity, getRecentOwnMoments } from "@/lib/moment-acces
 import { getTimeCapsuleActivity, getUnreadFamilyFeedActivity } from "@/lib/family-activity";
 import { getPersonalMoments } from "@/lib/personal-moments";
 import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
-import { getCalendarEvents, getCalendarSettings, getFamilyBulletins } from "@/lib/family-calendar-data";
-import { datedCalendarMilestones, occurrences } from "@/lib/family-calendar";
-import { getTreeMilestones } from "@/lib/tree-milestones-data";
+import { getFamilyBulletins } from "@/lib/family-calendar-data";
 import { getLegacyConnections, getLegacyProfile } from "@/lib/my-legacy-data";
 import { canManageSuccessor, getOwnSuccessor, hasTransferredSuccessor } from "@/lib/successor";
 import MomentCard from "@/app/moments/moment-card";
@@ -37,12 +35,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   const successorEnabled = await canManageSuccessor(user.id);
   const transferred = (await searchParams).successor === "transferred" && await hasTransferredSuccessor(user.id);
-  const [data, profile, connections, ownMoments, calendar, moments, bulletins, successor, timeCapsules, unreadActivity, personalMoments] = await Promise.all([
+  const [data, profile, connections, ownMoments, moments, bulletins, successor, timeCapsules, unreadActivity, personalMoments] = await Promise.all([
     getDashboardData(user),
     getLegacyProfile(user.id),
     getLegacyConnections(user.id),
     getRecentOwnMoments(user.id),
-    getCalendarSettings(user.id),
     getRecentFamilyActivity(user.id),
     getFamilyBulletins(user.id, null),
     successorEnabled ? getOwnSuccessor(user.id) : Promise.resolve(null),
@@ -52,20 +49,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   ]);
   const personalActivityLinks = new Map(personalMoments.filter((moment) => moment.isAuthor)
     .map((moment) => [`moment-${moment.id}`, `/personal-moments/${encodeURIComponent(moment.id)}`]));
-  const selectedTree = calendar.trees.find((tree) => tree.ownerId === user.id);
-  const [calendarEvents, milestones] = selectedTree
-    ? await Promise.all([
-      getCalendarEvents(user.id, selectedTree.id),
-      getTreeMilestones(user.id, selectedTree.id),
-    ])
-    : [[], []];
   const today = new Date();
-  const end = new Date(today.getTime() + 89 * 24 * 60 * 60 * 1000);
-  const upcomingEvents = occurrences(
-    [...calendarEvents, ...datedCalendarMilestones(milestones)],
-    today.toISOString().slice(0, 10),
-    end.toISOString().slice(0, 10),
-  ).slice(0, 3);
   const visibility = { private: "Hidden", searchable: "Searchable Only", public: "Public" }[profile.discoverability];
   const familyActivity = [
     ...moments.map((moment) => ({ kind: "moment" as const, unread: false, ...moment })),
@@ -277,26 +261,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <Link href="/personal-moments" className={`ml-5 mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>View Personal Moments</Link>
         </section>
 
-        <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <section aria-labelledby="connections-preview-heading" className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">
             <h2 id="connections-preview-heading" className="font-serif text-2xl text-white">Connected Lives™</h2>
             {connections.length ? <ul className="mt-4 space-y-2 text-sm text-slate-300">{connections.map((connection) => <li key={connection.id} className="break-words">{connection.displayName}</li>)}</ul> : <p className="mt-4 text-sm text-slate-400">Your accepted connections will appear here.</p>}
             <Link href="/connected-lives" className={`mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>View Connected Lives™</Link>
-          </section>
-          <section aria-labelledby="calendar-preview-heading" className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">
-            <h2 id="calendar-preview-heading" className="font-serif text-2xl text-white">Family Calendar™</h2>
-            {selectedTree ? (
-              <>
-                <p className="mt-3 break-words text-sm text-slate-400">{selectedTree.name} · Next 90 days</p>
-                {upcomingEvents.length ? <ul className="mt-3 space-y-3">{upcomingEvents.map((event) => <li key={`${event.id}-${event.date}`} className="break-words text-sm text-slate-300"><time dateTime={event.date} className="block text-xs text-slate-400">{new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${event.date}T00:00:00Z`))}</time>{event.title}</li>)}</ul> : <p className="mt-3 text-sm text-slate-400">No upcoming events in this period.</p>}
-                <Link href="/family-calendar?view=agenda" className={`mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>View Family Calendar™</Link>
-              </>
-            ) : <><p className="mt-4 text-sm text-slate-400">Create your Legacy Tree™ to see your family calendar.</p><Link href="/family-calendar" className={`mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>View Family Calendar™</Link></>}
-          </section>
-          <section aria-labelledby="tree-preview-heading" className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">
-            <h2 id="tree-preview-heading" className="font-serif text-2xl text-white">Legacy Tree™</h2>
-            {calendar.trees.length ? <ul className="mt-4 space-y-2 text-sm text-slate-300">{calendar.trees.slice(0, 3).map((tree) => <li key={tree.id} className="break-words"><Link href={`/legacy-tree#legacy-tree-item-${encodeURIComponent(tree.id)}`} className={`hover:underline ${actionFocusClassName}`}>{tree.name}</Link></li>)}</ul> : <p className="mt-4 text-sm text-slate-400">Your family trees will appear here.</p>}
-            <Link href="/legacy-tree" className={`mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>Open Legacy Tree™</Link>
           </section>
           <section aria-labelledby="summary-heading" className="min-w-0 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">
             <h2 id="summary-heading" className="font-serif text-2xl text-white">My Legacy Snapshot</h2>
