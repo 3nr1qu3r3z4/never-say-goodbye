@@ -6,8 +6,8 @@ import type { HonoredMemory } from "@/lib/scrapbook-types";
 export async function getHonoredMemoriesForUs(viewerId: string, id: string | null = null) {
   const sql = getSql();
   return await sql`
-    SELECT 'honored-life' AS source, h.family_placeholder_id AS id,
-      p.legacy_tree_id AS "treeId", p.name AS title, h.short_story AS story,
+    SELECT 'honored-life' AS source, h.id AS id,
+      p.legacy_tree_id AS "treeId", h.name AS title, h.short_story AS story,
       (NULLIF(h.profile_photo_data, '') IS NOT NULL) AS "hasPhoto",
       md5(COALESCE(h.profile_photo_data, '')) AS "photoRevision",
       h.contributor_user_id AS "authorId",
@@ -18,7 +18,7 @@ export async function getHonoredMemoriesForUs(viewerId: string, id: string | nul
     FROM honored_lives h
     JOIN family_placeholders p ON p.id = h.family_placeholder_id
     LEFT JOIN users u ON u.id = h.contributor_user_id
-    WHERE (${id}::text IS NULL OR h.family_placeholder_id = ${id})
+    WHERE (${id}::text IS NULL OR h.id = ${id})
       AND EXISTS (SELECT 1 FROM legacy_tree_members member
         WHERE member.tree_id = p.legacy_tree_id AND member.user_id = ${viewerId})
       AND (BTRIM(h.short_story) <> '' OR NULLIF(h.profile_photo_data, '') IS NOT NULL)
@@ -30,10 +30,10 @@ export async function getHonoredLifePhoto(viewerId: string, id: string) {
   const [row] = await sql`
     SELECT h.profile_photo_data AS "photoData"
     FROM honored_lives h
-    JOIN family_placeholders p ON p.id = h.family_placeholder_id
-    WHERE h.family_placeholder_id = ${id}
-      AND EXISTS (SELECT 1 FROM legacy_tree_members member
-        WHERE member.tree_id = p.legacy_tree_id AND member.user_id = ${viewerId})
+    LEFT JOIN family_placeholders p ON p.id = h.family_placeholder_id
+    WHERE h.id = ${id}
+      AND (h.contributor_user_id = ${viewerId} OR EXISTS (SELECT 1 FROM legacy_tree_members member
+        WHERE member.tree_id = p.legacy_tree_id AND member.user_id = ${viewerId}))
   ` as { photoData: string | null }[];
   return row?.photoData ?? null;
 }

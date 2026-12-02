@@ -3,6 +3,46 @@
 Never Say Goodbye is a Moment Maker platform for preserving stories, moments,
 and family connections.
 
+## Honored Lives management
+
+Apply migrations through `054_independent_honored_lives.sql` before deploying
+this version. The migration preserves existing memorial IDs and detaches
+memorial details automatically if their placeholder or tree is removed.
+Memorial identity and biographical details are owned by the memorial and do
+not change when a tree entry is edited separately. Memorial edits update the
+linked tree details only when those details have not diverged.
+Detached memorials remain in their creator's dashboard and can be edited.
+Reattaching a detached memorial to a tree is a future enhancement and is not
+required for the first release.
+Honored Lives lists records contributed by the signed-in user even if they no
+longer belong to the associated tree. Tree members can also view each record;
+only its contributor can edit it. A contributor who no longer belongs to the
+tree can still manage the memorial and its visibility, but cannot view or
+change its tree position, family notes, or other tree members. Tree notes are
+preserved when a placeholder is removed, but remain private unless the
+memorial contributor also created the placeholder. Older records with unknown
+contributors remain viewable but cannot be attributed or edited through this
+page. Photos are cropped into the existing record. Hiding an Honored Life from
+the tree does not remove its memories; first reposition anyone whose tree
+placement depends on that person. The existing tree does not yet provide a
+repositioning editor for every kind of entry, so some dependent relationships
+must remain visible until such an editor is available.
+
+For Preview, use a dedicated test database and synthetic accounts. Verify the
+database target and apply migrations 053 and 054 in order after the earlier
+migrations; confirm both versions appear in `schema_migrations`. Do not apply
+them to production before release approval. Migration 054 changes the
+memorial key and deletion behavior, so take and verify an appropriate backup
+before any production migration; do not roll it back by dropping the new
+columns, which could discard detached memorials.
+
+Founder Preview review should cover creating and reopening a memorial, editing
+its biography and photo crop, and tree visibility and positioning safeguards.
+With synthetic accounts, also verify creator access after losing tree
+membership, denial to unrelated users, and preservation and editing after a
+test placeholder or tree is removed. Confirm detached memorials remain in the
+creator's dashboard. Reattachment is not part of this release.
+
 ## Recent Activity acknowledgments
 
 Apply `051_recent_activity_acknowledgments.sql` before deploying the Recent

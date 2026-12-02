@@ -492,6 +492,12 @@ test("export queries respect real tree membership and omit private content", {
     const text = pages.flatMap(({ items }) => items.map((item) => item.str)).join("");
     for (const value of ["Alex Owner", "Viewer", "Dora", "1940–2020", "Honored Life™", "Future Child"]) assert.ok(text.includes(value), value);
     assert.doesNotMatch(text, /Private note|Private story|Archived Child|Other/);
+    await db.exec("UPDATE honored_lives SET show_on_tree = FALSE WHERE family_placeholder_id = 'mother'");
+    const hiddenResult = await route.POST(request(), context);
+    const hiddenPdf = await readPdf(await hiddenResult.arrayBuffer());
+    const hiddenText = hiddenPdf.pages.flatMap(({ items }) => items.map((item) => item.str)).join("");
+    assert.doesNotMatch(hiddenText, /Dora|Honored Life™/);
+    assert.match(hiddenText, /Future Child/);
   } finally {
     await db.close();
   }

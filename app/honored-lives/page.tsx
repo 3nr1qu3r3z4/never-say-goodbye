@@ -13,7 +13,7 @@ export const instant = false;
 export default async function HonoredLivesPage() {
   const user = await requireUser();
   const sql = getSql();
-  const [trees, placeholders] = await Promise.all([
+  const [trees, placeholders, lives] = await Promise.all([
     sql`
       SELECT t.id, t.name FROM legacy_trees t
       JOIN legacy_tree_members m ON m.tree_id = t.id
@@ -31,7 +31,19 @@ export default async function HonoredLivesPage() {
         AND h.family_placeholder_id IS NULL
       ORDER BY p.name, p.id
     `,
+    sql`
+      SELECT h.id, h.name, h.relationship,
+             CASE WHEN member.user_id IS NOT NULL THEN t.name END AS "treeName",
+             h.show_on_tree AS "showOnTree", (p.id IS NOT NULL) AS "hasTreeEntry"
+      FROM honored_lives h
+      LEFT JOIN family_placeholders p ON p.id = h.family_placeholder_id
+      LEFT JOIN legacy_trees t ON t.id = p.legacy_tree_id
+      LEFT JOIN legacy_tree_members member ON member.tree_id = t.id AND member.user_id = ${user.id}
+      WHERE h.contributor_user_id = ${user.id}
+      ORDER BY h.name, h.id
+    `,
   ]);
+  const entries = lives as { id: string; name: string; relationship: string; treeName: string | null; showOnTree: boolean; hasTreeEntry: boolean }[];
   return (
     <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-10 text-slate-100 sm:px-8 sm:py-14">
       <div className="mx-auto max-w-3xl">
@@ -39,9 +51,25 @@ export default async function HonoredLivesPage() {
         <h1 className="mt-6 font-serif text-4xl text-white">🕊 Honored Lives™</h1>
         <p className="mt-4 leading-7 text-slate-400">
           Preserve a loved one&apos;s story as part of your family&apos;s Legacy Tree™.
-          Honored Lives are visible only to members of the selected tree.
+          Honored Lives are visible to their creators and members of the selected tree.
         </p>
-        <HonoredLifeForm trees={trees as Tree[]} placeholders={placeholders as Placeholder[]} />
+        <section aria-labelledby="honored-lives-heading" className="mt-8">
+          <h2 id="honored-lives-heading" className="font-serif text-2xl text-white">Your Honored Lives™</h2>
+          {entries.length ? <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+            {entries.map((entry) => <li key={entry.id}>
+              <Link href={`/honored-lives/${encodeURIComponent(entry.id)}`} className="block h-full rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 transition hover:border-[color:var(--nsg-accent)]/40 hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
+                <h3 className="break-words font-serif text-xl text-white">{entry.name}</h3>
+                <p className="mt-2 text-sm text-slate-400">{entry.relationship}{entry.treeName && ` · ${entry.treeName}`}</p>
+                <p className="mt-2 text-xs text-slate-400">{!entry.hasTreeEntry ? "No longer linked to a Legacy Tree™" : entry.showOnTree ? "Shown on Legacy Tree™" : "Hidden from Legacy Tree™"}</p>
+                <span className="mt-4 inline-block text-sm font-semibold text-[color:var(--nsg-accent-light)]">View Honored Life™</span>
+              </Link>
+            </li>)}
+          </ul> : <p className="mt-4 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-sm text-slate-400">You haven&apos;t created an Honored Life™ yet.</p>}
+        </section>
+        <details className="mt-8">
+          <summary className="inline-flex min-h-12 cursor-pointer items-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Create an Honored Life™</summary>
+          <HonoredLifeForm trees={trees as Tree[]} placeholders={placeholders as Placeholder[]} />
+        </details>
       </div>
     </main>
   );

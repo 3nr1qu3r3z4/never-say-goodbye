@@ -191,6 +191,7 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
         WHERE fp.legacy_tree_id IN (
           SELECT tree_id FROM legacy_tree_members WHERE user_id = ${userId}
         )
+          AND COALESCE(honored.show_on_tree, TRUE)
         ORDER BY fp.created_at DESC
       `,
       sql`

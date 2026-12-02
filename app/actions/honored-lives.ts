@@ -70,11 +70,11 @@ export async function createHonoredLife(
               AND (${passingYear}::int IS NULL OR fp.birth_year IS NULL OR ${passingYear} >= fp.birth_year)
               AND (${birthDate || null}::date IS NULL OR fp.memorial_date IS NULL OR ${birthDate || null}::date <= fp.memorial_date)
               AND (${passingYear}::int IS NULL OR fp.memorial_date IS NULL OR EXTRACT(YEAR FROM fp.memorial_date) = ${passingYear})
-            RETURNING fp.id
+            RETURNING fp.id, fp.name, fp.relationship, fp.birth_date, fp.birth_year, fp.death_year, fp.memorial_date
           )
-          INSERT INTO honored_lives (family_placeholder_id, passing_date, short_story, profile_photo_data, contributor_user_id)
-          SELECT id, ${passingDate || null}::date, ${story}, ${photo || null}, ${user.id} FROM updated
-          RETURNING family_placeholder_id
+          INSERT INTO honored_lives (id, family_placeholder_id, name, relationship, birth_date, birth_year, death_year, memorial_date, passing_date, short_story, profile_photo_data, contributor_user_id)
+          SELECT id, id, name, relationship, birth_date, birth_year, death_year, memorial_date, ${passingDate || null}::date, ${story}, ${photo || null}, ${user.id} FROM updated
+          RETURNING id
         `
       : await sql`
           WITH created AS (
@@ -87,11 +87,11 @@ export async function createHonoredLife(
             WHERE EXISTS (SELECT 1 FROM legacy_tree_members member
               WHERE member.tree_id = ${treeId}
                 AND member.user_id = ${user.id} AND member.role IN ('owner', 'admin'))
-            RETURNING id
+            RETURNING id, name, relationship, birth_date, birth_year, death_year, memorial_date
           )
-          INSERT INTO honored_lives (family_placeholder_id, passing_date, short_story, profile_photo_data, contributor_user_id)
-          SELECT id, ${passingDate || null}::date, ${story}, ${photo || null}, ${user.id} FROM created
-          RETURNING family_placeholder_id
+          INSERT INTO honored_lives (id, family_placeholder_id, name, relationship, birth_date, birth_year, death_year, memorial_date, passing_date, short_story, profile_photo_data, contributor_user_id)
+          SELECT id, id, name, relationship, birth_date, birth_year, death_year, memorial_date, ${passingDate || null}::date, ${story}, ${photo || null}, ${user.id} FROM created
+          RETURNING id
         `;
   } catch (error) {
     if (placeholderId && error && typeof error === "object" && "code" in error && error.code === "23505") {
@@ -108,4 +108,149 @@ export async function createHonoredLife(
   revalidatePath("/dashboard");
   revalidatePath("/moments-for-us");
   return { success: "Honored Life added to your Legacy Tree™.", treeId };
+}
+
+export async function updateHonoredLife(
+  _state: HonoredLifeState,
+  form: FormData,
+): Promise<HonoredLifeState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in to manage an Honored Life." };
+  const id = field(form, "id");
+  const name = field(form, "name");
+  const relationship = field(form, "relationship");
+  const birthDate = field(form, "birthDate");
+  const passingDate = field(form, "passingDate");
+  const memorialDate = field(form, "memorialDate");
+  const birthYearText = field(form, "birthYear");
+  const deathYearText = field(form, "deathYear");
+  const story = field(form, "story");
+  const notes = field(form, "notes");
+  const changeNotes = form.has("notes");
+  const photo = field(form, "photoData");
+  const reference = field(form, "relationshipTo");
+  const changePosition = form.has("relationshipTo");
+  const showOnTree = form.get("showOnTree") === "on";
+  const separator = reference.indexOf(":");
+  const referenceType = reference && reference !== "owner" ? reference.slice(0, separator) : null;
+  const referenceId = referenceType ? reference.slice(separator + 1) : null;
+  if (!id || !name || name.length > 120 || !relationship || relationship.length > 80 || story.length > 1000 || notes.length > 2000) {
+    return { error: "Enter a name and relationship, a story of at most 1,000 characters, and notes of at most 2,000 characters." };
+  }
+  if (reference && reference !== "owner" && (separator < 0 || !referenceType || !["member", "placeholder", "future"].includes(referenceType) || !referenceId || (referenceType === "placeholder" && referenceId === id))) {
+    return { error: "Choose an available person for the relationship." };
+  }
+  const validYear = (value: string) => !value || (/^\d{4}$/.test(value) && Number(value) >= 1000);
+  if (!validYear(birthYearText) || !validYear(deathYearText) ||
+      [birthDate, passingDate, memorialDate].some((date) => date && (!validCalendarDate(date) || Number(date.slice(0, 4)) < 1000))) {
+    return { error: "Enter valid dates and years." };
+  }
+  const birthYear = birthYearText ? Number(birthYearText) : birthDate ? Number(birthDate.slice(0, 4)) : null;
+  const deathYear = deathYearText ? Number(deathYearText) : passingDate ? Number(passingDate.slice(0, 4)) : null;
+  if ((birthDate && birthYear !== Number(birthDate.slice(0, 4))) ||
+      (passingDate && deathYear !== Number(passingDate.slice(0, 4))) ||
+      (birthYear && deathYear && birthYear > deathYear) ||
+      (birthDate && passingDate && birthDate > passingDate) ||
+      (birthDate && memorialDate && birthDate > memorialDate) ||
+      (memorialDate && deathYear && Number(memorialDate.slice(0, 4)) !== deathYear)) {
+    return { error: "Make sure the dates and years agree and the passing and memorial dates follow the birth date." };
+  }
+  if (photo) {
+    const validated = validatePhoto(photo);
+    if (typeof validated !== "string") return validated;
+  }
+  const sql = getSql();
+  const rows = await sql`
+    WITH updated AS (
+      UPDATE family_placeholders fp
+      SET name = CASE WHEN fp.name = original.name THEN ${name} ELSE fp.name END,
+          relationship = CASE WHEN fp.relationship = original.relationship THEN ${relationship} ELSE fp.relationship END,
+          birth_date = CASE WHEN fp.birth_date IS NOT DISTINCT FROM original.birth_date
+              AND fp.birth_year IS NOT DISTINCT FROM original.birth_year
+              AND fp.death_year IS NOT DISTINCT FROM original.death_year
+              AND fp.memorial_date IS NOT DISTINCT FROM original.memorial_date
+            THEN ${birthDate || null}::date ELSE fp.birth_date END,
+          birth_year = CASE WHEN fp.birth_date IS NOT DISTINCT FROM original.birth_date
+              AND fp.birth_year IS NOT DISTINCT FROM original.birth_year
+              AND fp.death_year IS NOT DISTINCT FROM original.death_year
+              AND fp.memorial_date IS NOT DISTINCT FROM original.memorial_date
+            THEN ${birthYear} ELSE fp.birth_year END,
+          death_year = CASE WHEN fp.birth_date IS NOT DISTINCT FROM original.birth_date
+              AND fp.birth_year IS NOT DISTINCT FROM original.birth_year
+              AND fp.death_year IS NOT DISTINCT FROM original.death_year
+              AND fp.memorial_date IS NOT DISTINCT FROM original.memorial_date
+            THEN ${deathYear} ELSE fp.death_year END,
+          memorial_date = CASE WHEN fp.birth_date IS NOT DISTINCT FROM original.birth_date
+              AND fp.birth_year IS NOT DISTINCT FROM original.birth_year
+              AND fp.death_year IS NOT DISTINCT FROM original.death_year
+              AND fp.memorial_date IS NOT DISTINCT FROM original.memorial_date
+            THEN ${memorialDate || null}::date ELSE fp.memorial_date END,
+          notes = CASE WHEN ${changeNotes} THEN ${notes || null} ELSE fp.notes END,
+          line_partner_type = CASE WHEN ${changePosition} THEN ${referenceType} ELSE fp.line_partner_type END,
+          line_partner_id = CASE WHEN ${changePosition} THEN ${referenceId} ELSE fp.line_partner_id END,
+          updated_at = ${new Date().toISOString()}
+      FROM honored_lives original
+      WHERE original.id = ${id} AND original.contributor_user_id = ${user.id}
+        AND fp.id = original.family_placeholder_id
+        AND (NOT (${changePosition} OR ${changeNotes}) OR EXISTS (
+          SELECT 1 FROM legacy_tree_members member
+          WHERE member.tree_id = fp.legacy_tree_id AND member.user_id = ${user.id}
+        ))
+        AND (NOT ${changePosition} OR
+          (${referenceType}::text IS NOT DISTINCT FROM fp.line_partner_type AND ${referenceId}::text IS NOT DISTINCT FROM fp.line_partner_id) OR
+          ${referenceType}::text IS NULL OR EXISTS (
+          SELECT 1 FROM (
+            SELECT 'member' AS kind, user_id AS id FROM legacy_tree_members WHERE tree_id = fp.legacy_tree_id
+            UNION ALL
+            SELECT 'placeholder' AS kind, p.id FROM family_placeholders p
+              LEFT JOIN honored_lives h ON h.family_placeholder_id = p.id
+              WHERE p.legacy_tree_id = fp.legacy_tree_id AND COALESCE(h.show_on_tree, TRUE)
+            UNION ALL
+            SELECT 'future' AS kind, id FROM future_moment_makers WHERE legacy_tree_id = fp.legacy_tree_id AND status <> 'archived' AND archived_at IS NULL
+          ) candidates WHERE kind = ${referenceType} AND id = ${referenceId}
+        ))
+        AND (NOT ${changePosition} OR
+          (${referenceType}::text IS NOT DISTINCT FROM fp.line_partner_type AND ${referenceId}::text IS NOT DISTINCT FROM fp.line_partner_id) OR
+          ${referenceType}::text IS NULL OR NOT EXISTS (
+          WITH RECURSIVE people AS (
+            SELECT 'member' AS kind, user_id AS id, line_partner_type, line_partner_id FROM legacy_tree_members WHERE tree_id = fp.legacy_tree_id
+            UNION ALL
+            SELECT 'placeholder', id, line_partner_type, line_partner_id FROM family_placeholders WHERE legacy_tree_id = fp.legacy_tree_id
+            UNION ALL
+            SELECT 'future', id, line_partner_type, line_partner_id FROM future_moment_makers WHERE legacy_tree_id = fp.legacy_tree_id
+          ), ancestors AS (
+            SELECT * FROM people WHERE kind = ${referenceType} AND id = ${referenceId}
+            UNION
+            SELECT p.* FROM people p JOIN ancestors a ON p.kind = a.line_partner_type AND p.id = a.line_partner_id
+          )
+          SELECT 1 FROM ancestors WHERE kind = 'placeholder' AND id = fp.id
+        ))
+        AND (${showOnTree} OR EXISTS (
+          SELECT 1 FROM honored_lives h WHERE h.family_placeholder_id = fp.id AND NOT h.show_on_tree
+        ) OR NOT EXISTS (
+          SELECT 1 FROM legacy_tree_members WHERE tree_id = fp.legacy_tree_id AND line_partner_type = 'placeholder' AND line_partner_id = fp.id
+          UNION ALL
+          SELECT 1 FROM family_placeholders WHERE legacy_tree_id = fp.legacy_tree_id AND line_partner_type = 'placeholder' AND line_partner_id = fp.id
+          UNION ALL
+          SELECT 1 FROM future_moment_makers WHERE legacy_tree_id = fp.legacy_tree_id AND line_partner_type = 'placeholder' AND line_partner_id = fp.id
+        ))
+      RETURNING fp.id
+    )
+    UPDATE honored_lives h
+    SET passing_date = ${passingDate || null}::date, short_story = ${story},
+        profile_photo_data = ${photo || null}, show_on_tree = ${showOnTree},
+        name = ${name}, relationship = ${relationship}, birth_date = ${birthDate || null}::date,
+        birth_year = ${birthYear}, death_year = ${deathYear}, memorial_date = ${memorialDate || null}::date,
+        detached_notes = CASE WHEN h.family_placeholder_id IS NULL AND ${changeNotes} THEN ${notes || null} ELSE h.detached_notes END
+    WHERE h.id = ${id} AND h.contributor_user_id = ${user.id}
+      AND (EXISTS (SELECT 1 FROM updated WHERE updated.id = h.family_placeholder_id) OR
+        (h.family_placeholder_id IS NULL AND NOT ${showOnTree} AND NOT ${changePosition}
+         AND (NOT ${changeNotes} OR h.detached_notes_visible)))
+    RETURNING h.id
+  ` as { id: string }[];
+  if (!rows.length) return { error: "Unable to save. Only the contributor can edit this record. Tree positioning and family notes require current tree membership. Choose a valid relationship without cycles; a person cannot be hidden while others are positioned relative to them." };
+  for (const path of ["/honored-lives", `/honored-lives/${encodeURIComponent(id)}`, "/legacy-tree", "/family-calendar", "/dashboard", "/moments-for-us"]) {
+    revalidatePath(path);
+  }
+  return { success: "Honored Life™ saved." };
 }

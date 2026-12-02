@@ -43,7 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       FROM family_placeholders p
       JOIN legacy_tree_members viewer ON viewer.tree_id = p.legacy_tree_id AND viewer.user_id = ${user.id}
       LEFT JOIN honored_lives h ON h.family_placeholder_id = p.id
-      WHERE p.legacy_tree_id = ${id}
+      WHERE p.legacy_tree_id = ${id} AND COALESCE(h.show_on_tree, TRUE)
     `,
     sql`
       SELECT 'future' AS kind, f.id, f.name, f.relationship,

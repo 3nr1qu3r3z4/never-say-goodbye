@@ -381,6 +381,7 @@ test("My Legacy keeps requested quick actions and retains request and update lin
       ["Create Moment", "/create-moment"],
       ["Legacy Tree™", "/legacy-tree"],
       ["Family Calendar™", "/family-calendar"],
+      ["Honored Lives™", "/honored-lives"],
       ["Legacy Controls™", "/legacy-controls"],
       ["Appearance", "/my-profile#appearance"],
       ["Membership &amp; Usage", "/my-profile/membership"],
@@ -389,7 +390,7 @@ test("My Legacy keeps requested quick actions and retains request and update lin
     }
     assert.doesNotMatch(actions, /View your membership details, content usage, themes, and content management tools/);
     assert.doesNotMatch(actions, /Email Preferences|Open Legacy Tree/);
-    assert.equal((actions.match(/<a /g) ?? []).length, 6);
+    assert.equal((actions.match(/<a /g) ?? []).length, 7);
     const createClass = actions.match(/<a href="\/create-moment" class="([^"]*)"/)?.[1];
     const calendarClass = actions.match(/<a href="\/family-calendar" class="([^"]*)"/)?.[1];
     assert.ok(createClass);

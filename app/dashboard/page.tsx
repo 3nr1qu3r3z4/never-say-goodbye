@@ -239,6 +239,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               ...(momentsForUsEnabled() ? [{ label: "Moments for Us™", href: "/moments-for-us" }] : []),
               { label: "Legacy Tree™", href: "/legacy-tree" },
               { label: "Family Calendar™", href: "/family-calendar" },
+              { label: "Honored Lives™", href: "/honored-lives" },
               { label: "Legacy Controls™", href: "/legacy-controls" },
               { label: "Appearance", href: "/my-profile#appearance" },
               { label: "Membership & Usage", href: "/my-profile/membership" },

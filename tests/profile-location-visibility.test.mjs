@@ -72,6 +72,7 @@ test("saved profile photo uses the same square framing in editor, preview and pu
     react: React,
     "@/app/actions/profile": { saveProfile: () => {}, saveProfilePhoto: () => {} },
     "@/lib/convert-image": { isHeicFile: () => false, toSupportedImage: () => {} },
+    "@/lib/photo-crop": loadModule("lib/photo-crop.ts", {}),
   }).default;
   const editorHtml = renderToStaticMarkup(React.createElement(editor, { ...profile, profilePhoto: photo }));
   const editorFrame = editorHtml.match(/<div class="[^"]*aspect-square[^"]*">[\s\S]*?<\/div>/)?.[0];

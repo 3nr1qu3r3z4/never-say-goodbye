@@ -118,7 +118,9 @@ export async function addFamilyMember(
         SELECT 'member' AS kind, user_id AS id FROM legacy_tree_members
         WHERE tree_id = ${tree.id} AND user_id <> (SELECT owner_user_id FROM legacy_trees WHERE id = ${tree.id})
         UNION ALL
-        SELECT 'placeholder' AS kind, id FROM family_placeholders WHERE legacy_tree_id = ${tree.id}
+        SELECT 'placeholder' AS kind, p.id FROM family_placeholders p
+        LEFT JOIN honored_lives h ON h.family_placeholder_id = p.id
+        WHERE p.legacy_tree_id = ${tree.id} AND COALESCE(h.show_on_tree, TRUE)
         UNION ALL
         SELECT 'future' AS kind, id FROM future_moment_makers WHERE legacy_tree_id = ${tree.id} AND status <> 'archived' AND archived_at IS NULL
       ) AS candidates

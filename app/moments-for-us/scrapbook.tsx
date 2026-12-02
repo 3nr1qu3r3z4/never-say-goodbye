@@ -54,7 +54,7 @@ export default function Scrapbook({ moments }: {
         {sorted.map((moment) => {
           const href = moment.source === "moment"
             ? `/moments/${encodeURIComponent(moment.id)}`
-            : `/legacy-tree#honored-life-${encodeURIComponent(moment.id)}`;
+            : `/honored-lives/${encodeURIComponent(moment.id)}`;
           return <li key={`${moment.source}:${moment.id}`} className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
           {moment.hasPhoto && <Image src={`${moment.source === "moment"
             ? `/api/moments/${encodeURIComponent(moment.id)}/photo`

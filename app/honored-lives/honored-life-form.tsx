@@ -114,7 +114,7 @@ export default function HonoredLifeForm({ trees, placeholders }: { trees: Tree[]
     return <div className="mt-8 rounded-2xl border border-[color:var(--nsg-border)]/10 p-5">
       <p role="status" className="text-[color:var(--nsg-accent-light)]">{state.success}</p>
       <Link href={`/legacy-tree#legacy-tree-item-${encodeURIComponent(state.treeId)}`} className="mt-4 inline-block text-[color:var(--nsg-accent-light)] underline">View your Legacy Tree™</Link>
-      <p className="mt-3"><a href="/honored-lives" className="text-[color:var(--nsg-accent-light)] underline">Honor another life</a></p>
+      <p className="mt-3"><button type="button" onClick={() => window.location.reload()} className="text-[color:var(--nsg-accent-light)] underline">Honor another life</button></p>
     </div>;
   }
 

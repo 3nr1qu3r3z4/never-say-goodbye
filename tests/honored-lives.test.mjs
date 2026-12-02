@@ -55,6 +55,42 @@ test("Honored Life form provides the requested fields and explains tree visibili
   assert.match(html, /All members of this tree can see/);
 });
 
+test("Honored Life management exposes editing and tree visibility to the contributor", () => {
+  const Editor = loadModule("app/honored-lives/[id]/honored-life-editor.tsx", {
+    "react/jsx-runtime": jsxRuntime, react: React,
+    "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) },
+    "@/app/actions/honored-lives": { updateHonoredLife: async () => ({}) },
+    "@/lib/convert-image": { toSupportedImage: async (file) => file },
+    "@/lib/photo-crop": loadModule("lib/photo-crop.ts", {}),
+  }).default;
+  const life = { id: "p", name: "Person", relationship: "Parent", treeId: "tree", treeName: "Family",
+    birthDate: null, birthYear: null, deathYear: null, passingDate: null, memorialDate: null, notes: "",
+    story: "Memory", photo: "data:image/png;base64,abc", linePartnerType: null, linePartnerId: null,
+    showOnTree: true, createdAt: "2026-01-01", contributorName: "Contributor", canEdit: true,
+    canManagePosition: true, hasTreeEntry: true, canEditNotes: true };
+  const html = renderToStaticMarkup(React.createElement(Editor, { life, options: [] }));
+  for (const label of ["Relationship to", "Birth Year", "Passing Date", "Memorial Date", "Short Story", "Family Notes", "Adjust photo", "Show this person on the Legacy Tree", "Save changes"]) assert.ok(html.includes(label), label);
+  const readOnly = renderToStaticMarkup(React.createElement(Editor, { life: { ...life, canEdit: false }, options: [] }));
+  assert.match(readOnly, /<fieldset disabled=""/);
+  assert.doesNotMatch(readOnly, /Save changes|Adjust photo/);
+});
+
+test("shared photo crop applies zoom and positioning to the saved square", async () => {
+  const calls = [];
+  const crop = loadModule("lib/photo-crop.ts", {}, {
+    document: { createElement: () => ({
+      getContext: () => ({ drawImage: (...args) => calls.push(args) }),
+      toBlob: (callback) => callback({ type: "image/webp", size: 12 }),
+    }) },
+    FileReader: class { readAsDataURL() { this.result = "data:image/webp;base64,AAAA"; this.onload(); } },
+  });
+  const dimensions = { width: 800, height: 400 };
+  const offset = crop.constrainOffset({ x: 120, y: 0 }, dimensions, 240, 2);
+  assert.equal(offset.x, 120);
+  assert.equal(await crop.createCroppedPhoto({}, dimensions, offset, 240, 2, () => {}), "data:image/webp;base64,AAAA");
+  assert.deepEqual(calls[0].slice(1), [200, 100, 200, 200, 0, 0, 512, 512]);
+});
+
 test("scrapbook shows Honored Lives without inventing legacy contributors", () => {
   const Scrapbook = loadModule("app/moments-for-us/scrapbook.tsx", {
     "react/jsx-runtime": jsxRuntime,
@@ -84,7 +120,7 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
   assert.doesNotMatch(html, /Actions for|Edit Moment|Delete Moment|Mute user|Muted users/);
   assert.match(html, /By Contributor/);
   assert.match(html, /Honored Lives™/);
-  assert.match(html, /href="\/legacy-tree#honored-life-legacy"/);
+  assert.match(html, /href="\/honored-lives\/legacy"/);
   assert.match(html, /href="\/moments\/own"/);
   assert.match(html, /src="\/api\/honored-lives\/legacy\/photo\?v=revision"/);
   assert.match(html, /<audio[^>]*src="\/api\/moments\/audio%2Fid\/audio\?v=audio-revision"[^>]*aria-label="Audio for A voice"/);
@@ -146,6 +182,71 @@ test("scrapbook keeps Family Feed and scroll-to-top controls available for long 
   reducedMotion = true;
   button.props.onClick();
   assert.deepEqual(calls.map(({ top, behavior }) => [top, behavior]), [[0, "smooth"], [0, "instant"]]);
+});
+
+test("existing memorials migrate without changing IDs and survive removal", {
+  skip: process.env.HONORED_LIVES_TEST_PGLITE ? false : "Set HONORED_LIVES_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.HONORED_LIVES_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    const migrations = fs.readdirSync(path.join(root, "db", "migrations")).filter((file) => /^\d+_.+\.sql$/.test(file)).sort();
+    for (const file of migrations.filter((file) => file < "054_")) {
+      await db.exec(fs.readFileSync(path.join(root, "db", "migrations", file), "utf8"));
+    }
+    await db.exec(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      VALUES ('creator', 'creator@example.test', 'hash', 'Creator', 'Person', 'Creator', 'full-name', 'free', '2026-01-01', '2026-01-01');
+      INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+      VALUES ('tree', 'creator', 'Family', '2026-01-01', '2026-01-01');
+      INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, birth_year, notes, created_at, updated_at)
+      VALUES ('original', 'tree', 'creator', 'Original Name', 'Parent', 1940, 'Notes', '2026-01-01', '2026-01-01'),
+             ('old-client', 'tree', 'creator', 'Another', 'Parent', NULL, NULL, '2026-01-01', '2026-01-01');
+      INSERT INTO honored_lives (family_placeholder_id, contributor_user_id, short_story, profile_photo_data)
+      VALUES ('original', 'creator', 'Original story', 'data:image/png;base64,iVBORw0KGgo=');
+    `);
+    const migration = fs.readFileSync(path.join(root, "db", "migrations", "054_independent_honored_lives.sql"), "utf8");
+    await db.exec(migration);
+    const original = (await db.query("SELECT id, family_placeholder_id, short_story FROM honored_lives WHERE id = 'original'")).rows[0];
+    assert.equal(original.family_placeholder_id, "original");
+    assert.equal(original.short_story, "Original story");
+    await db.exec("INSERT INTO honored_lives (family_placeholder_id, contributor_user_id) VALUES ('old-client', 'creator')");
+    assert.equal((await db.query("SELECT id FROM honored_lives WHERE family_placeholder_id = 'old-client'")).rows[0].id, "old-client");
+    await db.exec(`
+      WITH created AS (
+        INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, created_at, updated_at)
+        VALUES ('old-cte', 'tree', 'creator', 'Created by old client', 'Parent', '2026-01-01', '2026-01-01')
+        RETURNING id
+      )
+      INSERT INTO honored_lives (family_placeholder_id, contributor_user_id)
+      SELECT id, 'creator' FROM created
+    `);
+    assert.equal((await db.query("SELECT name FROM honored_lives WHERE id = 'old-cte'")).rows[0].name, "Created by old client");
+    await db.exec(`
+      BEGIN;
+      INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, created_at, updated_at)
+      VALUES ('short-lived', 'tree', 'creator', 'Short-lived entry', 'Parent', '2026-01-01', '2026-01-01');
+      INSERT INTO honored_lives (family_placeholder_id, contributor_user_id) VALUES ('short-lived', 'creator');
+      DELETE FROM family_placeholders WHERE id = 'short-lived';
+      COMMIT;
+    `);
+    assert.equal((await db.query("SELECT name FROM honored_lives WHERE id = 'short-lived'")).rows[0].name, "Short-lived entry");
+    await db.exec("UPDATE family_placeholders SET name = 'Changed tree entry', birth_year = 1941 WHERE id = 'original'");
+    const independent = (await db.query("SELECT name, birth_year FROM honored_lives WHERE id = 'original'")).rows[0];
+    assert.equal(independent.name, "Original Name");
+    assert.equal(independent.birth_year, 1940);
+    await db.exec("DELETE FROM family_placeholders WHERE id = 'original'");
+    await db.exec(migration);
+    const preserved = (await db.query("SELECT family_placeholder_id, name, birth_year, detached_notes, short_story, profile_photo_data FROM honored_lives WHERE id = 'original'")).rows[0];
+    assert.equal(preserved.family_placeholder_id, null);
+    assert.equal(preserved.name, "Original Name");
+    assert.equal(preserved.birth_year, 1940);
+    assert.equal(preserved.detached_notes, "Notes");
+    assert.equal(preserved.short_story, "Original story");
+    assert.equal(preserved.profile_photo_data, "data:image/png;base64,iVBORw0KGgo=");
+  } finally {
+    await db.close();
+  }
 });
 
 test("Honored Lives creation, access and atomicity in PostgreSQL", {
@@ -228,6 +329,33 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
     }))).success);
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM honored_lives")).rows[0].count, 3);
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM family_placeholders WHERE legacy_tree_id = 'tree'")).rows[0].count, 3);
+
+    const navigation = { default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children) };
+    const auth = { requireUser: async () => user };
+    const dashboard = loadModule("app/honored-lives/page.tsx", {
+      "react/jsx-runtime": jsxRuntime, "next/link": navigation, "@/lib/auth": auth,
+      "@/lib/db": dependencies["@/lib/db"], "./honored-life-form": { default: () => null },
+    }).default;
+    user = { id: "admin" };
+    const adminDashboard = renderToStaticMarkup(await dashboard());
+    assert.match(adminDashboard, /Existing Relative/);
+    assert.doesNotMatch(adminDashboard, /New Relative|Dates Unknown/);
+    user = { id: "owner" };
+    const ownerDashboard = renderToStaticMarkup(await dashboard());
+    assert.match(ownerDashboard, /New Relative/);
+    assert.doesNotMatch(ownerDashboard, /Existing Relative/);
+    const detail = loadModule("app/honored-lives/[id]/page.tsx", {
+      "react/jsx-runtime": jsxRuntime, "next/link": navigation,
+      "next/navigation": { notFound: () => { throw new Error("not found"); } },
+      "@/lib/auth": auth, "@/lib/db": dependencies["@/lib/db"],
+      "./honored-life-editor": { default: ({ life }) => React.createElement("p", null, life.canEdit ? "editable" : "read-only") },
+    }).default;
+    const detailParams = { params: Promise.resolve({ id: "existing" }) };
+    assert.match(renderToStaticMarkup(await detail(detailParams)), /read-only/);
+    user = { id: "admin" };
+    assert.match(renderToStaticMarkup(await detail(detailParams)), /editable/);
+    user = { id: "outsider" };
+    await assert.rejects(() => detail(detailParams), /not found/);
 
     const family = loadModule("app/legacy-tree/family-members.tsx", {
       "react/jsx-runtime": jsxRuntime,
@@ -347,10 +475,148 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
     assert.equal((await scrapbook.getHonoredMemoriesForUs("member", "existing"))[0].story, "Updated story");
     await db.exec("UPDATE honored_lives SET profile_photo_data = 'changed' WHERE family_placeholder_id = 'existing'");
     assert.notEqual((await scrapbook.getHonoredMemoriesForUs("member", "existing"))[0].photoRevision, known.photoRevision);
+    const updatedLife = {
+      id: "existing", name: "Updated Relative", relationship: "Grandparent",
+      birthDate: "1940-05-04", birthYear: "1940", passingDate: "2020-03-04",
+      deathYear: "2020", memorialDate: "2020-06-08", story: "Revised memory",
+      notes: "Family notes", photoData: existing.photoData, relationshipTo: "owner", showOnTree: "on",
+    };
+    for (const id of ["member", "outsider", "owner"]) {
+      user = { id };
+      assert.ok((await actions.updateHonoredLife({}, form(updatedLife))).error);
+    }
+    user = { id: "admin" };
+    assert.ok((await actions.updateHonoredLife({}, form({ ...updatedLife, photoData: "bad" }))).error);
+    assert.ok((await actions.updateHonoredLife({}, form({ ...updatedLife, birthYear: "1941" }))).error);
+    assert.ok((await actions.updateHonoredLife({}, form({ ...updatedLife, relationshipTo: "placeholder:other" }))).error);
+    assert.equal((await db.query("SELECT name FROM family_placeholders WHERE id = 'existing'")).rows[0].name, "Existing Relative");
+    assert.match((await actions.updateHonoredLife({}, form(updatedLife))).success, /saved/);
+    assert.equal((await db.query("SELECT name, notes FROM family_placeholders WHERE id = 'existing'")).rows[0].notes, "Family notes");
+    assert.equal((await scrapbook.getHonoredMemoriesForUs("member", "existing"))[0].story, "Revised memory");
+
+    await db.exec("UPDATE family_placeholders SET line_partner_type = 'placeholder', line_partner_id = 'existing' WHERE id = 'legacy'");
+    assert.ok((await actions.updateHonoredLife({}, form({ ...updatedLife, relationshipTo: "placeholder:legacy" }))).error);
+    const hidden = { ...updatedLife };
+    delete hidden.showOnTree;
+    assert.ok((await actions.updateHonoredLife({}, form(hidden))).error);
+    assert.equal((await db.query("SELECT show_on_tree FROM honored_lives WHERE family_placeholder_id = 'existing'")).rows[0].show_on_tree, true);
+    await db.exec("UPDATE family_placeholders SET line_partner_type = NULL, line_partner_id = NULL WHERE id = 'legacy'");
+    assert.ok((await actions.updateHonoredLife({}, form(hidden))).success);
+    user = { id: "member" };
+    assert.doesNotMatch(await renderTree(), /Updated Relative/);
+    assert.equal((await scrapbook.getHonoredMemoriesForUs("member", "existing"))[0].story, "Revised memory");
+    user = { id: "admin" };
+    assert.ok((await actions.updateHonoredLife({}, form(updatedLife))).success);
+    await db.exec("UPDATE legacy_tree_members SET role = 'member' WHERE tree_id = 'tree' AND user_id = 'admin'");
+    assert.match(renderToStaticMarkup(await detail(detailParams)), /editable/);
+    assert.ok((await actions.updateHonoredLife({}, form({ ...updatedLife, story: "Edited as a member" }))).success);
+    await db.exec("UPDATE family_placeholders SET line_partner_type = 'placeholder', line_partner_id = 'legacy' WHERE id = 'existing'");
+    await db.exec("DELETE FROM legacy_tree_members WHERE tree_id = 'tree' AND user_id = 'admin'");
+    const formerDashboard = renderToStaticMarkup(await dashboard());
+    assert.match(formerDashboard, /Updated Relative/);
+    assert.doesNotMatch(formerDashboard, /Family<\/p>/);
+    const formerPage = await detail(detailParams);
+    assert.match(renderToStaticMarkup(formerPage), /editable/);
+    const formerEditor = formerPage.props.children.props.children.find((child) => child?.props?.life);
+    assert.equal(formerEditor.props.life.canManagePosition, false);
+    assert.equal(formerEditor.props.life.treeName, null);
+    assert.equal(formerEditor.props.life.linePartnerId, null);
+    assert.equal(formerEditor.props.life.notes, null);
+    assert.equal(formerEditor.props.life.treeId, undefined);
+    assert.equal(formerEditor.props.options.length, 0);
+    assert.equal((await photoRoute.GET(null, photoParams)).status, 200);
+    assert.equal((await scrapbook.getHonoredMemoriesForUs("admin", "existing")).length, 0);
+    assert.ok((await actions.updateHonoredLife({}, form(updatedLife))).error);
+    const formerUpdate = { ...updatedLife, story: "Edited after leaving the tree", photoData: "data:image/jpeg;base64,/9j/" };
+    delete formerUpdate.relationshipTo;
+    delete formerUpdate.notes;
+    delete formerUpdate.showOnTree;
+    await db.exec("UPDATE family_placeholders SET name = 'Tree-only name', birth_year = 1941, birth_date = '1941-05-04' WHERE id = 'existing'");
+    assert.equal((await detail(detailParams)).props.children.props.children.find((child) => child?.props?.life).props.life.name, "Updated Relative");
+    assert.ok((await actions.updateHonoredLife({}, form({ ...formerUpdate, notes: "Forged note" }))).error);
+    assert.ok((await actions.updateHonoredLife({}, form({ ...formerUpdate, relationshipTo: "owner" }))).error);
+    assert.ok((await actions.updateHonoredLife({}, form(formerUpdate))).success);
+    const saved = (await db.query("SELECT line_partner_type, line_partner_id, notes, name, birth_year FROM family_placeholders WHERE id = 'existing'")).rows[0];
+    assert.equal(saved.line_partner_type, "placeholder");
+    assert.equal(saved.line_partner_id, "legacy");
+    assert.equal(saved.notes, "Family notes");
+    assert.equal(saved.name, "Tree-only name");
+    assert.equal(saved.birth_year, 1941);
+    assert.equal((await db.query("SELECT show_on_tree FROM honored_lives WHERE family_placeholder_id = 'existing'")).rows[0].show_on_tree, false);
+    assert.equal((await scrapbook.getHonoredMemoriesForUs("owner", "existing"))[0].story, formerUpdate.story);
+    assert.equal((await photoRoute.GET(null, photoParams)).headers.get("content-type"), "image/jpeg");
+    await db.exec("DELETE FROM family_placeholders WHERE id = 'existing'");
+    const detached = (await db.query("SELECT id, family_placeholder_id, name, birth_date::text AS birth_date, detached_notes, show_on_tree FROM honored_lives WHERE id = 'existing'")).rows[0];
+    assert.equal(detached.family_placeholder_id, null);
+    assert.equal(detached.name, "Updated Relative");
+    assert.equal(detached.birth_date, "1940-05-04");
+    assert.equal(detached.detached_notes, "Family notes");
+    assert.equal(detached.show_on_tree, false);
+    assert.match(renderToStaticMarkup(await dashboard()), /Updated Relative/);
+    const detachedPage = await detail(detailParams);
+    const detachedEditor = detachedPage.props.children.props.children.find((child) => child?.props?.life);
+    assert.equal(detachedEditor.props.life.hasTreeEntry, false);
+    assert.equal(detachedEditor.props.life.name, "Updated Relative");
+    assert.equal(detachedEditor.props.life.notes, null);
+    assert.equal(detachedEditor.props.life.canEdit, true);
+    assert.ok((await actions.updateHonoredLife({}, form({ ...formerUpdate, name: "Memorial after removal" }))).success);
+    assert.equal((await db.query("SELECT name FROM honored_lives WHERE id = 'existing'")).rows[0].name, "Memorial after removal");
+    assert.equal((await photoRoute.GET(null, photoParams)).status, 200);
+    user = { id: "owner" };
+    await assert.rejects(() => detail(detailParams), /not found/);
+    assert.ok((await actions.updateHonoredLife({}, form(formerUpdate))).error);
+    assert.equal((await photoRoute.GET(null, photoParams)).status, 404);
+    user = { id: "admin" };
+    assert.ok((await actions.updateHonoredLife({}, form({ ...formerUpdate, showOnTree: "on" }))).error);
+    user = null;
+    assert.ok((await actions.updateHonoredLife({}, form(formerUpdate))).error);
+    assert.equal((await photoRoute.GET(null, photoParams)).status, 404);
+    await db.exec(`
+      INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+      VALUES ('temporary-tree', 'outsider', 'Temporary', '2026-01-01', '2026-01-01');
+      INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, notes, created_at, updated_at)
+      VALUES ('temporary-person', 'temporary-tree', 'admin', 'Preserved Person', 'Parent', 'Owned note', '2026-01-01', '2026-01-01'),
+             ('dependent', 'temporary-tree', 'outsider', 'Dependent', 'Child', NULL, '2026-01-01', '2026-01-01');
+      UPDATE family_placeholders SET line_partner_type = 'placeholder', line_partner_id = 'temporary-person' WHERE id = 'dependent';
+      INSERT INTO honored_lives (family_placeholder_id, contributor_user_id, short_story)
+      VALUES ('temporary-person', 'admin', 'Preserved story');
+    `);
+    await assert.rejects(() => db.exec("DELETE FROM family_placeholders WHERE id = 'temporary-person'"), /positioned relative/);
+    await db.exec("DELETE FROM legacy_trees WHERE id = 'temporary-tree'");
+    const savedAfterTree = (await db.query("SELECT family_placeholder_id, name, detached_notes, detached_notes_visible FROM honored_lives WHERE id = 'temporary-person'")).rows[0];
+    assert.equal(savedAfterTree.family_placeholder_id, null);
+    assert.equal(savedAfterTree.name, "Preserved Person");
+    assert.equal(savedAfterTree.detached_notes, "Owned note");
+    assert.equal(savedAfterTree.detached_notes_visible, true);
+    user = { id: "admin" };
+    const treeDeletedDetail = await detail({ params: Promise.resolve({ id: "temporary-person" }) });
+    const treeDeletedEditor = treeDeletedDetail.props.children.props.children.find((child) => child?.props?.life);
+    assert.equal(treeDeletedEditor.props.life.notes, "Owned note");
+    assert.ok((await actions.updateHonoredLife({}, form({ id: "temporary-person", name: "Edited Person", relationship: "Parent", story: "Revised", notes: "Updated owned note" }))).success);
+    assert.equal((await db.query("SELECT detached_notes FROM honored_lives WHERE id = 'temporary-person'")).rows[0].detached_notes, "Updated owned note");
+    await db.exec(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      VALUES ('placeholder-owner', 'placeholder-owner@example.test', 'hash', 'Placeholder', 'Owner', 'Placeholder Owner', 'full-name', 'free', '2026-01-01', '2026-01-01'),
+             ('tree-owner', 'tree-owner@example.test', 'hash', 'Tree', 'Owner', 'Tree Owner', 'full-name', 'free', '2026-01-01', '2026-01-01');
+      INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+      VALUES ('owner-tree', 'tree-owner', 'Owned tree', '2026-01-01', '2026-01-01');
+      INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, created_at, updated_at)
+      VALUES ('owner-entry', 'owner-tree', 'placeholder-owner', 'Survives either owner', 'Parent', '2026-01-01', '2026-01-01'),
+             ('owner-dependent', 'owner-tree', 'tree-owner', 'Dependent', 'Child', '2026-01-01', '2026-01-01');
+      UPDATE family_placeholders SET line_partner_type = 'placeholder', line_partner_id = 'owner-entry' WHERE id = 'owner-dependent';
+      INSERT INTO honored_lives (family_placeholder_id, contributor_user_id, short_story) VALUES ('owner-entry', 'admin', 'Still theirs');
+    `);
+    await db.exec("DELETE FROM users WHERE id = 'placeholder-owner'");
+    const afterPlaceholderOwner = (await db.query("SELECT family_placeholder_id, name, short_story FROM honored_lives WHERE id = 'owner-entry'")).rows[0];
+    assert.equal(afterPlaceholderOwner.family_placeholder_id, null);
+    assert.equal(afterPlaceholderOwner.name, "Survives either owner");
+    assert.equal(afterPlaceholderOwner.short_story, "Still theirs");
+    await db.exec("DELETE FROM users WHERE id = 'tree-owner'");
+    assert.equal((await db.query("SELECT name FROM honored_lives WHERE id = 'owner-entry'")).rows[0].name, "Survives either owner");
     await db.exec("DELETE FROM legacy_tree_members WHERE tree_id = 'tree' AND user_id = 'member'");
     assert.equal((await scrapbook.getHonoredMemoriesForUs("member")).length, 0);
     assert.equal(await scrapbook.getHonoredLifePhoto("member", "existing"), null);
-    await db.exec("DELETE FROM honored_lives WHERE family_placeholder_id = 'existing'");
+    await db.exec("DELETE FROM honored_lives WHERE id = 'existing'");
     assert.equal((await scrapbook.getHonoredMemoriesForUs("owner", "existing")).length, 0);
     assert.equal(await scrapbook.getHonoredLifePhoto("owner", "existing"), null);
   } finally {
