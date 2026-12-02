@@ -28,15 +28,6 @@ export const metadata: Metadata = {
 };
 export const instant = false;
 
-type DashboardAction = {
-  icon: string;
-  title: string;
-  description: string;
-} & (
-  | { href: string; items?: never }
-  | { href?: never; items: { label: string; href: string }[] }
-);
-
 const actionCardClassName =
   "group rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] transition duration-200 hover:-translate-y-1 hover:border-[color:var(--nsg-accent)]/40 hover:bg-white/[0.06] hover:shadow-lg hover:shadow-[color:var(--nsg-accent)]/10";
 const actionFocusClassName =
@@ -93,57 +84,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const frequentVisits = frequentVisitsEnabled()
     ? await getFrequentVisitSections(user.id)
     : null;
-  const actions: DashboardAction[] = [
-    {
-      icon: "➕",
-      title: "Create Moment",
-      description: "Record a story, upload a photo, share a memory.",
-      items: [
-        { label: "New Moment", href: "/create-moment" },
-        { label: `Drafts (${data.counts.drafts})`, href: "/drafts" },
-        { label: "Shared Moments", href: "/moments" },
-        { label: "Personal Moments", href: "/personal-moments" },
-        { label: "Shared Moment", href: "/create-moment/shared" },
-        { label: "Personal / Protected Moment", href: "/create-moment/personal" },
-        { label: "Cannot Open Until™ (scheduled opening)", href: "/create-moment/cannot-open-until" },
-      ],
-    },
-    {
-      icon: "❤️",
-      title: "Connected Lives™",
-      description: "Manage the people who matter most.",
-      items: [
-        { label: "Connected Lives Directory", href: "/connected-lives" },
-        { label: "Create Future Moment Maker™", href: "/create-moment/future-moment-maker" },
-        { label: "View Future Moment Makers™", href: "/connected-lives#future-heading" },
-        { label: "Family Placeholders (Legacy Tree™)", href: "/legacy-tree" },
-        { label: "Honored Lives™", href: "/honored-lives" },
-        { label: "Email Preferences", href: "/email-preferences" },
-      ],
-    },
-    {
-      icon: "🌳",
-      title: "Legacy Tree™",
-      description: "Explore family connections and future generations.",
-      href: "/legacy-tree",
-    },
-    {
-      icon: "📅",
-      title: "Family Calendar™",
-      description: "Remember family dates and milestones together.",
-      href: "/family-calendar",
-    },
-    {
-      icon: "👤",
-      title: "My Profile",
-      description: "Update how your Moment Maker profile appears.",
-      items: [
-        { label: "View Profile", href: "/my-profile" },
-        { label: "Legacy Controls™", href: "/legacy-controls" },
-        ...(isFounder(user) ? [{ label: "Admin Dashboard", href: "/admin-dashboard" }] : []),
-      ],
-    },
-  ];
   const statistics = [
     { label: "Shared Moments", value: data.counts.sharedMoments, href: "/moments" },
     { label: "Personal Moments", value: personalMoments.length, href: "/personal-moments" },
@@ -313,10 +253,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             {[
               { label: "Create Moment", href: "/create-moment" },
               ...(momentsForUsEnabled() ? [{ label: "Moments for Us™", href: "/moments-for-us" }] : []),
-              { label: "Open Legacy Tree™", href: "/legacy-tree" },
+              { label: "Legacy Tree™", href: "/legacy-tree" },
+              { label: "Family Calendar™", href: "/family-calendar" },
               { label: "Legacy Controls™", href: "/legacy-controls" },
               { label: "Appearance", href: "/my-profile#appearance" },
-              { label: "Email Preferences", href: "/email-preferences" },
               { label: "Membership & Usage", href: "/my-profile/membership" },
             ].map((item) => <Link key={item.href} href={item.href} className={`${actionCardClassName} ${actionFocusClassName} flex min-h-14 items-center justify-center p-4 text-center font-semibold text-[color:var(--nsg-accent-light)]`}>
               {item.label}
@@ -337,7 +277,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <Link href="/personal-moments" className={`ml-5 mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>View Personal Moments</Link>
         </section>
 
-        <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <section aria-labelledby="connections-preview-heading" className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">
             <h2 id="connections-preview-heading" className="font-serif text-2xl text-white">Connected Lives™</h2>
             {connections.length ? <ul className="mt-4 space-y-2 text-sm text-slate-300">{connections.map((connection) => <li key={connection.id} className="break-words">{connection.displayName}</li>)}</ul> : <p className="mt-4 text-sm text-slate-400">Your accepted connections will appear here.</p>}
@@ -379,78 +319,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               ))}
             </dl>
           </section>
+          <section aria-labelledby="profile-preview-heading" className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">
+            <h2 id="profile-preview-heading" className="font-serif text-2xl text-white">My Profile</h2>
+            <p className="mt-4 text-sm text-slate-400">Update how your Moment Maker profile appears.</p>
+            <Link href="/my-profile" className={`mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>View Profile</Link>
+            {isFounder(user) && <Link href="/admin-dashboard" className={`flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>Admin Dashboard</Link>}
+          </section>
         </div>
 
         {frequentVisits && <FrequentVisits {...frequentVisits} />}
-        <section
-          id="moment-making-menu"
-          aria-labelledby="quick-actions-heading"
-        >
-          <div className="mb-5">
-            <h2
-              id="quick-actions-heading"
-              className="font-serif text-2xl text-white sm:text-3xl"
-            >
-              Moment Making Menu
-            </h2>
-          </div>
-          <div className="grid gap-4 has-[details[open]]:items-start sm:grid-cols-2 lg:grid-cols-3">
-            {actions.map((action) => {
-              const content = (
-                <>
-                  <span className="flex items-center justify-between">
-                    <span aria-hidden="true" className="text-2xl">
-                      {action.icon}
-                    </span>
-                    {action.items && <span aria-hidden="true">▼</span>}
-                  </span>
-                  <h3 className="mt-3 font-serif text-xl text-white transition group-hover:text-[color:var(--nsg-accent-light)]">
-                    {action.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-400">
-                    {action.description}
-                  </p>
-                </>
-              );
-              return action.items ? (
-                <details key={action.title} className={actionCardClassName}>
-                  <summary className={`flex min-h-36 cursor-pointer list-none flex-col rounded-2xl p-5 ${actionFocusClassName} [&::-webkit-details-marker]:hidden`}>
-                    {content}
-                  </summary>
-                  <ul className="border-t border-[color:var(--nsg-border)]/10 p-2">
-                    {action.items.map((item) => (
-                      <li key={item.href}>
-                        {item.href === "/moments" ? (
-                          <a
-                            href={item.href}
-                            className={`flex min-h-11 items-center rounded-lg px-3 text-sm text-slate-200 transition hover:bg-white/5 hover:text-[color:var(--nsg-accent-light)] ${actionFocusClassName}`}
-                          >
-                            {item.label}
-                          </a>
-                        ) : (
-                          <Link
-                            href={item.href}
-                            className={`flex min-h-11 items-center rounded-lg px-3 text-sm text-slate-200 transition hover:bg-white/5 hover:text-[color:var(--nsg-accent-light)] ${actionFocusClassName}`}
-                          >
-                            {item.label}
-                          </Link>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ) : (
-                <Link
-                  key={action.title}
-                  href={action.href}
-                  className={`${actionCardClassName} flex min-h-36 flex-col p-5 ${actionFocusClassName}`}
-                >
-                  {content}
-                </Link>
-              );
-            })}
-          </div>
-        </section>
 
         <section aria-labelledby="activity-heading">
           <div className="mb-5 flex items-end justify-between gap-4">

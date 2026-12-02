@@ -268,6 +268,7 @@ test("public profile and search queries suppress disabled values before renderin
 test("owners receive their actual location values independently of visitor settings", async () => {
   const page = loadModule("app/my-profile/page.tsx", {
     ...basicDependencies,
+    "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
     "@/lib/auth": { requireUser: async () => ({ id: "person", displayName: "Jane" }) },
     "@/lib/db": { getSql: () => async () => [profile] },
     "@/lib/successor": { canManageSuccessor: async () => false },
@@ -281,6 +282,7 @@ test("owners receive their actual location values independently of visitor setti
   const html = renderToStaticMarkup(await page());
   assert.match(html, /Boston/);
   assert.match(html, /Seattle/);
+  assert.match(html, /href="\/email-preferences"[^>]*>Email Preferences<\/a>/);
 });
 
 test("Legacy Controls save both visibility settings for the authenticated user", async () => {

@@ -400,6 +400,8 @@ The signed-in landing page at `/dashboard` brings together the owner's profile,
 recent Shared Moments, family activity, accepted connections, and tree links.
 Its calendar preview shows up to three events in the next 90 days for the user's
 owned tree, using the same membership and sharing checks as Family Calendar.
+Quick Actions include the Legacy Tree and Family Calendar, and the profile card
+links to profile settings, including Email Preferences.
 Other Moment types do not yet have viewing pages. Profile editing, appearance,
 privacy controls, and the owner profile preview remain on their existing pages.
 
