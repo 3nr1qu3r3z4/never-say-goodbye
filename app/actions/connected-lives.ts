@@ -278,6 +278,32 @@ export async function updateConnectedLivesRelationship(
   return { message: "Relationship updated." };
 }
 
+export async function removeConnectedLife(
+  _previousState: ConnectionActionResult,
+  formData: FormData,
+): Promise<ConnectionActionResult> {
+  const user = await requireUser();
+  const connectionId = formData.get("connectionId");
+  if (typeof connectionId !== "string" || connectionId.length < 1 || connectionId.length > 200) {
+    return { error: "Choose a valid connection." };
+  }
+
+  const sql = getSql();
+  const [result] = (await sql`
+    SELECT remove_connected_life(${connectionId}, ${user.id}) AS removed
+  `) as { removed: boolean }[];
+  if (!result?.removed) {
+    return { error: "This connection is no longer available to remove." };
+  }
+
+  refreshConnectionViews();
+  revalidatePath("/family-calendar");
+  revalidatePath("/moments");
+  revalidatePath("/moments-for-us");
+  revalidatePath("/personal-moments");
+  return { status: "none", message: "Connection removed." };
+}
+
 export async function addConnectedLifeTag(
   _previousState: ConnectionActionResult,
   formData: FormData,

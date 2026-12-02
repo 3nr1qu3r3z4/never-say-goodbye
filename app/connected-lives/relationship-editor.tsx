@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useId, useRef } from "react";
 import {
+  removeConnectedLife,
   updateConnectedLivesRelationship,
   type ConnectionActionResult,
 } from "@/app/actions/connected-lives";
@@ -18,6 +19,14 @@ export default function RelationshipEditor({
     ConnectionActionResult,
     FormData
   >(updateConnectedLivesRelationship, {});
+  const [removeState, removeAction, isRemoving] = useActionState<
+    ConnectionActionResult,
+    FormData
+  >(removeConnectedLife, {});
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const messageId = useId();
 
   return (
     <details className="mt-4">
@@ -43,6 +52,32 @@ export default function RelationshipEditor({
           </p>
         )}
       </form>
+      <button ref={buttonRef} type="button" onClick={() => dialogRef.current?.showModal()}
+        className="mt-4 min-h-11 rounded-full border border-rose-500/60 px-5 text-sm font-semibold text-rose-300 hover:bg-rose-950/40">
+        Remove Connection
+      </button>
+      <dialog ref={dialogRef} aria-labelledby={titleId} aria-describedby={messageId}
+        onCancel={(event) => { if (isRemoving) event.preventDefault(); }}
+        onClose={() => buttonRef.current?.focus()}
+        className="fixed inset-0 m-auto w-[calc(100vw-2rem)] max-w-md rounded-2xl border border-rose-500/30 bg-[color:var(--nsg-background)] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/80">
+        <h2 id={titleId} className="font-serif text-2xl text-white">Remove Connection?</h2>
+        <p id={messageId} className="mt-4 text-sm leading-6 text-slate-300">
+          Existing memories and accounts will remain preserved. Only the Connected Lives™ relationship will be removed.
+          Access to Shared Moments™ still depends on their sharing permissions.
+        </p>
+        {removeState.error && <p role="alert" className="mt-4 text-sm text-rose-300">{removeState.error}</p>}
+        <form action={removeAction} className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <input type="hidden" name="connectionId" value={connectionId} />
+          <button type="button" disabled={isRemoving} onClick={() => dialogRef.current?.close()}
+            className="min-h-11 rounded-full border border-[color:var(--nsg-border)]/15 px-5 text-sm font-semibold text-slate-300 disabled:opacity-50">
+            Cancel
+          </button>
+          <button type="submit" disabled={isRemoving}
+            className="min-h-11 rounded-full bg-rose-700 px-5 text-sm font-semibold text-white hover:bg-rose-600 disabled:opacity-50">
+            {isRemoving ? "Removing…" : "Remove Connection"}
+          </button>
+        </form>
+      </dialog>
     </details>
   );
 }

@@ -12,14 +12,14 @@ import ts from "typescript";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-function loadModule(relativePath, dependencies = {}) {
+function loadModule(relativePath, dependencies = {}, globals = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2017, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
-    exports, Date,
+    exports, Date, ...globals,
     require: (name) => {
       if (name === "@/app/family-feed" && !(name in dependencies)) return {
         default: () => React.createElement("button", null, "Family Feed™"),
@@ -45,12 +45,206 @@ const directory = loadModule("lib/connected-lives-directory.ts", {
   "@/lib/connected-lives": relationships,
 });
 
+test("relationship editor requires confirmation before removing a connection", () => {
+  const editor = loadModule("app/connected-lives/relationship-editor.tsx", {
+    react: React,
+    "react/jsx-runtime": jsxRuntime,
+    "@/app/actions/connected-lives": {
+      updateConnectedLivesRelationship: async () => ({}),
+      removeConnectedLife: async () => ({}),
+    },
+    "./relationship-options": { default: () => null },
+  }).default;
+  const html = renderToStaticMarkup(React.createElement(editor, {
+    connectionId: "connection", relationshipType: "family",
+  }));
+  assert.match(html, /Edit relationship[\s\S]*Remove Connection[\s\S]*<dialog/);
+  assert.match(html, /Existing memories and accounts will remain preserved\. Only the Connected Lives™ relationship will be removed\./);
+  assert.match(html, /<dialog[\s\S]*name="connectionId" value="connection"[\s\S]*Cancel[\s\S]*Remove Connection/);
+});
+
+test("removal dialog opens and cancels without submitting, and cannot close while pending", () => {
+  const refs = [{ current: null }, { current: null }];
+  let refIndex = 0, pending = false, calls = 0, opened = false, focused = false;
+  refs[0].current = { showModal: () => { opened = true; }, close: () => { opened = false; } };
+  refs[1].current = { focus: () => { focused = true; } };
+  const jsx = (type, props) => ({ type, props });
+  const editor = loadModule("app/connected-lives/relationship-editor.tsx", {
+    react: {
+      useActionState: (action) => [{}, action, action === remove && pending],
+      useId: () => "id",
+      useRef: () => refs[refIndex++],
+    },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "@/app/actions/connected-lives": { updateConnectedLivesRelationship: () => {}, removeConnectedLife: remove },
+    "./relationship-options": { default: () => null },
+  }).default;
+  function remove() { calls++; }
+  const find = (node, predicate) => {
+    if (!node || typeof node !== "object") return undefined;
+    if (predicate(node)) return node;
+    for (const child of [node.props?.children].flat(Infinity)) {
+      const found = find(child, predicate);
+      if (found) return found;
+    }
+  };
+  const render = () => { refIndex = 0; return editor({ connectionId: "connection", relationshipType: "family" }); };
+  let tree = render();
+  find(tree, (node) => node.type === "button" && node.props.onClick && node.props.children === "Remove Connection").props.onClick();
+  assert.equal(opened, true);
+  find(tree, (node) => node.type === "button" && node.props.children === "Cancel").props.onClick();
+  assert.equal(opened, false);
+  assert.equal(calls, 0);
+  const dialog = find(tree, (node) => node.type === "dialog");
+  dialog.props.onClose();
+  assert.equal(focused, true);
+  pending = true;
+  tree = render();
+  let prevented = false;
+  find(tree, (node) => node.type === "dialog").props.onCancel({ preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(find(tree, (node) => node.type === "button" && node.props.children === "Cancel").props.disabled, true);
+});
+
 test("directional relationships are reciprocal and legacy relationships are unchanged", () => {
   assert.equal(relationships.relationshipForViewer("parent", "bob", "alice"), "parent");
   assert.equal(relationships.relationshipForViewer("parent", "bob", "bob"), "child");
   assert.equal(relationships.relationshipForViewer("child", "alice", "alice"), "parent");
   assert.equal(relationships.relationshipForViewer("family", null, "alice"), "family");
 });
+
+for (const setup of ["migrations", "bootstrap schema"]) {
+test(`removing a connection preserves delivered memories and rejects outsiders (${setup})`, {
+  skip: process.env.CONNECTED_LIVES_TEST_PGLITE ? false : "Set CONNECTED_LIVES_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.CONNECTED_LIVES_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    if (setup === "bootstrap schema") {
+      await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    } else {
+      for (const file of fs.readdirSync(path.join(root, "db", "migrations")).filter((name) => /^\d+_.+\.sql$/.test(name) && name < "055_").sort()) {
+        await db.exec(fs.readFileSync(path.join(root, "db", "migrations", file), "utf8"));
+      }
+      const migration = fs.readFileSync(path.join(root, "db", "migrations", "055_remove_connected_life.sql"), "utf8");
+      await db.exec(migration);
+      await db.exec(migration);
+    }
+    await db.exec(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      SELECT id, id || '@example.test', 'hash', id, 'Test', id, 'full-name', 'free', '2026', '2026'
+      FROM unnest(ARRAY['alice','bob','outsider']) id;
+      INSERT INTO connected_lives (id, owner_user_id, connected_user_id, display_name, relationship, status, created_at, updated_at)
+      VALUES ('connection', 'alice', 'bob', 'Bob', 'Connected Life', 'accepted', '2026', '2026'),
+             ('other', 'alice', 'outsider', 'Other', 'Connected Life', 'accepted', '2026', '2026'),
+             ('pending', 'bob', 'outsider', 'Other', 'Connected Life', 'pending', '2026', '2026');
+      INSERT INTO connected_lives_person_tags (id, connection_id, subject_user_id, label)
+      VALUES ('tag', 'connection', 'bob', 'Friend');
+      INSERT INTO family_relationship_milestones (id, connection_id, title, event_date)
+      VALUES ('milestone', 'connection', 'A day', '2020-01-01');
+      INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+      VALUES ('tree', 'alice', 'Family', '2026', '2026');
+      INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at)
+      VALUES ('tree', 'alice', 'owner', '2026'), ('tree', 'bob', 'member', '2026');
+      INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, created_at, updated_at)
+      VALUES ('placeholder', 'tree', 'alice', 'Loved one', 'Family', '2026', '2026');
+      INSERT INTO honored_lives (id, family_placeholder_id, contributor_user_id, short_story)
+      VALUES ('honor', 'placeholder', 'alice', 'Memorial');
+      INSERT INTO moments (id, user_id, kind, title, story, audience, content_json, created_at, updated_at)
+      VALUES ('personal-a', 'alice', 'personal', 'A', 'Memory A', 'private', '["written"]', '2026', '2026'),
+             ('personal-b', 'bob', 'personal', 'B', 'Memory B', 'private', '["written"]', '2026', '2026'),
+             ('personal-other', 'alice', 'personal', 'Other', 'Other memory', 'private', '["written"]', '2026', '2026'),
+             ('personal-family', 'alice', 'personal', 'Family', 'Family memory', 'private', '["written"]', '2026', '2026'),
+             ('personal-legacy', 'alice', 'personal', 'Legacy', 'Legacy memory', 'private', '["written"]', '2026', '2026'),
+             ('personal-stale', 'alice', 'personal', 'Stale', 'Stale memory', 'private', '["written"]', '2026', '2026'),
+             ('shared', 'alice', 'shared', 'Shared', 'Shared memory', 'connections', '["written"]', '2026', '2026'),
+             ('capsule', 'alice', 'cannot-open-until', 'Capsule', 'Preserved', 'private', '["written"]', '2026', '2026'),
+             ('capsule-legacy', 'alice', 'cannot-open-until', 'Legacy capsule', 'Preserved', 'private', '["written"]', '2026', '2026');
+      SELECT deliver_personal_moment('alice', 'personal-a', 'connection', 'bob');
+      SELECT deliver_personal_moment('bob', 'personal-b', 'connection', 'alice');
+      SELECT deliver_personal_moment('alice', 'personal-other', 'connection', 'outsider');
+      SELECT deliver_personal_moment('alice', 'personal-family', 'family', 'bob');
+      INSERT INTO personal_moment_recipients (moment_id, recipient_user_id, relationship_kind, relationship_id)
+      VALUES ('personal-legacy', 'bob', 'connection', NULL), ('personal-stale', 'bob', 'connection', 'old-connection');
+      INSERT INTO cannot_open_until_settings
+        (moment_id, status, recipient_kind, intended_user_id, recipient_user_id, connection_id, release_date, release_timezone, unlock_at, reviewed_at)
+      VALUES ('capsule', 'active', 'current', 'bob', 'bob', 'connection', '2099-01-01', 'UTC', '2099-01-01', clock_timestamp()),
+             ('capsule-legacy', 'active', 'current', 'bob', 'bob', NULL, '2020-01-01', 'UTC', '2020-01-01', clock_timestamp());
+    `);
+    const sql = (strings, ...values) => {
+      const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
+      return { text, values, then: (resolve, reject) => db.query(text, values).then((result) => result.rows).then(resolve, reject) };
+    };
+    sql.transaction = (queries) => db.transaction(async (tx) => {
+      const results = [];
+      for (const query of queries) results.push((await tx.query(query.text, query.values)).rows);
+      return results;
+    });
+    let userId = "outsider";
+    const actions = loadModule("app/actions/connected-lives.ts", {
+      "node:crypto": { randomUUID: () => crypto.randomUUID() },
+      "next/cache": { revalidatePath: () => {} },
+      "@/lib/auth": { requireUser: async () => ({ id: userId, displayName: userId }) },
+      "@/lib/db": { getSql: () => sql },
+      "@/lib/connected-lives": relationships,
+    });
+    assert.ok((await actions.removeConnectedLife({}, form({ connectionId: "connection" }))).error);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM connected_lives WHERE id = 'connection'")).rows[0].count, 1);
+    userId = "bob";
+    assert.ok((await actions.removeConnectedLife({}, form({ connectionId: "pending" }))).error);
+    assert.equal((await actions.removeConnectedLife({}, form({ connectionId: "connection" }))).status, "none");
+    assert.ok((await actions.removeConnectedLife({}, form({ connectionId: "connection" }))).error);
+    const result = await db.query(`SELECT
+      (SELECT count(*)::int FROM users) AS users,
+      (SELECT count(*)::int FROM connected_lives WHERE id = 'connection') AS connection,
+      (SELECT count(*)::int FROM connected_lives WHERE id = 'other') AS other_connection,
+      (SELECT count(*)::int FROM connected_lives_person_tags WHERE id = 'tag') AS tags,
+      (SELECT count(*)::int FROM family_relationship_milestones WHERE id = 'milestone' AND connection_id IS NULL) AS milestone,
+      (SELECT count(*)::int FROM legacy_tree_members WHERE tree_id = 'tree') AS tree_members,
+      (SELECT count(*)::int FROM honored_lives WHERE id = 'honor' AND short_story = 'Memorial') AS memorials,
+      (SELECT count(*)::int FROM moments) AS moments,
+      (SELECT count(*)::int FROM cannot_open_until_settings WHERE moment_id IN ('capsule', 'capsule-legacy')
+        AND recipient_user_id = 'bob' AND intended_user_id = 'bob' AND connection_id IS NULL) AS capsule`);
+    assert.deepEqual(result.rows[0], { users: 3, connection: 0, other_connection: 1, tags: 0, milestone: 1, tree_members: 2, memorials: 1, moments: 9, capsule: 2 });
+    const access = await db.query(`SELECT
+      personal_moment_recipient_has_access('personal-a', 'bob') AS a,
+      personal_moment_recipient_has_access('personal-b', 'alice') AS b,
+      personal_moment_recipient_has_access('personal-a', 'outsider') AS unauthorized,
+      personal_moment_recipient_has_access('personal-other', 'outsider') AS other,
+      personal_moment_recipient_has_access('personal-family', 'bob') AS family,
+      personal_moment_recipient_has_access('personal-legacy', 'bob') AS legacy,
+      personal_moment_recipient_has_access('personal-stale', 'bob') AS stale`);
+    assert.deepEqual(access.rows[0], { a: true, b: true, unauthorized: false, other: true, family: true, legacy: true, stale: false });
+    const bindings = (await db.query("SELECT moment_id, relationship_id, preserved_after_connection_removal FROM personal_moment_recipients ORDER BY moment_id")).rows;
+    assert.deepEqual(bindings.map((row) => [row.moment_id, row.relationship_id, row.preserved_after_connection_removal]), [
+      ["personal-a", null, true], ["personal-b", null, true], ["personal-family", "tree", false],
+      ["personal-legacy", null, true], ["personal-other", "other", false], ["personal-stale", "old-connection", false],
+    ]);
+    const capsules = loadModule("lib/cannot-open-until.ts", {
+      "server-only": {},
+      "@/lib/db": { getSql: () => sql },
+    }, { process: { env: { CANNOT_OPEN_UNTIL_ENABLED: "true" } } });
+    assert.equal((await capsules.getReceivedTimeCapsules("bob")).length, 2);
+    assert.equal(await capsules.getAccessibleTimeCapsule("bob", "capsule"), null);
+    assert.equal((await capsules.getAccessibleTimeCapsule("bob", "capsule-legacy")).story, "Preserved");
+    assert.equal(await capsules.getAccessibleTimeCapsule("outsider", "capsule-legacy"), null);
+    userId = "alice";
+    assert.equal((await actions.sendConnectedLivesRequest("bob")).status, "sent");
+    const newConnection = (await db.query("SELECT id FROM connected_lives WHERE owner_user_id = 'alice' AND connected_user_id = 'bob'")).rows[0].id;
+    userId = "bob";
+    assert.equal((await actions.respondToConnectedLivesRequest({}, form({ requestId: newConnection, response: "accept", relationshipType: "family" }))).status, "connected");
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM connected_lives_person_tags WHERE connection_id = $1", [newConnection])).rows[0].count, 0);
+    userId = "alice";
+    assert.equal((await actions.removeConnectedLife({}, form({ connectionId: newConnection }))).status, "none");
+    assert.equal((await db.query("SELECT personal_moment_recipient_has_access('personal-a', 'bob') AS allowed")).rows[0].allowed, true);
+    await db.exec("DELETE FROM users WHERE id = 'bob'");
+    const deleted = await db.query("SELECT recipient_user_id, intended_user_id FROM cannot_open_until_settings WHERE moment_id = 'capsule'");
+    assert.deepEqual(deleted.rows[0], { recipient_user_id: null, intended_user_id: null });
+  } finally {
+    await db.close();
+  }
+});
+}
 
 test("directory searches and combines relationship and tag filters; sorts unknown dates last", () => {
   const people = [

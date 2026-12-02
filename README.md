@@ -3,6 +3,19 @@
 Never Say Goodbye is a Moment Maker platform for preserving stories, moments,
 and family connections.
 
+## Removing a Connected Life
+
+Apply `055_remove_connected_life.sql` before deploying this feature. Either
+participant can remove an accepted connection under Edit relationship. Existing
+accounts, memories, trees and memorials remain intact. Delivered Personal
+Moments remain accessible to their recipients, and directed Cannot Open Until
+assignments remain intact. Shared Moments continue to follow their existing
+audience and relationship permissions. Connection tags are removed; relationship
+milestones remain stored but are no longer shown as connected-calendar events.
+Rehearse the migration and removal with synthetic accounts in Preview, and
+verify the target and a backup before applying it to production. Apply the
+migration before the application so that the removal function is available.
+
 ## Honored Lives management
 
 Apply migrations through `054_independent_honored_lives.sql` before deploying
@@ -78,8 +91,10 @@ account sharing a Legacy Tree with the sender. Eligibility is checked again
 when sending, viewing, counting activity, and marking it read. For deliveries
 made after migration 052, access is tied to the specific connection or tree
 selected at delivery. Another connection or tree does not restore access; restoring
-the recorded connection or membership of the recorded tree does. When multiple
-eligible relationships of the selected type exist, the server selects the first
+the recorded connection or membership of the recorded tree does. Removing a
+connection through Connected Lives preserves access to its already-delivered
+Personal Moments. When multiple eligible relationships of the selected type
+exist, the server selects the first
 by ID. Existing deliveries retain the Phase 1 relationship-type rule because their
 specific relationship was not recorded. The sender retains access to their own
 delivered Moment. Recipient Family Feed activity contains no title or story, and
@@ -359,10 +374,13 @@ Existing scheduled Moments retain their original opening instants.
 
 The optional `tests/cannot-open-until-concurrency.test.mjs` test uses a disposable
 PostgreSQL database, configured with `CANNOT_OPEN_TEST_POSTGRES` and an installed
-`pg` module path in `CANNOT_OPEN_TEST_PG`. It exercises both orders of manual
-release against edits, reassignment, disconnection, and archive, plus an edit
-crossing a scheduled-release boundary. The media stream in that test uses
-simulated storage; it does not verify a deployed Blob service.
+`pg` module path in `CANNOT_OPEN_TEST_PG` (use a version supporting
+`Client.getTransactionStatus`, such as 8.23.1). It exercises both orders of
+manual release against edits, reassignment, disconnection, and archive, plus an
+edit crossing a scheduled-release boundary. It also checks connection-removal
+races with Personal Moment delivery and Cannot Open Until activation and release,
+simultaneous removals, and rollback. The media stream in that test uses simulated
+storage; it does not verify a deployed Blob service.
 
 ## Successor Assignment
 

@@ -30,14 +30,15 @@ function dbAdapter(client) {
     return { then: (resolve, reject) => client.query(text, values).then((result) => result.rows).then(resolve, reject) };
   };
   sql.transaction = async (queries) => {
-    await client.query("BEGIN");
+    const nested = client.getTransactionStatus() === "T";
+    await client.query(nested ? "SAVEPOINT test_adapter" : "BEGIN");
     try {
       const results = [];
       for (const query of queries) results.push(await query);
-      await client.query("COMMIT");
+      await client.query(nested ? "RELEASE SAVEPOINT test_adapter" : "COMMIT");
       return results;
     } catch (error) {
-      await client.query("ROLLBACK");
+      await client.query(nested ? "ROLLBACK TO SAVEPOINT test_adapter" : "ROLLBACK");
       throw error;
     }
   };
@@ -90,6 +91,7 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
         ...common, "node:crypto": crypto, "next/cache": { revalidatePath: () => {} }, "@/lib/cannot-open-until": access,
         "@/lib/profile-photo": { validatePhoto: (value) => value },
       });
+
       const archive = moduleFor("app\\actions\\content-archive.ts", { ...common, "next/cache": { revalidatePath: () => {} } });
       const creator = moduleFor("lib\\moment-actions.ts", {
         ...common, "node:crypto": { randomUUID: () => "created" }, "@/lib/password": { hashSecret: async () => "hash" },
@@ -121,6 +123,7 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
       "@/lib/auth": { requireUser: async () => ({ id: "recipient" }) },
       "@/lib/db": { getSql: () => dbAdapter(b) },
       "@/lib/cannot-open-until": viewer.access,
+      "@/lib/family-activity": { getUnreadFamilyFeedActivity: () => { throw new Error("Unexpected family-feed query"); } },
     });
     await a.query(`INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
       VALUES ('activity-race', 'owner', 'cannot-open-until', 'Private', 'Secret', 'private', '2026', '2026');
@@ -167,6 +170,7 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
       "@/lib/auth": { getCurrentUser: async () => ({ id: "recipient" }) },
       "@/lib/db": { getSql: () => dbAdapter(read) },
       "@/lib/moment-access": { getAccessibleMoment: async () => null },
+      "@/lib/personal-moments": { getAccessiblePersonalMoment: async () => null },
       "@/lib/cannot-open-until": viewer.access,
       "@/lib/moment-media-stream": mediaStream,
       "@/lib/profile-photo": photos,
@@ -421,6 +425,176 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
     assert.equal((await viewer.access.getAccessibleTimeCapsule("recipient", "scheduled")).story, "Original");
   } finally {
     await Promise.allSettled([a.query("ROLLBACK"), b.query("ROLLBACK"), read.query("ROLLBACK")]);
+    await a.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await Promise.all(clients.map((client) => client.end()));
+  }
+});
+
+test("connection removal serializes with deliveries and preserves directed recipients", {
+  skip: configured ? false : "Set CANNOT_OPEN_TEST_POSTGRES and CANNOT_OPEN_TEST_PG for isolated PostgreSQL.",
+  timeout: 60_000,
+}, async () => {
+  const { Client } = createRequire(import.meta.url)(process.env.CANNOT_OPEN_TEST_PG);
+  const clients = Array.from({ length: 3 }, () => new Client({ connectionString: process.env.CANNOT_OPEN_TEST_POSTGRES }));
+  const schema = `removal_test_${crypto.randomUUID().replaceAll("-", "")}`;
+  await Promise.all(clients.map((client) => client.connect()));
+  const [a, b, read] = clients;
+  try {
+    await a.query(`CREATE SCHEMA "${schema}"`);
+    await Promise.all(clients.map(async (client) => {
+      await client.query(`SET search_path TO "${schema}"`);
+      await client.query("SET statement_timeout = '10s'");
+    }));
+    for (const file of fs.readdirSync(path.join(root, "db", "migrations")).filter((name) => /^\d+_.+\.sql$/.test(name)).sort()) {
+      await a.query(fs.readFileSync(path.join(root, "db", "migrations", file), "utf8"));
+    }
+    await a.query(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, discoverability, created_at, updated_at)
+      SELECT id, id || '@example.test', 'hash', id, 'Test', id, 'full-name', 'free', 'searchable', '2026', '2026'
+      FROM unnest(ARRAY['owner','recipient','other']) id;
+      INSERT INTO connected_lives (id, owner_user_id, connected_user_id, display_name, relationship, status, created_at, updated_at)
+      VALUES ('c1', 'owner', 'recipient', 'Recipient', 'Family', 'accepted', '2026', '2026');
+      INSERT INTO moments (id, user_id, kind, title, story, audience, content_json, created_at, updated_at)
+      VALUES ('existing', 'owner', 'personal', 'Existing', 'Preserved', 'private', '["written"]', '2026', '2026'),
+        ('legacy', 'owner', 'personal', 'Legacy', 'Preserved', 'private', '["written"]', '2026', '2026'),
+        ('delivery-first', 'owner', 'personal', 'Delivery', 'Preserved', 'private', '["written"]', '2026', '2026'),
+        ('removal-first', 'owner', 'personal', 'Draft', 'Unsent', 'private', '["written"]', '2026', '2026'),
+        ('capsule', 'owner', 'cannot-open-until', 'Capsule', 'Preserved', 'private', '["written"]', '2026', '2026'),
+        ('legacy-capsule', 'owner', 'cannot-open-until', 'Legacy', 'Preserved', 'private', '["written"]', '2026', '2026');
+      SELECT deliver_personal_moment('owner', 'existing', 'connection', 'recipient');
+      INSERT INTO personal_moment_recipients (moment_id, recipient_user_id, relationship_kind)
+      VALUES ('legacy', 'recipient', 'connection');
+      INSERT INTO cannot_open_until_settings
+        (moment_id, status, recipient_kind, intended_user_id, recipient_user_id, connection_id, release_date, release_timezone, unlock_at, reviewed_at)
+      VALUES ('capsule', 'active', 'current', 'recipient', 'recipient', 'c1', '2020-01-01', 'UTC', '2020-01-01', clock_timestamp()),
+        ('legacy-capsule', 'active', 'current', 'recipient', 'recipient', NULL, '2020-01-01', 'UTC', '2020-01-01', clock_timestamp());
+    `);
+    const addConnection = (id) => a.query(`INSERT INTO connected_lives
+      (id, owner_user_id, connected_user_id, display_name, relationship, status, created_at, updated_at)
+      VALUES ($1, 'owner', 'recipient', 'Recipient', 'Family', 'accepted', '2026', '2026')`, [id]);
+    const access = moduleFor("lib\\cannot-open-until.ts", { "server-only": {}, "@/lib/db": { getSql: () => dbAdapter(read) } });
+
+    await a.query("BEGIN");
+    assert.equal((await a.query("SELECT remove_connected_life('c1', 'owner') AS removed")).rows[0].removed, true);
+    await a.query("ROLLBACK");
+    assert.deepEqual((await read.query(`SELECT
+      (SELECT count(*)::int FROM connected_lives WHERE id = 'c1') AS connections,
+      (SELECT count(*)::int FROM personal_moment_recipients WHERE moment_id = 'existing'
+        AND relationship_id = 'c1' AND NOT preserved_after_connection_removal) AS recipients,
+      (SELECT count(*)::int FROM cannot_open_until_settings WHERE moment_id = 'capsule'
+        AND connection_id = 'c1' AND recipient_user_id = 'recipient') AS capsules`)).rows[0],
+    { connections: 1, recipients: 1, capsules: 1 });
+
+    await a.query("BEGIN");
+    await a.query("SELECT deliver_personal_moment('owner', 'delivery-first', 'connection', 'recipient')");
+    const removeAfterDelivery = b.query("SELECT remove_connected_life('c1', 'recipient') AS removed");
+    await assertWaiting(removeAfterDelivery);
+    await a.query("COMMIT");
+    assert.equal((await removeAfterDelivery).rows[0].removed, true);
+    const deliveries = (await read.query(`SELECT moment_id, recipient_user_id, relationship_id, preserved_after_connection_removal,
+      personal_moment_recipient_has_access(moment_id, 'recipient') AS accessible,
+      personal_moment_recipient_has_access(moment_id, 'other') AS other_access
+      FROM personal_moment_recipients ORDER BY moment_id`)).rows;
+    assert.deepEqual(deliveries.map((row) => [row.moment_id, row.recipient_user_id, row.relationship_id, row.preserved_after_connection_removal, row.accessible, row.other_access]), [
+      ["delivery-first", "recipient", null, true, true, false],
+      ["existing", "recipient", null, true, true, false],
+      ["legacy", "recipient", null, true, true, false],
+    ]);
+    assert.equal((await access.getAccessibleTimeCapsule("recipient", "capsule")).story, "Preserved");
+    assert.equal((await access.getAccessibleTimeCapsule("recipient", "legacy-capsule")).story, "Preserved");
+    assert.equal(await access.getAccessibleTimeCapsule("other", "capsule"), null);
+    const capsuleRows = (await read.query(`SELECT moment_id, recipient_user_id, intended_user_id, connection_id
+      FROM cannot_open_until_settings ORDER BY moment_id`)).rows;
+    assert.deepEqual(capsuleRows.map((row) => [row.moment_id, row.recipient_user_id, row.intended_user_id, row.connection_id]), [
+      ["capsule", "recipient", "recipient", null], ["legacy-capsule", "recipient", "recipient", null],
+    ]);
+
+    await addConnection("c2");
+    await a.query("BEGIN");
+    assert.equal((await a.query("SELECT remove_connected_life('c2', 'owner') AS removed")).rows[0].removed, true);
+    const deliveryAfterRemoval = b.query("SELECT deliver_personal_moment('owner', 'removal-first', 'connection', 'recipient')");
+    await assertWaiting(deliveryAfterRemoval);
+    await a.query("COMMIT");
+    await assert.rejects(deliveryAfterRemoval, /Personal recipient is unavailable/);
+    const undelivered = (await read.query(`SELECT
+      (SELECT count(*)::int FROM personal_moment_recipients WHERE moment_id = 'removal-first') AS recipients,
+      (SELECT count(*)::int FROM notifications WHERE related_entity_id = 'removal-first') AS notifications,
+      (SELECT count(*)::int FROM moments WHERE id = 'removal-first') AS drafts`)).rows[0];
+    assert.deepEqual(undelivered, { recipients: 0, notifications: 0, drafts: 1 });
+
+    await addConnection("c3");
+    await a.query("BEGIN");
+    assert.equal((await a.query("SELECT remove_connected_life('c3', 'owner') AS removed")).rows[0].removed, true);
+    const secondRemoval = b.query("SELECT remove_connected_life('c3', 'recipient') AS removed");
+    await assertWaiting(secondRemoval);
+    await a.query("COMMIT");
+    assert.equal((await secondRemoval).rows[0].removed, false);
+
+    await addConnection("c4");
+    await a.query(`INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
+      VALUES ('release-race', 'owner', 'cannot-open-until', 'Release', 'Preserved', 'private', '2026', '2026');
+      INSERT INTO cannot_open_until_settings
+        (moment_id, status, recipient_kind, intended_user_id, recipient_user_id, connection_id, release_date, release_timezone, unlock_at, reviewed_at)
+      VALUES ('release-race', 'active', 'current', 'recipient', 'recipient', 'c4', '2099-01-01', 'UTC', '2099-01-01', clock_timestamp())`);
+    await a.query("BEGIN");
+    await a.query("UPDATE cannot_open_until_settings SET manual_released_at = clock_timestamp() WHERE moment_id = 'release-race'");
+    const removeAfterRelease = b.query("SELECT remove_connected_life('c4', 'recipient') AS removed");
+    await assertWaiting(removeAfterRelease);
+    await a.query("COMMIT");
+    assert.equal((await removeAfterRelease).rows[0].removed, true);
+    assert.equal((await access.getAccessibleTimeCapsule("recipient", "release-race")).story, "Preserved");
+
+    await addConnection("c5");
+    await a.query(`INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
+      VALUES ('activation-race', 'owner', 'cannot-open-until', 'Activation', 'Preserved', 'private', '2026', '2026')`);
+    await a.query("BEGIN");
+    await a.query("SELECT activate_recipient_time_capsule('owner', 'activation-race', 'current', 'recipient', NULL, 'UTC', NULL, 60)");
+    assert.equal((await b.query("SELECT remove_connected_life('c5', 'recipient') AS removed")).rows[0].removed, true);
+    await a.query("COMMIT");
+    assert.equal((await access.getReceivedTimeCapsule("recipient", "activation-race")).released, false);
+    assert.equal(await access.getReceivedTimeCapsule("other", "activation-race"), null);
+    assert.equal((await read.query("SELECT count(*)::int AS count FROM cannot_open_until_settings WHERE moment_id = 'activation-race' AND recipient_user_id = 'recipient'")).rows[0].count, 1);
+    await addConnection("c6");
+    await a.query(`INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
+      VALUES ('release-after-removal', 'owner', 'cannot-open-until', 'Release', 'Preserved', 'private', '2026', '2026');
+      INSERT INTO cannot_open_until_settings
+        (moment_id, status, recipient_kind, intended_user_id, recipient_user_id, connection_id, release_date, release_timezone, unlock_at, reviewed_at)
+      VALUES ('release-after-removal', 'active', 'current', 'recipient', 'recipient', 'c6', '2099-01-01', 'UTC', '2099-01-01', clock_timestamp())`);
+    await a.query("BEGIN");
+    assert.equal((await a.query("SELECT remove_connected_life('c6', 'owner') AS removed")).rows[0].removed, true);
+    const releaseAfterRemoval = b.query("UPDATE cannot_open_until_settings SET manual_released_at = clock_timestamp() WHERE moment_id = 'release-after-removal'");
+    await assertWaiting(releaseAfterRemoval);
+    await a.query("COMMIT");
+    await releaseAfterRemoval;
+    assert.equal((await access.getAccessibleTimeCapsule("recipient", "release-after-removal")).story, "Preserved");
+
+    await addConnection("c7");
+    await a.query(`UPDATE users SET discoverability = 'private' WHERE id = 'recipient';
+      INSERT INTO moments (id, user_id, kind, title, story, audience, created_at, updated_at)
+      VALUES ('activation-after-removal', 'owner', 'cannot-open-until', 'Activation', 'Preserved', 'private', '2026', '2026')`);
+    await a.query("BEGIN");
+    assert.equal((await a.query("SELECT remove_connected_life('c7', 'owner') AS removed")).rows[0].removed, true);
+    await b.query("SELECT activate_recipient_time_capsule('owner', 'activation-after-removal', 'current', 'recipient', NULL, 'UTC', NULL, 60)");
+    await a.query("COMMIT");
+    assert.equal((await access.getReceivedTimeCapsule("recipient", "activation-after-removal")).released, false);
+    assert.equal((await read.query("SELECT count(*)::int AS count FROM cannot_open_until_settings WHERE moment_id = 'activation-after-removal' AND recipient_user_id = 'recipient'")).rows[0].count, 1);
+    assert.equal((await read.query("SELECT count(*)::int AS count FROM personal_moment_recipients")).rows[0].count, 3);
+    assert.equal((await read.query("SELECT count(*)::int AS count FROM personal_moment_recipients WHERE personal_moment_recipient_has_access(moment_id, 'recipient')")).rows[0].count, 3);
+    assert.equal((await read.query(`SELECT count(*)::int AS count FROM notifications
+      WHERE type = 'personal_moment_received' AND related_entity_id = 'delivery-first'`)).rows[0].count, 1);
+    assert.equal((await read.query(`SELECT count(*)::int AS count FROM notifications
+      WHERE type = 'cannot_open_until_received' AND related_entity_id = 'activation-after-removal'`)).rows[0].count, 1);
+    assert.equal((await read.query(`SELECT count(*)::int AS count FROM personal_moment_recipients r
+      LEFT JOIN moments m ON m.id = r.moment_id LEFT JOIN users u ON u.id = r.recipient_user_id
+      WHERE m.id IS NULL OR u.id IS NULL`)).rows[0].count, 0);
+    assert.equal((await read.query(`SELECT count(*)::int AS count FROM cannot_open_until_settings s
+      LEFT JOIN moments m ON m.id = s.moment_id LEFT JOIN users u ON u.id = s.recipient_user_id
+      LEFT JOIN connected_lives c ON c.id = s.connection_id
+      WHERE m.id IS NULL OR (s.recipient_user_id IS NOT NULL AND u.id IS NULL)
+        OR (s.connection_id IS NOT NULL AND c.id IS NULL)`)).rows[0].count, 0);
+    assert.equal((await read.query("SELECT count(*)::int AS count FROM connected_lives WHERE owner_user_id = 'owner' AND connected_user_id = 'recipient'")).rows[0].count, 0);
+  } finally {
+    await Promise.allSettled(clients.map((client) => client.query("ROLLBACK")));
     await a.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
     await Promise.all(clients.map((client) => client.end()));
   }

@@ -481,7 +481,7 @@ CREATE INDEX IF NOT EXISTS future_moment_makers_owner_idx ON future_moment_maker
 
 CREATE TABLE IF NOT EXISTS family_relationship_milestones (
   id TEXT PRIMARY KEY,
-  connection_id TEXT NOT NULL REFERENCES connected_lives(id) ON DELETE CASCADE,
+  connection_id TEXT REFERENCES connected_lives(id) ON DELETE SET NULL,
   title TEXT NOT NULL CHECK (char_length(btrim(title)) BETWEEN 1 AND 120),
   event_date DATE NOT NULL,
   repeats_yearly BOOLEAN NOT NULL DEFAULT FALSE
@@ -608,7 +608,8 @@ CREATE TABLE IF NOT EXISTS personal_moment_recipients (
   moment_id TEXT PRIMARY KEY REFERENCES moments(id) ON DELETE CASCADE,
   recipient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   relationship_kind TEXT NOT NULL CHECK (relationship_kind IN ('connection', 'family')),
-  relationship_id TEXT
+  relationship_id TEXT,
+  preserved_after_connection_removal BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE INDEX IF NOT EXISTS personal_moment_recipients_user_idx ON personal_moment_recipients(recipient_user_id);
 
@@ -765,11 +766,11 @@ RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
       AND m.access_code_hash IS NULL
       AND m.content_json::jsonb <@ '["written", "photo", "voice", "video"]'::jsonb
       AND (
-        (r.relationship_kind = 'connection' AND EXISTS (
+        (r.relationship_kind = 'connection' AND (r.preserved_after_connection_removal OR EXISTS (
           SELECT 1 FROM connected_lives c WHERE c.status = 'accepted'
             AND (r.relationship_id IS NULL OR c.id = r.relationship_id)
             AND ((c.owner_user_id = m.user_id AND c.connected_user_id = p_viewer)
-              OR (c.connected_user_id = m.user_id AND c.owner_user_id = p_viewer))))
+              OR (c.connected_user_id = m.user_id AND c.owner_user_id = p_viewer)))))
         OR (r.relationship_kind = 'family' AND EXISTS (
           SELECT 1 FROM legacy_tree_members a JOIN legacy_tree_members b ON a.tree_id = b.tree_id
           WHERE a.user_id = m.user_id AND b.user_id = p_viewer
@@ -1220,7 +1221,8 @@ CREATE CONSTRAINT TRIGGER cannot_open_until_recipient_at_commit
 CREATE OR REPLACE FUNCTION invalidate_cannot_open_until_assignments()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
-  IF OLD.status = 'accepted' AND (TG_OP = 'DELETE' OR NEW.status <> 'accepted'
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  IF OLD.status = 'accepted' AND (NEW.status <> 'accepted'
       OR NEW.owner_user_id IS DISTINCT FROM OLD.owner_user_id
       OR NEW.connected_user_id IS DISTINCT FROM OLD.connected_user_id) THEN
     UPDATE cannot_open_until_settings s
@@ -1239,7 +1241,6 @@ BEGIN
             AND c.status IN ('pending', 'approved') AND c.recipient_kind = s.recipient_kind
             AND c.recipient_id = COALESCE(s.future_recipient_id, s.placeholder_recipient_id)))));
   END IF;
-  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
 $$;
@@ -1950,4 +1951,30 @@ INSERT INTO schema_migrations (version) VALUES ('053_honored_life_tree_visibilit
 ON CONFLICT (version) DO NOTHING;
 
 INSERT INTO schema_migrations (version) VALUES ('054_independent_honored_lives')
+ON CONFLICT (version) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION remove_connected_life(p_connection_id TEXT, p_actor_id TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql AS $$
+DECLARE connection connected_lives%ROWTYPE;
+BEGIN
+  SELECT * INTO connection FROM connected_lives
+    WHERE id = p_connection_id AND status = 'accepted'
+      AND p_actor_id IN (owner_user_id, connected_user_id)
+    FOR UPDATE;
+  IF NOT FOUND THEN RETURN FALSE; END IF;
+
+  UPDATE personal_moment_recipients r
+  SET preserved_after_connection_removal = TRUE, relationship_id = NULL
+  FROM moments m
+  WHERE r.moment_id = m.id AND r.relationship_kind = 'connection'
+    AND (r.relationship_id IS NULL OR r.relationship_id = connection.id)
+    AND ((m.user_id = connection.owner_user_id AND r.recipient_user_id = connection.connected_user_id)
+      OR (m.user_id = connection.connected_user_id AND r.recipient_user_id = connection.owner_user_id));
+
+  DELETE FROM connected_lives WHERE id = connection.id;
+  RETURN TRUE;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('055_remove_connected_life')
 ON CONFLICT (version) DO NOTHING;
