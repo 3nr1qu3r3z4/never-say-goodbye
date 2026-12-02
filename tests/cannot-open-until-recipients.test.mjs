@@ -506,12 +506,14 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.doesNotMatch(html, /not yet available|approved accounts/i);
   const publicHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "cannot-open-until", timeCapsuleEnabled: false }));
   assert.doesNotMatch(publicHtml, /Who is this for\?/);
-  assert.match(publicHtml, /Available to approved accounts/);
+  assert.match(publicHtml, /Audio and video are not available for this Moment yet\./);
+  assert.doesNotMatch(publicHtml, /\(Available to approved accounts\)/);
   assert.doesNotMatch(publicHtml, /Shared Moments only/);
   assert.match(publicHtml, /Timed opening and recipient access are currently limited to approved accounts/);
   assert.match(publicHtml, /Publish Moment/);
   const personalHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal" }));
-  assert.match(personalHtml, /Shared Moments and approved Cannot Open Until™ accounts only/);
+  assert.match(personalHtml, /Audio and video are not available for this Moment yet\./);
+  assert.doesNotMatch(personalHtml, /Shared Moments and approved Cannot Open Until™ accounts only/);
   assert.match(personalHtml, /sending is being prepared/);
   assert.doesNotMatch(personalHtml, /Require Access Code|Create an access code/);
   assert.doesNotMatch(personalHtml, /purpose-heading|This Personal Moment stays private/);
@@ -522,6 +524,13 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.match(personalPreview, /Select a recipient before creating your Moment/);
   assert.match(personalPreview, /id="moment-title" required="" disabled=""/);
   assert.match(personalPreview, /Photos, audio, and video are not available for Personal Moment sending yet/);
+  const mediaOptions = personalPreview.match(/<fieldset[^>]*><legend[^>]*>Choose moment content<\/legend>[\s\S]*?<\/fieldset>/)?.[0];
+  assert.ok(mediaOptions);
+  for (const label of ["Photo", "Video", "Audio", "Written Message"]) {
+    assert.match(mediaOptions, new RegExp(`>${label}</label>`));
+  }
+  assert.doesNotMatch(mediaOptions, /approved accounts|Shared Moments/);
+  assert.doesNotMatch(personalPreview, /Audio and video are not available for this Moment yet/);
   assert.doesNotMatch(personalPreview, /Require Access Code/);
   assert.doesNotMatch(personalPreview, /Access-code-protected drafts cannot be sent/);
   assert.doesNotMatch(personalPreview, /purpose-heading/);

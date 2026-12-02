@@ -44,9 +44,6 @@ const relationships = loadModule("lib/connected-lives.ts");
 const directory = loadModule("lib/connected-lives-directory.ts", {
   "@/lib/connected-lives": relationships,
 });
-const reflection = loadModule("lib/legacy-reflection.ts", {
-  "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts"),
-});
 
 test("directional relationships are reciprocal and legacy relationships are unchanged", () => {
   assert.equal(relationships.relationshipForViewer("parent", "bob", "alice"), "parent");
@@ -159,9 +156,7 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
       return { id: "owner", firstName: "Owner" };
     } },
     "@/lib/admin": { isFounder: () => founder },
-    "@/lib/account-data": { getDashboardData: async () => ({
-      ...data, reflection: reflection.legacyReflection(data.counts, null, 0),
-    }) },
+    "@/lib/account-data": { getDashboardData: async () => data },
     "@/lib/moment-access": { getRecentOwnMoments: async (id) => {
       assert.equal(id, "owner");
       return preview.ownMoments ?? [];
@@ -207,40 +202,14 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
   return () => page({ searchParams: Promise.resolve({}) });
 }
 
-test("legacy reflections rotate through real counts and handle incomplete trees", () => {
-  const person = (kind, id, relationship, isOwner = false, reference = null) => ({
-    kind, data: { id, linePartnerType: reference?.type ?? null, linePartnerId: reference?.id ?? null },
-    name: id, relationship, isOwner,
-  });
-  const tree = reflection.summarizeReflectionTree([
-    person("member", "owner", null, true),
-    person("placeholder", "child", "Daughter"),
-    person("future", "grandchild", "Son", false, { type: "placeholder", id: "child" }),
-  ]);
-  assert.equal(tree.people, 3);
-  assert.equal(tree.generations, 3);
-  const counts = { sharedMoments: 1, personalMoments: 2, connectedLives: 1 };
-  assert.equal(reflection.legacyReflection(counts, tree, 0), "Your Legacy Tree™ includes 3 people across 3 generations.");
-  assert.equal(reflection.legacyReflection(counts, tree, 1), "You have preserved 1 shared memory.");
-  assert.equal(reflection.legacyReflection(counts, tree, 2), "You have preserved 2 personal moments.");
-  assert.equal(reflection.legacyReflection(counts, tree, 3), "You are connected with 1 person through Connected Lives™.");
-  assert.equal(reflection.legacyReflection(counts, tree, 4), reflection.legacyReflection(counts, tree, 0));
-  const incomplete = reflection.summarizeReflectionTree([
-    person("member", "owner", null, true), person("placeholder", "cousin", "Cousin"),
-  ]);
-  assert.equal(reflection.legacyReflection(counts, incomplete, 0), "Your Legacy Tree™ includes 2 people.");
-  assert.equal(
-    reflection.legacyReflection({ sharedMoments: 0, personalMoments: 0, connectedLives: 0 }, null, 0),
-    "Every memory and connection helps tell your family's story.",
-  );
-});
-
-test("dashboard places one reflection immediately beneath the welcome", async () => {
+test("dashboard omits Legacy Reflection while keeping the welcome and profile links", async () => {
   const data = { counts: { sharedMoments: 1, personalMoments: 0, connectedLives: 0, newLivesRequests: 0,
     unreadLivesNotifications: 0, futureMomentMakers: 0, drafts: 0 }, recentActivity: [] };
   const html = renderToStaticMarkup(await loadDashboard(data)());
-  assert.match(html, /Welcome back, Owner\.[\s\S]*?Keep building the moments that matter most\.[\s\S]*?Legacy Reflection<\/h2>[\s\S]*?You have preserved 1 shared memory\./);
-  assert.equal((html.match(/Legacy Reflection/g) ?? []).length, 1);
+  assert.match(html, /Welcome back, Owner\.[\s\S]*?Keep building the moments that matter most\./);
+  assert.doesNotMatch(html, /Legacy Reflection|You have preserved 1 shared memory\./);
+  assert.match(html, /href="\/my-profile"[^>]*>Edit Profile/);
+  assert.match(html, /href="\/my-profile\/preview"[^>]*>Preview Profile/);
 });
 
 test("successor controls appear only for eligible owners", async () => {
@@ -279,7 +248,7 @@ test("My Legacy brings owner details and existing destinations together with emp
   assert.match(html, /Jane Owner/);
   assert.match(html, /A private owner bio/);
   assert.match(html, /Profile visibility: Hidden/);
-  for (const href of ["/my-profile", "/my-profile/preview", "/create-moment", "/legacy-tree", "/connected-lives", "/family-calendar", "/legacy-controls", "/my-profile#appearance", "/email-preferences"]) {
+  for (const href of ["/my-profile", "/my-profile/preview", "/create-moment", "/legacy-tree", "/connected-lives", "/family-calendar", "/legacy-controls", "/my-profile#appearance"]) {
     assert.ok(html.includes(`href="${href}"`), href);
   }
   assert.match(html, /You haven&#x27;t published a Shared Moment yet/);
@@ -429,17 +398,22 @@ test("My Legacy keeps requested quick actions and retains request and update lin
     assert.ok(actions);
     for (const [label, href] of [
       ["Create Moment", "/create-moment"],
-      ["Open Legacy Tree™", "/legacy-tree"],
+      ["Legacy Tree™", "/legacy-tree"],
+      ["Family Calendar™", "/family-calendar"],
       ["Legacy Controls™", "/legacy-controls"],
       ["Appearance", "/my-profile#appearance"],
-      ["Email Preferences", "/email-preferences"],
       ["Membership &amp; Usage", "/my-profile/membership"],
     ]) {
       assert.match(actions, new RegExp(`<a href="${href}"[^>]*>${label}</a>`));
     }
     assert.doesNotMatch(actions, /View your membership details, content usage, themes, and content management tools/);
+    assert.doesNotMatch(actions, /Email Preferences|Open Legacy Tree/);
     assert.equal((actions.match(/<a /g) ?? []).length, 6);
-    assert.match(html, /My Legacy Snapshot[\s\S]*?Moment Making Menu/);
+    const createClass = actions.match(/<a href="\/create-moment" class="([^"]*)"/)?.[1];
+    const calendarClass = actions.match(/<a href="\/family-calendar" class="([^"]*)"/)?.[1];
+    assert.ok(createClass);
+    assert.equal(calendarClass, createClass);
+    assert.doesNotMatch(html, /Moment Making Menu|moment-making-menu/);
     assert.doesNotMatch(card, /View Connected Lives|Stay Connected|Someone Is Thinking of You/);
     if (expected) {
       assert.match(card, new RegExp(`<a href="/connected-lives"[^>]*>${expected}</a>`));
@@ -500,7 +474,16 @@ test("dashboard links accessible Personal Moments after their activity is read",
   assert.match(html, /Someone<\/span>[\s\S]*?<time dateTime="2026-01-02T00:00:00.000Z"[^>]*>/);
 });
 
-test("dashboard groups moment, people, and profile destinations without losing draft count", async () => {
+test("signup welcome links directly to moment creation", () => {
+  const welcome = loadModule("app/dashboard/signup-welcome.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
+    "next/navigation": { useSearchParams: () => ({ get: () => "1" }) },
+  }).default;
+  assert.match(renderToStaticMarkup(React.createElement(welcome)), /href="\/create-moment"[^>]*>[\s\S]*?Create A Moment<\/a>/);
+});
+
+test("dashboard places My Profile alongside the other preview cards", async () => {
   const dashboard = loadDashboard({
     counts: {
       sharedMoments: 0, personalMoments: 0, connectedLives: 0,
@@ -510,36 +493,13 @@ test("dashboard groups moment, people, and profile destinations without losing d
     recentActivity: [],
   });
   const html = renderToStaticMarkup(await dashboard());
-  const section = html.match(/<section id="moment-making-menu"[\s\S]*?<\/section>/)?.[0];
+  const section = html.match(/<section aria-labelledby="profile-preview-heading"[\s\S]*?<\/section>/)?.[0];
   assert.ok(section);
-  const groups = [...section.matchAll(/<details\b[^>]*>[\s\S]*?<\/details>/g)].map(([group]) => group);
-  assert.equal(groups.length, 3);
-  assert.match(groups[0], /<summary\b[^>]*>[\s\S]*?Create Moment[\s\S]*?<\/summary>/);
-  assert.match(groups[0], /href="\/create-moment"[^>]*>New Moment<\/a>/);
-  assert.match(groups[0], /href="\/drafts"[^>]*>Drafts \(3\)<\/a>/);
-  assert.match(groups[0], /href="\/moments"[^>]*>Shared Moments<\/a>/);
-  assert.match(groups[0], /href="\/create-moment\/shared"[^>]*>Shared Moment<\/a>/);
-  assert.match(groups[0], /href="\/create-moment\/personal"[^>]*>Personal \/ Protected Moment<\/a>/);
-  assert.match(groups[0], /href="\/create-moment\/cannot-open-until"[^>]*>Cannot Open Until™ \(scheduled opening\)<\/a>/);
-  assert.doesNotMatch(groups[0], /future-moment-maker|connected-lives#future-heading|legacy-tree/);
-  assert.match(groups[1], /<summary\b[^>]*>[\s\S]*?Connected Lives™[\s\S]*?<\/summary>/);
-  assert.match(groups[1], /href="\/connected-lives"[^>]*>Connected Lives Directory<\/a>/);
-  assert.match(groups[1], /href="\/create-moment\/future-moment-maker"[^>]*>Create Future Moment Maker™<\/a>/);
-  assert.match(groups[1], /href="\/connected-lives#future-heading"[^>]*>View Future Moment Makers™<\/a>/);
-  assert.match(groups[1], /href="\/legacy-tree"[^>]*>Family Placeholders \(Legacy Tree™\)<\/a>/);
-  assert.match(groups[1], /href="\/honored-lives"[^>]*>Honored Lives™<\/a>/);
-  assert.match(groups[1], /href="\/email-preferences"[^>]*>Email Preferences<\/a>/);
-  assert.match(groups[2], /<summary\b[^>]*>[\s\S]*?My Profile[\s\S]*?<\/summary>/);
-  assert.match(groups[2], /href="\/my-profile"[^>]*>View Profile<\/a>/);
-  assert.match(groups[2], /href="\/legacy-controls"[^>]*>Legacy Controls™<\/a>/);
-  assert.doesNotMatch(section, /href="\/help"/);
-  for (const href of ["/create-moment", "/drafts", "/create-moment/shared", "/create-moment/personal", "/create-moment/cannot-open-until", "/create-moment/future-moment-maker", "/my-profile", "/legacy-controls", "/connected-lives", "/family-calendar"]) {
-    assert.equal([...section.matchAll(new RegExp(`href="${href}"`, "g"))].length, 1, href);
-  }
-  assert.equal((section.match(/href="\/legacy-tree"/g) ?? []).length, 2);
+  assert.match(section, /<h2 id="profile-preview-heading"[^>]*>My Profile<\/h2>/);
+  assert.match(section, /href="\/my-profile"[^>]*>View Profile<\/a>/);
 });
 
-test("dashboard omits the future-maker section while retaining its count and menu links", async () => {
+test("dashboard omits the future-maker section while retaining its count and link", async () => {
   const data = {
     counts: {
       sharedMoments: 0, personalMoments: 0, connectedLives: 0,
@@ -558,8 +518,7 @@ test("dashboard omits the future-maker section while retaining its count and men
     const html = renderToStaticMarkup(await dashboard());
     assert.doesNotMatch(html, /future-makers-heading|A place for a story still to come/);
     assert.match(html, new RegExp(`<dt[^>]*>[\\s\\S]*?Future Moment Makers™</a></dt><dd[^>]*>${futureMakers.length}</dd>`));
-    assert.match(html, /href="\/create-moment\/future-moment-maker"[^>]*>Create Future Moment Maker™<\/a>/);
-    assert.match(html, /href="\/connected-lives#future-heading"[^>]*>View Future Moment Makers™<\/a>/);
+    assert.match(html, /href="\/connected-lives#future-heading"[^>]*>Future Moment Makers™<\/a>/);
   }
 });
 
@@ -574,9 +533,9 @@ test("dashboard snapshot shares the card row and links available metrics", async
   const html = renderToStaticMarkup(await dashboard());
   const snapshot = html.match(/<section aria-labelledby="summary-heading"[\s\S]*?<\/section>/)?.[0];
   assert.ok(snapshot);
-  const cards = html.match(/<div class="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">[\s\S]*?<\/section><\/div>/)?.[0];
+  const cards = html.match(/<div class="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-5">[\s\S]*?<\/section><\/div>/)?.[0];
   assert.ok(cards);
-  for (const heading of ["connections-preview-heading", "calendar-preview-heading", "tree-preview-heading", "summary-heading"]) {
+  for (const heading of ["connections-preview-heading", "calendar-preview-heading", "tree-preview-heading", "summary-heading", "profile-preview-heading"]) {
     assert.match(cards, new RegExp(`aria-labelledby="${heading}"`));
   }
   for (const [label, count, href] of [
@@ -719,11 +678,6 @@ test("migration, shared tags, privacy and future-record authorization in disposa
       return (await db.query(text, values)).rows;
     };
     sql.transaction = (queries) => Promise.all(queries);
-    const dashboardData = loadModule("lib/account-data.ts", {
-      "server-only": {},
-      "@/lib/db": { getSql: () => sql },
-      "@/lib/legacy-reflection": reflection,
-    });
     const legacyData = loadModule("lib/my-legacy-data.ts", {
       "server-only": {},
       "@/lib/db": { getSql: () => sql },
@@ -738,13 +692,6 @@ test("migration, shared tags, privacy and future-record authorization in disposa
     assert.deepEqual(Array.from(await legacyData.getLegacyConnections("bob")), []);
     assert.deepEqual(Array.from(await legacyData.getLegacyConnections("outsider"), (row) => row.displayName), ["alice"]);
     await db.exec("UPDATE users SET bio = '', discoverability = 'searchable' WHERE id = 'alice'");
-    const aliceDashboard = await dashboardData.getDashboardData({ id: "alice" });
-    const day = Math.floor(Date.now() / 86_400_000);
-    assert.equal(aliceDashboard.reflection, day % 2 === 0
-      ? "Your Legacy Tree™ includes 2 people across 2 generations."
-      : "You are connected with 1 person through Connected Lives™.");
-    const bobDashboard = await dashboardData.getDashboardData({ id: "bob" });
-    assert.equal(bobDashboard.reflection, "Every memory and connection helps tell your family's story.");
     let currentUser = "bob";
     let sequence = 0;
     const deps = {

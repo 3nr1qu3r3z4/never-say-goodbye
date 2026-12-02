@@ -648,17 +648,11 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                     {option.icon}
                   </span>
                   {option.label}
-                  {(option.value === "video" || option.value === "voice") && !uploadedMediaEnabled && (
-                    <span className="text-xs text-slate-400">
-                      {kind === "cannot-open-until"
-                        ? "(Available to approved accounts)"
-                        : "(Shared Moments and approved Cannot Open Until™ accounts only)"}
-                    </span>
-                  )}
                 </label>
               ))}
             </fieldset>
             {kind === "personal" && personalSendingEnabled && <p className="mt-3 text-sm text-slate-400">Photos, audio, and video are not available for Personal Moment sending yet. Existing media drafts remain saved; remove media before sending.</p>}
+            {!uploadedMediaEnabled && !(kind === "personal" && personalSendingEnabled) && <p className="mt-3 text-sm text-slate-400">Audio and video are not available for this Moment yet.</p>}
 
             {contentOptions
               .filter(

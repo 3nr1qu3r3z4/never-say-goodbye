@@ -118,6 +118,9 @@ export default async function MyProfilePage() {
           <Link href="/my-profile/membership" className="inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
             Membership &amp; Usage
           </Link>
+          <Link href="/email-preferences" className="ml-5 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
+            Email Preferences
+          </Link>
           {successorEligible && <Link href="/my-profile/successor" className="ml-5 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
             Legacy Successor™
           </Link>}

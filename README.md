@@ -371,6 +371,8 @@ The signed-in landing page at `/dashboard` brings together the owner's profile,
 recent Shared Moments, family activity, accepted connections, and tree links.
 Its calendar preview shows up to three events in the next 90 days for the user's
 owned tree, using the same membership and sharing checks as Family Calendar.
+Quick Actions include the Legacy Tree and Family Calendar, and the profile card
+links to profile settings, including Email Preferences.
 Other Moment types do not yet have viewing pages. Profile editing, appearance,
 privacy controls, and the owner profile preview remain on their existing pages.
 
@@ -456,13 +458,6 @@ Moments from accepted Connected Lives and members of a shared Legacy Tree,
 subject to the same viewing permissions, and Family Shout-Outs from the viewer's trees.
 The feed identifies uploaded videos, photos, audio, and written messages within each
 moment; it does not include drafts, private moments, or separate messages.
-
-Legacy Reflection on My Legacy changes between available personal
-moment, Connected Lives, and Legacy Tree counts. It uses the viewer's own tree
-when available, otherwise the first tree they belong to. The reflection is
-selected by UTC day on each page load. Tree counts include
-the owner, members, placeholders, and non-archived Future Moment Makers.
-The generation count is omitted when relationships remain unpositioned.
 
 ## Family Shout-Outs
 

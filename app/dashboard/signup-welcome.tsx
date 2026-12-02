@@ -27,7 +27,7 @@ export default function SignupWelcome() {
         </p>
       </div>
       <Link
-        href="#moment-making-menu"
+        href="/create-moment"
         className="inline-flex min-h-12 items-center justify-center self-start rounded-full bg-[color:var(--nsg-accent)] px-6 py-3 text-sm font-semibold text-[color:var(--nsg-background)] transition hover:bg-[color:var(--nsg-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)] sm:self-auto"
       >
         ➕ Create A Moment
