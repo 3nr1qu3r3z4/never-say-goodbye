@@ -130,6 +130,7 @@ test("archive actions, visibility, usage and recovery preserve owned content", {
       "next/cache": { revalidatePath: () => {} },
       "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer } : null },
       "@/lib/db": dbImport,
+      "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
     });
     const entitlements = loadModule("lib/entitlements.ts", {
       "server-only": {}, "@/lib/db": dbImport,
@@ -146,7 +147,8 @@ test("archive actions, visibility, usage and recovery preserve owned content", {
     const momentActions = loadModule("app/actions/moments.ts", {
       "next/cache": { revalidatePath: () => {} },
       "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer } : null },
-      "@/lib/db": dbImport,
+      "@/lib/db": dbImport, "@/lib/moment-access": access,
+      "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
     });
 
     viewer = null;

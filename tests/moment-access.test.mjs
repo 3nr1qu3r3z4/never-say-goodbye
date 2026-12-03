@@ -24,7 +24,7 @@ function loadModule(relativePath, dependencies, globals = {}) {
     Buffer, ...globals,
     process, Request, Response, console,
     require: (name) => {
-      if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
+      if (name === "@/lib/membership-quota" && !(name in dependencies)) return { membershipQuotaError: () => null };
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },
@@ -72,6 +72,7 @@ test("moment page authorizes before rendering and hides denied or missing moment
         return allowed
           ? {
             id: "moment", title: "A story", authorName: "Author", authorId: "author", hasVideo, hasAudio,
+            updatedAt: "2026-01-02T03:04:00Z", isAuthor: false,
             story: "Memory", writtenMessage: "Message", tags: "family",
             photoName: "photo.jpg", photoData, videoName: "video.mp4", voiceName: "old.mp3",
           }
@@ -88,6 +89,9 @@ test("moment page authorizes before rendering and hides denied or missing moment
   assert.match(html, /Memory/);
   assert.match(html, /Message/);
   assert.match(html, /Tags: family/);
+  assert.match(html, /Last updated:/);
+  assert.match(html, /2026-01-02T03:04:00Z/);
+  assert.doesNotMatch(html, /Edit Moment/);
   assert.match(html, /Photo: photo.jpg/);
   assert.match(html, /Audio: old.mp3/);
   assert.match(html, /files were not uploaded/);
@@ -260,8 +264,7 @@ test("moment menu confirms deletion and hides management actions from non-author
   const tree = Menu({ momentId: "moment", title: "Story", isAuthor: true });
   const deleteButton = find(tree, (node) => node.type === "button" && node.props.children === "Delete Moment");
   assert.ok(deleteButton);
-  assert.equal(find(tree, (node) => node.type === "button" && (node.props.children === "Edit Moment" ||
-    (Array.isArray(node.props.children) && node.props.children[0] === "Edit Moment "))), undefined);
+  assert.equal(find(tree, (node) => node.type === "a" && node.props.children === "Edit Moment")?.props.href, "/moments/moment/edit");
   deleteButton.props.onClick();
   assert.equal(opened, 1);
   assert.equal(menu.open, false);
@@ -284,8 +287,156 @@ test("moment menu confirms deletion and hides management actions from non-author
   states.length = 0;
   const visitorTree = Menu({ momentId: "moment", title: "Story", isAuthor: false });
   assert.ok(find(visitorTree, (node) => node.type === "a" && node.props.children === "View Moment"));
+  assert.equal(find(visitorTree, (node) => node.type === "a" && node.props.children === "Edit Moment"), undefined);
   assert.equal(find(visitorTree, (node) => node.type === "button" && node.props.children === "Delete Moment"), undefined);
   assert.equal(find(visitorTree, (node) => node.type === "dialog"), undefined);
+});
+
+test("Shared Moment editor is owner-only and prefills only the approved fields", async () => {
+  let user = { id: "author" };
+  let isAuthor = true;
+  const moment = { id: "moment", title: "Original title", story: "Original story", tags: "family",
+    updatedAt: "2026-01-01T00:00:00Z", isAuthor };
+  const Editor = loadModule("app/moments/[id]/edit/shared-moment-editor.tsx", {
+    "react/jsx-runtime": jsxRuntime, react: React,
+    "@/app/actions/moments": { saveSharedMoment: async () => ({}) },
+  }).default;
+  const page = loadModule("app/moments/[id]/edit/page.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
+    "next/navigation": { notFound: () => { throw new Error("not found"); } },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/moment-access": { getAccessibleMoment: async () => ({ ...moment, isAuthor }) },
+    "./shared-moment-editor": { default: Editor },
+  }).default;
+  const props = { params: Promise.resolve({ id: "moment" }) };
+  const html = renderToStaticMarkup(await page(props));
+  assert.match(html, /name="title"[^>]*value="Original title"/);
+  assert.match(html, /name="story"[^>]*>Original story/);
+  assert.match(html, /name="tags"[^>]*value="family"/);
+  assert.match(html, /name="version"[^>]*value="2026-01-01T00:00:00Z"/);
+  assert.doesNotMatch(html, /type="file"|name="audience"|name="recipient"/);
+  isAuthor = false;
+  await assert.rejects(page(props), /not found/);
+  user = null;
+  await assert.rejects(page(props), /not found/);
+});
+
+test("Shared Moment edits preserve content and activity and reject stale or unauthorized saves", {
+  skip: process.env.LEGACY_TREE_TEST_PGLITE ? false : "Set LEGACY_TREE_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.LEGACY_TREE_TEST_PGLITE);
+  const db = new PGlite();
+  const oldEnforcement = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+  try {
+    delete process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+    for (const file of fs.readdirSync(path.join(root, "db", "migrations")).filter((name) => /^\d+_.+\.sql$/.test(name)).sort()) {
+      await db.exec(fs.readFileSync(path.join(root, "db", "migrations", file), "utf8"));
+    }
+    await db.exec(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      VALUES ('owner', 'owner@example.test', 'hash', 'Owner', 'Test', 'Owner', 'full-name', 'free', '2026-01-01', '2026-01-01'),
+             ('viewer', 'viewer@example.test', 'hash', 'Viewer', 'Test', 'Viewer', 'full-name', 'free', '2026-01-01', '2026-01-01');
+      INSERT INTO connected_lives (id, owner_user_id, connected_user_id, display_name, relationship, status, created_at, updated_at)
+      VALUES ('connection', 'owner', 'viewer', 'Viewer', 'Friend', 'accepted', '2026-01-01', '2026-01-01');
+      INSERT INTO moments (id, user_id, kind, title, story, tags, details_json, audience, created_at, updated_at)
+      VALUES ('edit-me', 'owner', 'shared', 'Original', 'Original story', 'old',
+        '{"photoData":"stored-photo","writtenMessage":"Keep me"}', 'connections', '2026-01-01', '2026-01-01'),
+        ('text-only', 'owner', 'shared', 'Text', 'Only story', '', '{}', 'connections', '2026-01-01', '2026-01-01'),
+        ('photo-only', 'owner', 'shared', 'Photo', '', '', '{"photoData":"stored-photo"}', 'connections', '2026-01-01', '2026-01-01'),
+        ('personal', 'owner', 'personal', 'Personal', 'Private', '', '{}', 'private', '2026-01-01', '2026-01-01'),
+        ('future', 'owner', 'future-moment-maker', 'Future', 'Private', '', '{}', 'private', '2026-01-01', '2026-01-01'),
+        ('capsule', 'owner', 'cannot-open-until', 'Capsule', 'Private', '', '{}', 'private', '2026-01-01', '2026-01-01');
+      INSERT INTO moment_videos (id, user_id, moment_id, pathname, filename, content_type, size_bytes, state)
+      VALUES ('video', 'owner', 'edit-me', 'moment-videos/original.mp4', 'original.mp4', 'video/mp4', 100, 'attached');
+      INSERT INTO moment_audio (id, user_id, moment_id, pathname, filename, content_type, size_bytes, state)
+      VALUES ('audio', 'owner', 'edit-me', 'moment-audio/original.mp3', 'original.mp3', 'audio/mpeg', 100, 'attached');
+    `);
+    const sql = (strings, ...values) => {
+      const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
+      return { then: (resolve, reject) => db.query(text, values).then((result) => resolve(result.rows), reject) };
+    };
+    sql.transaction = async (statements) => {
+      await db.exec("BEGIN");
+      try {
+        const results = [];
+        for (const statement of statements) results.push(await statement);
+        await db.exec("COMMIT");
+        return results;
+      } catch (error) {
+        await db.exec("ROLLBACK");
+        throw error;
+      }
+    };
+    const access = loadModule("lib/moment-access.ts", { "server-only": {}, "@/lib/db": { getSql: () => sql } });
+    const quota = loadModule("lib/membership-quota.ts", {
+      "server-only": {}, "@/lib/membership-plans": { membershipPlans: [{
+        id: "free", limits: { photos: 25, stories: 1, audioMoments: 5, cannotOpenUntil: 2, videos: { kind: "total", total: 5 } },
+      }] },
+    });
+    let viewer = "owner";
+    const revalidated = [];
+    const actions = loadModule("app/actions/moments.ts", {
+      "next/cache": { revalidatePath: (...args) => revalidated.push(args) },
+      "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer } : null },
+      "@/lib/db": { getSql: () => sql }, "@/lib/moment-access": access,
+      "@/lib/membership-quota": quota,
+    });
+    const form = (id, version, title = "Revised", story = "Revised story", tags = "new") => {
+      const data = new FormData();
+      for (const [key, value] of Object.entries({ id, version, title, story, tags })) data.set(key, value);
+      return data;
+    };
+    const before = (await db.query("SELECT * FROM moments WHERE id = 'edit-me'")).rows[0];
+    const videos = (await db.query("SELECT * FROM moment_videos WHERE moment_id = 'edit-me'")).rows;
+    const audio = (await db.query("SELECT * FROM moment_audio WHERE moment_id = 'edit-me'")).rows;
+    const notifications = (await db.query("SELECT * FROM notifications WHERE related_entity_id = 'edit-me'")).rows;
+    assert.equal(notifications.length, 1);
+    viewer = "viewer";
+    assert.ok((await actions.saveSharedMoment({}, form("edit-me", before.updated_at))).error);
+    viewer = null;
+    assert.ok((await actions.saveSharedMoment({}, form("edit-me", before.updated_at))).error);
+    viewer = "owner";
+    for (const id of ["personal", "future", "capsule"]) {
+      assert.ok((await actions.saveSharedMoment({}, form(id, "2026-01-01"))).error);
+    }
+    assert.ok((await actions.saveSharedMoment({}, form("edit-me", before.updated_at, " ".repeat(1)))).error);
+    assert.ok((await actions.saveSharedMoment({}, form("edit-me", before.updated_at, "x".repeat(201)))).error);
+    assert.ok((await actions.saveSharedMoment({}, form("text-only", "2026-01-01", "Title", ""))).error);
+    const submission = form("edit-me", before.updated_at);
+    for (const [key, value] of Object.entries({ audience: "public", user_id: "viewer", details_json: "{}",
+      archived_at: "2026-01-01", created_at: "2026-02-01" })) submission.set(key, value);
+    const result = await actions.saveSharedMoment({}, submission);
+    assert.equal(result.success, "Changes saved.");
+    assert.ok(result.version);
+    const after = (await db.query("SELECT * FROM moments WHERE id = 'edit-me'")).rows[0];
+    assert.deepEqual(after, { ...before, title: "Revised", story: "Revised story", tags: "new", updated_at: result.version });
+    assert.notEqual(after.updated_at, before.updated_at);
+    assert.deepEqual((await db.query("SELECT * FROM moment_videos WHERE moment_id = 'edit-me'")).rows, videos);
+    assert.deepEqual((await db.query("SELECT * FROM moment_audio WHERE moment_id = 'edit-me'")).rows, audio);
+    assert.deepEqual((await db.query("SELECT * FROM notifications WHERE related_entity_id = 'edit-me'")).rows, notifications);
+    assert.equal((await access.getAccessibleMoment("viewer", "edit-me")).story, "Revised story");
+    assert.ok(revalidated.some(([path]) => path === "/moments/[id]"));
+    assert.match((await actions.saveSharedMoment({}, form("edit-me", before.updated_at))).error, /changed/);
+    assert.equal((await db.query("SELECT title FROM moments WHERE id = 'edit-me'")).rows[0].title, "Revised");
+    const concurrent = await Promise.all([
+      actions.saveSharedMoment({}, form("edit-me", result.version, "First")),
+      actions.saveSharedMoment({}, form("edit-me", result.version, "Second")),
+    ]);
+    assert.equal(concurrent.filter((item) => item.success).length, 1);
+    assert.equal(concurrent.filter((item) => item.error).length, 1);
+    await db.exec("INSERT INTO beta_access_reviews (user_id, status) VALUES ('owner', 'not-grandfathered')");
+    process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = "true";
+    assert.match((await actions.saveSharedMoment({}, form("photo-only", "2026-01-01"))).error, /story limit/);
+    assert.equal((await db.query("SELECT story FROM moments WHERE id = 'photo-only'")).rows[0].story, "");
+    delete process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+    await db.exec("UPDATE moments SET archived_at = CURRENT_TIMESTAMP WHERE id = 'edit-me'");
+    assert.ok((await actions.saveSharedMoment({}, form("edit-me", concurrent.find((item) => item.success).version))).error);
+  } finally {
+    if (oldEnforcement === undefined) delete process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+    else process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = oldEnforcement;
+    await db.close();
+  }
 });
 
 test("moment audiences are enforced against current relationships in PostgreSQL", {
@@ -750,6 +901,8 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
       "next/cache": { revalidatePath: (...args) => revalidated.push(args) },
       "@/lib/auth": { getCurrentUser: async () => currentUser },
       "@/lib/db": { getSql: () => sql },
+      "@/lib/moment-access": access,
+      "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
     });
     assert.match((await actions.deleteSharedMoment("family")).error, /Sign in/);
     currentUser = { id: "reverse" };

@@ -29,6 +29,8 @@ export type AccessibleMoment = {
   videoUploadedAt: string | null;
 };
 
+export type AccessibleSharedMoment = AccessibleMoment & { updatedAt: string };
+
 async function findAccessibleMoments(viewerId: string | null, momentId: string | null, includePhoto: boolean, familyActivity = false, profileAuthorId: string | null = null, ownerOnly = false, searchTerm: string | null = null, discovery = false) {
   const sql = getSql();
   return (await sql`
@@ -48,7 +50,7 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
            COALESCE(m.details_json::jsonb ->> 'photoData', '') <> '' AS "hasPhoto",
            CASE WHEN ${discovery}::boolean THEN md5(COALESCE(m.details_json::jsonb ->> 'photoData', '')) END AS "photoRevision",
            BTRIM(COALESCE(m.details_json::jsonb ->> 'writtenMessage', '')) <> '' AS "hasMessage",
-           m.created_at AS "createdAt",
+           m.created_at AS "createdAt", m.updated_at AS "updatedAt",
            m.details_json::jsonb ->> 'dateTaken' AS "dateTaken",
            m.details_json::jsonb ->> 'photoUploadedAt' AS "photoUploadedAt",
            (SELECT to_jsonb(mv) ->> 'uploaded_at' FROM moment_videos AS mv
@@ -132,7 +134,7 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
       )
     ORDER BY m.created_at DESC, m.id
     LIMIT ${familyActivity || ownerOnly ? 5 : searchTerm !== null ? 30 : null}
-  `) as AccessibleMoment[];
+  `) as AccessibleSharedMoment[];
 }
 
 export async function getAccessibleMoments(viewerId: string) {

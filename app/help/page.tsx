@@ -133,10 +133,11 @@ const guides = [
         ],
       },
       {
-        question: "How do I view or delete a published Moment?",
+        question: "How do I edit or delete a published Moment?",
         steps: [
           "Open Shared Moments from My Legacy or a visible Moment Maker profile and select a Moment's title or preview, or choose View Moment from its three-dot menu.",
-          "To delete your own Shared Moment, open its three-dot menu, choose Delete Moment, and confirm. Deletion is permanent. Published Shared Moments cannot currently be edited.",
+          "To edit your own Shared Moment, choose Edit Moment and update its title, story, or tags. Its audience and media stay the same.",
+          "To delete your own Shared Moment, open its three-dot menu, choose Delete Moment, and confirm. Deletion is permanent.",
           "To archive, restore, or permanently delete a whole Moment, open My Profile → Membership & Usage → Manage Content. Archiving hides its story and media and removes them from usage; restoring brings them back. Deletion cannot be undone.",
         ],
       },

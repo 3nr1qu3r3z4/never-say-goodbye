@@ -46,6 +46,17 @@ export default async function MomentPage({
         )}
         <h1 className="mt-8 break-words font-serif text-4xl text-white">{moment.title}</h1>
         <p className="mt-3 text-sm text-slate-400">By {moment.authorName}</p>
+        <p className="mt-2 text-sm text-slate-400">Last updated: {Number.isFinite(Date.parse(moment.updatedAt)) ? (
+          <time dateTime={moment.updatedAt}>
+            {new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(moment.updatedAt))} UTC
+          </time>
+        ) : "Date unavailable"}</p>
+        {moment.isAuthor && (
+          <Link href={`/moments/${encodeURIComponent(moment.id)}/edit`}
+            className="mt-4 inline-block text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline">
+            Edit Moment
+          </Link>
+        )}
         {moment.story && (
           <p className="mt-8 whitespace-pre-wrap break-words leading-7 text-slate-300">{moment.story}</p>
         )}

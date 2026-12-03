@@ -3,6 +3,78 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
+import { getAccessibleMoment } from "@/lib/moment-access";
+import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
+
+export type SharedMomentEditState = { error?: string; success?: string; version?: string };
+
+export async function saveSharedMoment(
+  state: SharedMomentEditState,
+  form: FormData,
+): Promise<SharedMomentEditState> {
+  const error = (message: string): SharedMomentEditState => ({ error: message, version: state.version });
+  const user = await getCurrentUser();
+  if (!user) return error("Sign in to edit a Moment.");
+
+  const id = form.get("id");
+  const version = form.get("version");
+  const rawTitle = form.get("title");
+  const rawStory = form.get("story");
+  const rawTags = form.get("tags");
+  if (typeof id !== "string" || !id.trim() || typeof version !== "string" || !version ||
+      typeof rawTitle !== "string" || typeof rawStory !== "string" || typeof rawTags !== "string" ||
+      !rawTitle.trim() || rawTitle.length > 200 || rawStory.length > 50_000 || rawTags.length > 2_000) {
+    return error("Check the title, story, and tags, then try again.");
+  }
+  const title = rawTitle.trim();
+  const story = rawStory.trim();
+  const tags = rawTags.trim();
+  const moment = await getAccessibleMoment(user.id, id, false);
+  if (!moment?.isAuthor) return error("This Moment is no longer available to edit.");
+  if (moment.updatedAt !== version) return error("This Moment changed elsewhere. Reload it before saving.");
+  if (!story && !moment.hasMessage && !moment.hasPhoto && !moment.hasAudio && !moment.hasVideo) {
+    return error("Keep a story, written message, photo, video, or audio in your Moment.");
+  }
+
+  const sql = getSql();
+  let updated: { updatedAt: string }[];
+  try {
+    const save = sql`
+      WITH stamp AS (SELECT clock_timestamp() AS value)
+      UPDATE moments AS m SET
+        title = ${title}, story = ${story}, tags = ${tags},
+        updated_at = to_char(
+          (CASE WHEN to_char(stamp.value AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = m.updated_at
+            THEN stamp.value + interval '1 microsecond' ELSE stamp.value END) AT TIME ZONE 'UTC',
+          'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+      FROM stamp
+      WHERE m.id = ${id} AND m.user_id = ${user.id} AND m.kind = 'shared'
+        AND m.archived_at IS NULL AND m.access_code_hash IS NULL AND m.updated_at = ${version}
+      RETURNING m.updated_at AS "updatedAt"
+    `;
+    if (process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
+      const [, rows] = await sql.transaction([
+        sql`SELECT enforce_membership_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb,
+          'edit', ${id}, ${null}, ${story}, 'keep', 'keep', 'keep')`,
+        save,
+      ]);
+      updated = rows as { updatedAt: string }[];
+    } else {
+      updated = await save as { updatedAt: string }[];
+    }
+  } catch (cause) {
+    const quotaError = membershipQuotaError(cause);
+    if (quotaError) return error(quotaError);
+    throw cause;
+  }
+  if (!updated.length) return error("This Moment changed or is no longer available. Reload it before saving.");
+
+  for (const path of ["/moments", "/moments-for-us", "/dashboard", "/legacy-tree",
+    "/my-profile/preview", "/search"]) revalidatePath(path);
+  revalidatePath("/moments/[id]", "page");
+  revalidatePath("/moment-maker/[id]", "page");
+  return { success: "Changes saved.", version: updated[0].updatedAt };
+}
 
 export async function deleteSharedMoment(momentId: string) {
   const user = await getCurrentUser();

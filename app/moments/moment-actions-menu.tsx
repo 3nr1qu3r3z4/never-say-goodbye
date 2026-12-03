@@ -104,6 +104,12 @@ export default function MomentActionsMenu({
             {source === "moment" ? "View Moment" : "View Honored Life"}
           </a>
           {isAuthor && source === "moment" && (
+            <a href={`/moments/${encodeURIComponent(momentId)}/edit`}
+              className="block rounded-lg px-4 py-3 text-sm text-slate-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]">
+              Edit Moment
+            </a>
+          )}
+          {isAuthor && source === "moment" && (
             <button
               type="button"
               onClick={() => {
