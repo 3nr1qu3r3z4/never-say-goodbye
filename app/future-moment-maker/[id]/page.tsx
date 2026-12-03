@@ -18,7 +18,7 @@ type FutureRecord = {
   createdAt: string;
   treeName: string | null;
 };
-type RelatedMoment = { id: string; title: string; kind: MomentKind; audience: Audience; hasAccessCode: boolean };
+type RelatedMoment = { id: string; title: string; story: string; tags: string; kind: MomentKind; audience: Audience; hasAccessCode: boolean; updatedAt: string };
 
 export default async function FutureMomentMakerRecord({
   params,
@@ -40,7 +40,7 @@ export default async function FutureMomentMakerRecord({
         AND f.status <> 'archived' AND f.archived_at IS NULL
     `,
     sql`
-      SELECT m.id, m.title, m.kind, m.audience, (m.access_code_hash IS NOT NULL) AS "hasAccessCode" FROM moments m
+      SELECT m.id, m.title, m.story, m.tags, m.kind, m.audience, m.updated_at AS "updatedAt", (m.access_code_hash IS NOT NULL) AS "hasAccessCode" FROM moments m
       JOIN future_moment_makers f ON f.id = m.future_moment_maker_id
       WHERE f.id = ${id} AND f.owner_user_id = ${user.id} AND m.user_id = ${user.id}
         AND f.status <> 'archived' AND f.archived_at IS NULL AND m.archived_at IS NULL
@@ -79,6 +79,15 @@ export default async function FutureMomentMakerRecord({
           {related.length ? <ul className="mt-4 space-y-3">{related.map((moment) => <li key={moment.id} className={`rounded-2xl border ${momentBorderClassName(moment.kind, moment.audience, moment.hasAccessCode)} bg-white/[0.03] p-5`}>
             <p className="break-words font-serif text-lg text-white">{moment.title}</p>
             <p className="mt-2 text-sm text-slate-400">{moment.kind.replaceAll("-", " ")}</p>
+            {moment.kind === "future-moment-maker" && <>
+              {moment.story && <p className="mt-4 whitespace-pre-wrap break-words text-slate-300">{moment.story}</p>}
+              {moment.tags && <p className="mt-3 break-words text-sm text-slate-400">Tags: {moment.tags}</p>}
+              <p className="mt-2 text-sm text-slate-400">Last updated: {Number.isFinite(Date.parse(moment.updatedAt)) ? (
+                <time dateTime={moment.updatedAt}>{new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(moment.updatedAt))} UTC</time>
+              ) : "Date unavailable"}</p>
+              {record.status === "awaiting-claim" && <Link href={`/future-moment-maker/${encodeURIComponent(id)}/edit/${encodeURIComponent(moment.id)}`}
+                className="mt-3 inline-block text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline">Edit Moment</Link>}
+            </>}
           </li>)}</ul> : <p className="mt-4 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-sm text-slate-400">No legacy moments are associated with this record yet.</p>}
         </section>
       </div>

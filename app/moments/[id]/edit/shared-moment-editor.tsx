@@ -2,12 +2,16 @@
 
 import { useActionState, useState } from "react";
 import { saveSharedMoment } from "@/app/actions/moments";
+import type { SharedMomentEditState } from "@/app/actions/moments";
 import type { AccessibleSharedMoment } from "@/lib/moment-access";
 
 type EditableMoment = Pick<AccessibleSharedMoment, "id" | "title" | "story" | "tags" | "updatedAt">;
 
-export default function SharedMomentEditor({ moment }: { moment: EditableMoment }) {
-  const [state, action, saving] = useActionState(saveSharedMoment, {});
+export default function SharedMomentEditor({ moment, saveAction = saveSharedMoment }: {
+  moment: EditableMoment;
+  saveAction?: (state: SharedMomentEditState, form: FormData) => Promise<SharedMomentEditState>;
+}) {
+  const [state, action, saving] = useActionState(saveAction, {});
   const [title, setTitle] = useState(moment.title);
   const [story, setStory] = useState(moment.story);
   const [tags, setTags] = useState(moment.tags);

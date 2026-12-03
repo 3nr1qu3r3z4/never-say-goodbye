@@ -137,6 +137,7 @@ const guides = [
         steps: [
           "Open Shared Moments from My Legacy or a visible Moment Maker profile and select a Moment's title or preview, or choose View Moment from its three-dot menu.",
           "To edit your own Shared Moment, choose Edit Moment and update its title, story, or tags. Its audience and media stay the same.",
+          "To edit a Future Moment, open its Future Moment Maker™ record and choose Edit Moment. You can update its title, story, and tags while the record is awaiting claim; after claim, its content is read-only.",
           "To delete your own Shared Moment, open its three-dot menu, choose Delete Moment, and confirm. Deletion is permanent.",
           "To archive, restore, or permanently delete a whole Moment, open My Profile → Membership & Usage → Manage Content. Archiving hides its story and media and removes them from usage; restoring brings them back. Deletion cannot be undone.",
         ],

@@ -56,6 +56,69 @@ async function assertWaiting(promise) {
   assert.equal(result, "waiting", "operation should wait for the other transaction's row lock");
 }
 
+test("Future Moment saves serialize with the Future Moment Maker's claim", {
+  skip: configured ? false : "Set CANNOT_OPEN_TEST_POSTGRES and CANNOT_OPEN_TEST_PG for isolated PostgreSQL.",
+  timeout: 60_000,
+}, async () => {
+  const { Client } = createRequire(import.meta.url)(process.env.CANNOT_OPEN_TEST_PG);
+  const clients = Array.from({ length: 2 }, () => new Client({ connectionString: process.env.CANNOT_OPEN_TEST_POSTGRES }));
+  const schema = `future_edit_test_${crypto.randomUUID().replaceAll("-", "")}`;
+  await Promise.all(clients.map((client) => client.connect()));
+  const [a, b] = clients;
+  try {
+    await a.query(`CREATE SCHEMA "${schema}"`);
+    await Promise.all(clients.map(async (client) => {
+      await client.query(`SET search_path TO "${schema}"`);
+      await client.query("SET statement_timeout = '10s'");
+    }));
+    for (const file of fs.readdirSync(path.join(root, "db", "migrations")).filter((name) => /^\d+_.+\.sql$/.test(name)).sort()) {
+      await a.query(fs.readFileSync(path.join(root, "db", "migrations", file), "utf8"));
+    }
+    await a.query(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      VALUES ('owner', 'owner@example.test', 'hash', 'Owner', 'Test', 'Owner', 'full-name', 'free', '2026', '2026');
+      INSERT INTO future_moment_makers (id, owner_user_id, name, relationship, created_at, updated_at)
+      VALUES ('claim-first', 'owner', 'Future', 'Child', '2026', '2026'),
+        ('edit-first', 'owner', 'Future', 'Child', '2026', '2026');
+      INSERT INTO moments (id, user_id, future_moment_maker_id, kind, title, story, audience, created_at, updated_at)
+      VALUES ('claim-first', 'owner', 'claim-first', 'future-moment-maker', 'Original', 'Story', 'private', '2026', 'v1'),
+        ('edit-first', 'owner', 'edit-first', 'future-moment-maker', 'Original', 'Story', 'private', '2026', 'v1');
+    `);
+    const build = (client) => {
+      const sql = dbAdapter(client);
+      const db = { getSql: () => sql };
+      return moduleFor("app\\actions\\moments.ts", {
+        "next/cache": { revalidatePath: () => {} }, "@/lib/auth": { getCurrentUser: async () => ({ id: "owner" }) },
+        "@/lib/db": db, "@/lib/moment-access": {},
+        "@/lib/future-moment-edit": moduleFor("lib\\future-moment-edit.ts", { "server-only": {}, "@/lib/db": db }),
+      });
+    };
+    const one = build(a), two = build(b);
+    const edit = (id) => form({ id, version: "v1", title: "Edited", story: "Story", tags: "new" });
+
+    await a.query("BEGIN");
+    await a.query("UPDATE future_moment_makers SET status = 'claimed' WHERE id = 'claim-first'");
+    const afterClaim = two.saveFutureMoment({}, edit("claim-first"));
+    await assertWaiting(afterClaim);
+    await a.query("COMMIT");
+    assert.ok((await afterClaim).error);
+    assert.equal((await a.query("SELECT title FROM moments WHERE id = 'claim-first'")).rows[0].title, "Original");
+
+    await a.query("BEGIN");
+    assert.ok((await one.saveFutureMoment({}, edit("edit-first"))).success);
+    const afterEdit = b.query("UPDATE future_moment_makers SET status = 'claimed' WHERE id = 'edit-first'");
+    await assertWaiting(afterEdit);
+    await a.query("COMMIT");
+    await afterEdit;
+    assert.equal((await b.query("SELECT title FROM moments WHERE id = 'edit-first'")).rows[0].title, "Edited");
+    assert.ok((await two.saveFutureMoment({}, edit("edit-first"))).error);
+  } finally {
+    await Promise.allSettled(clients.map((client) => client.query("ROLLBACK")));
+    await a.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await Promise.all(clients.map((client) => client.end()));
+  }
+});
+
 test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
   skip: configured ? false : "Set CANNOT_OPEN_TEST_POSTGRES and CANNOT_OPEN_TEST_PG for isolated PostgreSQL.",
   timeout: 60_000,

@@ -148,6 +148,7 @@ test("archive actions, visibility, usage and recovery preserve owned content", {
       "next/cache": { revalidatePath: () => {} },
       "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer } : null },
       "@/lib/db": dbImport, "@/lib/moment-access": access,
+      "@/lib/future-moment-edit": { getEditableFutureMoment: async () => null },
       "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
     });
 
