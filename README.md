@@ -562,6 +562,10 @@ Add new public, marketing, or example routes to the exclusions in
 The application uses Neon managed PostgreSQL for persistent data. It does not
 create a local data directory or write account data to the app filesystem.
 
+The migration sequence below is for a new, empty database. For an existing
+database, check its actual schema and migration history before applying any
+migration. In particular, do not apply migration 029 to production.
+
 1. Create a PostgreSQL database with Neon and copy its pooled connection string.
 2. Set `DATABASE_URL` in the shell where you will run the migration, or use the
    Neon SQL Editor directly:
@@ -720,10 +724,15 @@ create a local data directory or write account data to the app filesystem.
    database where you ran the migration.
 4. Redeploy after setting or changing Vercel environment variables.
 
-All migrations are idempotent and record their application in
-`schema_migrations`. [`db/schema.sql`](./db/schema.sql) is the standalone
-bootstrap copy of the current schema; use all versioned migrations above for
-an existing database. There is no automatic migration runner in the
+Most migrations record their application in `schema_migrations`; migration 028
+does not write a marker, so its schema effects must be verified separately.
+Production is an intentional historical exception for migration 029: it was not
+applied and its marker must not be backfilled. The active successor transfer
+workflow uses the separate schema introduced by migration 035. Do not apply 029
+to production to make its migration ledger appear continuous.
+[`db/schema.sql`](./db/schema.sql) is the standalone bootstrap copy for a new,
+empty database, not a way to repair or mark migrations on an existing database.
+There is no automatic migration runner in the
 application, so SQL must be applied to Neon before database-backed features
 can use new schema changes. The initial migration creates
 `users`, `sessions`, `legacy_trees`, `legacy_tree_members`, `connected_lives`,
