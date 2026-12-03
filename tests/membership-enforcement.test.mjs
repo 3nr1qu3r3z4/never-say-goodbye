@@ -307,17 +307,19 @@ test("signup enrolls only new accounts after the family-audience rollout is enab
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
       "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
       "@/lib/account-validation": load("lib\\account-validation.ts", {}),
+      "@/lib/family-calendar": load("lib\\family-calendar.ts", {}),
     }, env);
-    async function signup(username) {
+    async function signup(username, birthday = "") {
       const form = new FormData();
       for (const [key, value] of Object.entries({
         firstName: "Jane", lastName: "Doe", email: `${username}@example.test`, username,
         password: "password1", confirmPassword: "password1", displayStyle: "full-name",
         membership: "free", discoverability: "private", visibilityAcknowledgment: "on", terms: "on",
       })) form.set(key, value);
+      form.set("birthDate", birthday);
       await assert.rejects(actions.signupAction({}, form), /redirect/);
     }
-    await signup("beta_user");
+    await signup("beta_user", "2000-02-29");
     env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED = "true";
     await signup("launch_user");
     const rows = (await db.query(`
@@ -328,6 +330,22 @@ test("signup enrolls only new accounts after the family-audience rollout is enab
       { username: "beta_user", status: null },
       { username: "launch_user", status: "not-grandfathered" },
     ]);
+    const birthdays = (await db.query(`SELECT username, birth_date::text AS birthday,
+      share_birthday, share_birthday_year FROM users ORDER BY username`)).rows;
+    assert.deepEqual(birthdays, [
+      { username: "beta_user", birthday: "2000-02-29", share_birthday: true, share_birthday_year: false },
+      { username: "launch_user", birthday: null, share_birthday: false, share_birthday_year: false },
+    ]);
+    const [owner] = (await db.query("SELECT id FROM users WHERE username = 'beta_user'")).rows;
+    const [viewer] = (await db.query("SELECT id FROM users WHERE username = 'launch_user'")).rows;
+    const [tree] = (await db.query("SELECT id FROM legacy_trees WHERE owner_user_id = $1", [owner.id])).rows;
+    await db.query("INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at) VALUES ($1, $2, 'member', '2026')", [tree.id, viewer.id]);
+    const calendar = load("lib\\family-calendar-data.ts", { "server-only": {}, "@/lib/db": { getSql: () => sql } });
+    const ownBirthday = (await calendar.getCalendarEvents(owner.id, tree.id)).find((event) => event.id === `birthday:${owner.id}`);
+    const familyBirthday = (await calendar.getCalendarEvents(viewer.id, tree.id)).find((event) => event.id === `birthday:${owner.id}`);
+    assert.equal(ownBirthday.title, "Jane Doe Birthday");
+    assert.equal(ownBirthday.date, "2000-02-29");
+    assert.equal(familyBirthday.date, "--02-29");
   } finally {
     await db.close();
   }

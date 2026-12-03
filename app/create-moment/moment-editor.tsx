@@ -29,6 +29,8 @@ import { getMomentVideoFormat, MAX_MOMENT_VIDEO_BYTES } from "@/lib/moment-video
 import { beginMomentAudioUpload, completeMomentAudioUpload } from "@/lib/moment-audio-actions";
 import { getMomentAudioFormat, MAX_MOMENT_AUDIO_BYTES } from "@/lib/moment-audio";
 import { formatTimeCapsuleInstant, timeCapsuleDelayMinutes, type DelayUnit } from "@/lib/time-capsule-schedule";
+import MoreMomentsOptions from "@/app/more-moments-options";
+import type { MembershipPlan } from "@/lib/membership-plans";
 
 const popularDelays: { label: string; amount: string; unit: DelayUnit; minutes: string }[] = [
   { label: "15 Min", amount: "15", unit: "minutes", minutes: "15" },
@@ -144,6 +146,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
   const [recipientSearchError, setRecipientSearchError] = useState("");
   const [previewNow, setPreviewNow] = useState<number | null>(null);
   const [sendFeedback, setSendFeedback] = useState<"sent" | "awaiting-claim" | "failed" | "uncertain" | null>(null);
+  const [videoLimitPlan, setVideoLimitPlan] = useState<MembershipPlan["id"] | null>(null);
   const editorVisible = useRef(false);
   const resetAfterSend = useRef(false);
   const momentConfig = config[kind];
@@ -300,7 +303,10 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
 
   function toggleContent(content: ContentKind) {
     if (content === "photo") setPhotoError("");
-    if (content === "video") setVideoError("");
+    if (content === "video") {
+      setVideoError("");
+      setVideoLimitPlan(null);
+    }
     if (content === "voice") setAudioError("");
     setDraft((current) => {
       const removing = current.content.includes(content);
@@ -353,6 +359,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
         setIsVideoUploading(true);
         setVideoProgress(0);
         setVideoError("");
+        setVideoLimitPlan(null);
         setDraft((current) => {
           const attachmentNames = { ...current.attachmentNames };
           delete attachmentNames.video;
@@ -362,6 +369,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
         if (!file.size || file.size > MAX_MOMENT_VIDEO_BYTES) throw new Error("Choose a video up to 100 MiB.");
         const reservation = await beginMomentVideoUpload(file.name, file.size);
         if ("error" in reservation) throw new Error(reservation.error);
+        setVideoLimitPlan(reservation.videoLimitPlan);
         await upload(reservation.pathname, file, {
           access: "private",
           handleUploadUrl: "/api/moment-video-upload",
@@ -720,6 +728,13 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   )}
                   {option.value === "video" && uploadedMediaEnabled && (
                     <p className="mt-2 text-xs text-slate-400">MP4, MOV, or M4V, up to 100 MiB. Playback depends on your browser and video codec.</p>
+                  )}
+                  {option.value === "video" && videoLimitPlan && (
+                    <div role="alert" className="mt-3 rounded-xl border border-[color:var(--nsg-accent)]/30 bg-white/[0.03] p-4 text-sm leading-6 text-slate-300">
+                      <p className="mb-3 font-semibold text-white">You&apos;ve reached your video limit.</p>
+                      <p className="mb-3">You can still save this video as a draft, but publishing another video exceeds your current allowance.</p>
+                      <MoreMomentsOptions plan={videoLimitPlan} />
+                    </div>
                   )}
                   {option.value === "video" && isVideoUploading && (
                     <p className="mt-2 text-xs text-slate-400" role="status">Uploading video: {videoProgress}%</p>

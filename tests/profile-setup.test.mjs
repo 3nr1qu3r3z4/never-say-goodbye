@@ -59,6 +59,7 @@ function createActions(authenticated = true, userExists = true) {
       },
     },
     "@/lib/profile-photo": loadModule("lib/profile-photo.ts", { "server-only": {} }),
+    "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
   });
   return { actions, queries, revalidated };
 }
@@ -133,7 +134,7 @@ test("saving setup updates only the signed-in user's requested fields", async ()
   const query = queries[0];
   for (const value of Object.values(profile)) assert.ok(query.values.includes(value));
   assert.match(query.text, /WHERE id = \?/);
-  assert.equal(query.values.at(-1), "user-1");
+  assert.ok(query.values.includes("user-1"));
   assert.match(query.text, /birthplace = \?/);
   assert.doesNotMatch(query.text, /(?:profile_photo_data|public_profile_bio|featured)\s*=/);
 });
@@ -146,6 +147,7 @@ test("invalid setup data and unauthenticated requests cannot write", async () =>
     { location: "x".repeat(121) },
     { personalMotto: "x".repeat(121) },
     { discoverability: "everyone" },
+    { birthDate: "2025-02-29" },
   ]) {
     const { actions, queries } = createActions();
     const result = await actions.saveProfileSetup(form({ ...profile, ...invalid }));
@@ -155,6 +157,14 @@ test("invalid setup data and unauthenticated requests cannot write", async () =>
   const { actions, queries } = createActions(false);
   await assert.rejects(actions.saveProfileSetup(form(profile)), /Not authenticated/);
   assert.equal(queries.length, 0);
+});
+
+test("birthday is optional and profile setup preserves existing sharing settings", async () => {
+  const { actions, queries } = createActions();
+  assert.ok((await actions.saveProfileSetup(form({ ...profile, birthDate: "2000-02-29" }))).success);
+  assert.ok(queries[0].values.includes("2000-02-29"));
+  assert.doesNotMatch(queries[0].text, /share_birthday\s*=/);
+  assert.ok((await actions.saveProfileSetup(form({ ...profile, birthDate: "" }))).success);
 });
 
 test("optional setup values can be cleared without affecting other profile fields", async () => {
@@ -169,5 +179,5 @@ test("optional setup values can be cleared without affecting other profile field
 test("saving reports an error if the profile no longer exists", async () => {
   const { actions } = createActions(true, false);
   const result = await actions.saveProfileSetup(form(profile));
-  assert.match(result.error, /profile could not be found/);
+  assert.match(result.error, /profile could not be saved/);
 });

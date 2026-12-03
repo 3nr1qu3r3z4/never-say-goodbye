@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { getMomentVideoFormat, MAX_MOMENT_VIDEO_BYTES } from "@/lib/moment-video";
 import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
+import { getUsageReport } from "@/lib/entitlements";
 
 export async function beginMomentVideoUpload(filename: string, size: number) {
   const user = await getCurrentUser();
@@ -19,6 +20,10 @@ export async function beginMomentVideoUpload(filename: string, size: number) {
     return { error: "Choose a video up to 100 MiB." };
   }
 
+  const report = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true"
+    ? await getUsageReport(user.id) : null;
+  const videoLimitPlan = report?.videos.kind === "total" && report.videos.total.wouldExceedOnAdd
+    ? report.plan : null;
   const id = randomUUID();
   const pathname = `moment-videos/${id}.${format.extension}`;
   const sql = getSql();
@@ -26,7 +31,7 @@ export async function beginMomentVideoUpload(filename: string, size: number) {
     INSERT INTO moment_videos (id, user_id, pathname, filename, content_type, size_bytes, state)
     VALUES (${id}, ${user.id}, ${pathname}, ${filename}, ${format.contentType}, ${size}, 'pending')
   `;
-  return { id, pathname, contentType: format.contentType };
+  return { id, pathname, contentType: format.contentType, videoLimitPlan };
 }
 
 export async function completeMomentVideoUpload(id: string) {

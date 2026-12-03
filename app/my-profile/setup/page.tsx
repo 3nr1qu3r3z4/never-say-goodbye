@@ -18,7 +18,8 @@ export default async function ProfileSetupPage() {
     SELECT display_name AS "displayName", discoverability,
            descriptor_one AS "descriptorOne", descriptor_two AS "descriptorTwo",
            descriptor_three AS "descriptorThree", COALESCE(birthplace, '') AS birthplace,
-           COALESCE(location, '') AS location, COALESCE(personal_motto, '') AS "personalMotto"
+           COALESCE(location, '') AS location, COALESCE(personal_motto, '') AS "personalMotto",
+           COALESCE(birth_date::text, '') AS "birthDate"
     FROM users WHERE id = ${user.id}
     LIMIT 1
   `) as ProfileSetup[];

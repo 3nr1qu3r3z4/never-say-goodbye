@@ -9,6 +9,7 @@ import FamilyEventDialog, { openFamilyEvent } from "@/app/family-event-dialog";
 import type { CalendarEvent, FamilyEventTarget, FamilyEventUpdate } from "@/lib/family-calendar";
 import type { FamilyFeedActivity } from "@/lib/family-activity";
 import FamilyShoutOut from "@/app/family-shout-out";
+import ViewedFamilyActivity from "@/app/viewed-family-activity";
 
 type FeedData = Extract<Awaited<ReturnType<typeof loadFamilyFeed>>, { trees: unknown }>;
 type FeedTarget = { treeId: string | null; bulletinId: string | null };
@@ -31,6 +32,8 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false }: 
   const requestId = useRef(0);
   const lastTreeId = useRef<string | null>(null);
   const activityRevision = useRef<string | null>(null);
+  const calendarDate = useRef(new Date().toISOString().slice(0, 10));
+  const reloadCalendar = useRef<(treeId: string | null) => void>(() => {});
   const [unreadCount, setUnreadCount] = useState<number | null>(null);
   const [unreadActivity, setUnreadActivity] = useState<FamilyFeedActivity[]>([]);
   const [activityError, setActivityError] = useState(false);
@@ -61,6 +64,11 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false }: 
         setUnreadCount(data.count);
         setUnreadActivity(data.activity);
         setActivityError(false);
+        const today = new Date().toISOString().slice(0, 10);
+        if (calendarDate.current !== today) {
+          calendarDate.current = today;
+          if (dialogRef.current?.open) reloadCalendar.current(lastTreeId.current);
+        }
         if (pathname === "/dashboard" && (changed || initialUnread)) router.refresh();
       } catch (error) {
         if (!active || current !== request) return;
@@ -107,6 +115,10 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false }: 
       if (request === requestId.current) setLoading(false);
     }
   }, [preferOwnedTree]);
+
+  useEffect(() => {
+    reloadCalendar.current = (treeId) => { void load(treeId); };
+  }, [load]);
 
   const open = useCallback((treeId: string | null, bulletinId: string | null = null) => {
     setTarget(bulletinId);
@@ -190,10 +202,10 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false }: 
           className="mt-4 inline-flex min-h-11 items-center rounded-full border border-[color:var(--nsg-accent)]/60 px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
           View My Legacy™
         </Link>
-        {unreadActivity.length > 0 && <section className="mt-6" aria-labelledby="family-feed-new">
+        {unreadActivity.some((item) => item.type !== "family_calendar_event") && <section className="mt-6" aria-labelledby="family-feed-new">
           <h3 id="family-feed-new" className="font-serif text-xl text-white">New Family Activity</h3>
           <ul className="mt-3 space-y-3">
-            {unreadActivity.map((item) => <li key={item.id} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-4 text-sm">
+            {unreadActivity.filter((item) => item.type !== "family_calendar_event").map((item) => <li key={item.id} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-4 text-sm">
               <p>{item.type === "cannot_open_until_received" ? "Someone left you a Cannot Open Until™ Moment"
                 : item.type === "personal_moment_received" ? <Link href={`/personal-moments/${encodeURIComponent(item.entityId)}`}
                   prefetch={false} onClick={() => dialogRef.current?.close()} className="underline">Someone sent you a Personal Moment</Link>
@@ -224,6 +236,19 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false }: 
         ) : data && (
           data.selectedTreeId ? (
             <>
+              {data.todayEvents.length > 0 && <section className="mt-6" aria-labelledby="family-feed-today">
+                <h3 id="family-feed-today" className="font-serif text-xl text-white">Today&apos;s Family Calendar</h3>
+                <p className="mt-2 text-sm text-slate-400">Today has special meaning for someone in your circle.</p>
+                <ul className="mt-3 space-y-3">
+                  {data.todayEvents.map((event) => <li key={event.occurrenceKey} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-4 text-sm">
+                    <ViewedFamilyActivity notificationId={unreadActivity.find((item) => item.type === "family_calendar_event" && item.entityId === event.occurrenceKey)?.id ?? null}>
+                      <p>{event.title}</p>
+                      <button type="button" className="mt-3 min-h-11 underline"
+                        onClick={() => openFamilyEvent({ treeId: event.treeId, eventId: event.id, date: event.date })}>View Event</button>
+                    </ViewedFamilyActivity>
+                  </li>)}
+                </ul>
+              </section>}
               <section className="mt-6" aria-labelledby="family-feed-updates">
                 <h3 id="family-feed-updates" className="font-serif text-xl text-white">Family Updates</h3>
                 {data.updates.length ? <ol className="mt-3 space-y-3">

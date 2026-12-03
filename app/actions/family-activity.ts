@@ -12,7 +12,8 @@ export async function markFamilyFeedActivityRead(notificationId: string) {
     throw new Error("Invalid family activity.");
   }
   const eligible = await getUnreadFamilyFeedActivity(user.id);
-  if (!eligible.some((item) => item.id === notificationId)) return;
+  const item = eligible.find((activity) => activity.id === notificationId);
+  if (!item) return;
   const sql = getSql();
   await sql`
     UPDATE notifications n SET read_at = clock_timestamp()::text, updated_at = clock_timestamp()::text
@@ -25,6 +26,10 @@ export async function markFamilyFeedActivityRead(notificationId: string) {
         SELECT 1 FROM family_event_updates e JOIN legacy_tree_members member
           ON member.tree_id = e.tree_id AND member.user_id = ${user.id}
         WHERE n.related_entity_type = 'family_event_update' AND e.id = n.related_entity_id))
+      OR (n.type = 'family_calendar_event' AND n.related_entity_type = 'family_calendar_occurrence'
+        AND n.related_entity_id = ${item.entityId} AND EXISTS (
+          SELECT 1 FROM legacy_trees tree JOIN legacy_tree_members member ON member.tree_id = tree.id
+          WHERE tree.id = ${item.treeId} AND tree.owner_user_id = ${user.id} AND member.user_id = ${user.id}))
       OR (n.type = 'personal_moment_received' AND n.related_entity_type = 'moment'
         AND EXISTS (SELECT 1 FROM moments m WHERE m.id = n.related_entity_id
           AND m.user_id = n.actor_user_id AND personal_moment_recipient_has_access(m.id, ${user.id})))

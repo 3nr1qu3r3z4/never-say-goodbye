@@ -552,7 +552,7 @@ test("calendar forms explain sync, privacy, and full-date requirements", () => {
   const sync = renderToStaticMarkup(React.createElement(forms.ImportDates, { treeId: "tree" }));
   assert.match(sync, /Enable Family Date Sync/);
   const sharing = renderToStaticMarkup(React.createElement(forms.ProfileDates, { profile: {} }));
-  assert.match(sharing, /private until you choose to share/);
+  assert.match(sharing, /Choose whether to share it with tree members and whether they can see the year/);
   assert.match(sharing, /birth year alone cannot appear on the calendar/);
   const shoutOut = renderToStaticMarkup(React.createElement(forms.BulletinForm, { treeId: "tree" }));
   assert.match(shoutOut, /What&#x27;s happening with the family today\?/);
@@ -684,7 +684,7 @@ test("calendar defaults Family Feed to the owned tree without changing other fee
       getFamilyEventUpdates: async () => [],
     },
     "@/lib/tree-milestones-data": {},
-    "@/lib/family-activity": { getUnreadFamilyFeedActivity: async () => [] },
+    "@/lib/family-activity": { getUnreadFamilyFeedActivity: async () => [], getTodayFamilyCalendarEvents: async () => [] },
   });
   assert.equal((await actions.loadFamilyFeed(null)).selectedTreeId, "joined");
   assert.equal((await actions.loadFamilyFeed(null, true)).selectedTreeId, "owned");
@@ -696,7 +696,7 @@ test("calendar defaults Family Feed to the owned tree without changing other fee
 
 test("family feed opens linked shout-outs and updates, switches trees, refreshes, and ignores stale loads", async () => {
   const states = [], refs = [], effects = [], pending = [], listeners = {};
-  let stateIndex = 0, refIndex = 0, controls = [], refreshes = 0, scrolled = "", openedEvent;
+  let stateIndex = 0, refIndex = 0, controls = [], refreshes = 0, scrolled = "", openedEvent, viewedId;
   const dialog = { open: false, showModal() { this.open = true; }, close() { this.open = false; } };
   const react = {
     useState(initial) {
@@ -734,6 +734,7 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
     "@/app/family-event-dialog": { default: () => null, openFamilyEvent: (event) => { openedEvent = event; } },
     "@/app/family-shout-out": { default: ({ bulletin }) => React.createElement("li", null, bulletin.authorName,
       React.createElement("time", { dateTime: bulletin.createdAt }), bulletin.message) },
+    "@/app/viewed-family-activity": { default: ({ children, notificationId }) => { viewedId = notificationId; return children; } },
   }, {
     window: windowMock,
     document: { getElementById: (id) => ({ scrollIntoView: () => { scrolled = id; } }) },
@@ -743,25 +744,29 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
     stateIndex = 0; refIndex = 0; controls = []; effects.length = 0;
     return renderToStaticMarkup(feed.default({}));
   };
-  const data = (selectedTreeId, bulletins = [], updates = []) => ({
-    trees: [{ id: "one", name: "One" }, { id: "two", name: "Two" }], selectedTreeId, bulletins, updates,
+  const data = (selectedTreeId, bulletins = [], updates = [], todayEvents = []) => ({
+    trees: [{ id: "one", name: "One" }, { id: "two", name: "Two" }], selectedTreeId, bulletins, updates, todayEvents,
   });
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   render();
-  effects[1]();
+  effects[2]();
   assert.equal(dialog.open, true);
   assert.equal(pending[0].tree, "one");
+  states[1] = [{ id: "calendar-notification", type: "family_calendar_event", entityId: "occurrence" }];
   pending[0].resolve(data("one", [{ id: "note", authorName: "Enrique", createdAt: "2026-11-19T19:21:00Z", message: "Hello family" }], [
     { id: "update", treeId: "two", treeName: "Two", eventId: "event:1", date: "2026-12-01",
       title: "Reunion", authorName: "Courtney", createdAt: "2026-11-20T19:21:00Z", message: "Bring cake" },
-  ]));
+  ], [{ id: "event:today", treeId: "one", date: "2026-12-01", title: "Family Reunion", occurrenceKey: "occurrence" }]));
   await settle();
   let html = render();
-  effects[2]();
+  effects[3]();
   assert.equal(scrolled, "bulletin-note");
   assert.match(html, /Enrique[\s\S]*?dateTime="2026-11-19T19:21:00Z"[\s\S]*?Hello family/);
   assert.match(html, /href="\/dashboard"[^>]*>View My Legacy™<\/a>/);
   assert.match(html, /Family Updates[\s\S]*Courtney updated Reunion\.[\s\S]*Bring cake[\s\S]*View Event/);
+  assert.match(html, /Today&#x27;s Family Calendar[\s\S]*Today has special meaning for someone in your circle\.[\s\S]*Family Reunion[\s\S]*View Event/);
+  assert.equal(viewedId, "calendar-notification");
+  assert.doesNotMatch(html, /New Family Activity/);
   assert.ok(html.indexOf("Family Updates") < html.indexOf("Recent Family Shout-Outs"));
   controls.find((control) => control.type === "button" && control["aria-label"] === "View Event: Reunion").onClick();
   assert.equal(openedEvent.treeId, "two");
@@ -834,6 +839,7 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
     "@/app/family-calendar/calendar-forms": { BulletinForm: () => null },
     "@/app/family-event-dialog": { default: () => null, openFamilyEvent() {} },
     "@/app/family-shout-out": { default: () => null },
+    "@/app/viewed-family-activity": { default: ({ children }) => children },
   }, {
     window: { setInterval: () => 1, clearInterval() {}, addEventListener: (name, fn) => { listeners[name] = fn; }, removeEventListener() {} },
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
@@ -869,6 +875,56 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
   listeners.focus();
   await new Promise((resolve) => setImmediate(resolve));
   assert.match(render(), /Updates unavailable/);
+  cleanup();
+});
+
+test("an open Family Feed refreshes today's calendar items when the UTC date changes", async () => {
+  const states = [], refs = [], effects = [], listeners = [];
+  let stateIndex = 0, refIndex = 0, day = "2026-03-10T23:59:00Z", loads = 0;
+  const dialog = { open: true };
+  class Clock extends Date {
+    constructor(...args) { super(...(args.length ? args : [day])); }
+  }
+  const react = {
+    useState(initial) {
+      const index = stateIndex++;
+      if (!(index in states)) states[index] = initial;
+      return [states[index], (value) => { states[index] = value; }];
+    },
+    useRef(initial) {
+      const index = refIndex++;
+      if (!(index in refs)) refs[index] = { current: index === 0 ? dialog : initial };
+      return refs[index];
+    },
+    useCallback: (callback) => callback,
+    useEffect: (effect) => { effects.push(effect); },
+  };
+  const component = loadModule("app/family-feed.tsx", {
+    react, "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ children }) => children },
+    "next/navigation": { usePathname: () => "/", useRouter: () => ({ refresh() {} }) },
+    "@/app/actions/family-calendar": { loadFamilyFeed: async () => {
+      loads++;
+      return { trees: [], selectedTreeId: null, bulletins: [], updates: [], todayEvents: [] };
+    } },
+    "@/app/family-calendar/calendar-forms": { BulletinForm: () => null },
+    "@/app/family-event-dialog": { default: () => null, openFamilyEvent() {} },
+    "@/app/family-shout-out": { default: () => null },
+    "@/app/viewed-family-activity": { default: ({ children }) => children },
+  }, {
+    Date: Clock,
+    window: { setInterval: (fn) => { listeners.push(fn); return 1; }, clearInterval() {}, addEventListener() {}, removeEventListener() {} },
+    document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
+    fetch: async () => ({ ok: true, json: async () => ({ count: 0, revision: "", activity: [] }) }),
+  }).default;
+  renderToStaticMarkup(component({}));
+  effects[1]();
+  const cleanup = effects[0]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(loads, 0);
+  day = "2026-03-11T00:00:00Z";
+  await listeners[0]();
+  assert.equal(loads, 1);
   cleanup();
 });
 
@@ -1154,8 +1210,14 @@ test("family calendar authorization, consent and live imports in disposable Post
     assert.ok((await actions.saveCalendarProfile({}, form({
       birthDate: "1982-02-01", shareBirthday: "on", shareAnniversary: "on", shareMilestones: "on",
     }))).success);
+    assert.equal((await data.getCalendarEvents("owner", "tree")).find((event) => event.id === "birthday:member").date, "--02-01");
+    assert.equal((await data.getCalendarEvents("member", "tree")).find((event) => event.id === "birthday:member").date, "1982-02-01");
     assert.ok((await addMilestone({ month: "2", day: "1" })).error);
     assert.ok((await treeActions.saveMilestoneAdminConsent({}, form({ treeId: "tree", allow: "on" }))).success);
+    currentUser = "owner";
+    assert.equal((await data.getEditableCalendarSources("owner", "tree")).some((record) => record.type === "user"), false);
+    assert.ok((await save("user", "member", "1982-02-02")).error);
+    currentUser = "member";
     assert.ok((await actions.saveCalendarReminders({}, form({ dayOf: "on", oneWeek: "on" }))).success);
     const prefs = await data.getCalendarSettings("member");
     assert.equal(prefs.reminders.dayOf, true);
@@ -1166,6 +1228,9 @@ test("family calendar authorization, consent and live imports in disposable Post
     assert.equal(updatedPrefs.reminders.dayOf, false);
     assert.equal(updatedPrefs.reminders.oneMonth, true);
     assert.equal((await data.getCalendarSettings("owner")).reminders.oneMonth, false);
+    assert.ok((await actions.saveCalendarProfile({}, form({
+      birthDate: "1982-02-01", shareBirthday: "on", birthdayVisibility: "full", shareAnniversary: "on", shareMilestones: "on",
+    }))).success);
     currentUser = "owner";
     assert.equal((await data.getEditableCalendarSources("owner", "tree")).find((record) => record.type === "user").firstDate, "1982-02-01");
     assert.ok((await save("user", "member", "1982-02-02")).success);

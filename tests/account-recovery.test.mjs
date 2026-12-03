@@ -198,6 +198,7 @@ test("existing email and new username both work as login identifiers", async () 
         verifySecret: async (password, hash) => password === "password" && hash === "stored",
       },
       "@/lib/account-validation": validation,
+      "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
       "@/lib/site-analytics": { attributeSignup: async () => {} },
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
       "@/lib/start-page": { getUserStartPage: async () => enabled ? "/moments-for-us" : "/dashboard" },

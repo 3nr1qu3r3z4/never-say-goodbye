@@ -36,6 +36,7 @@ test("signup requires terms and the existing visibility agreement on the server"
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
     "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
     "@/lib/account-validation": loadModule("lib/account-validation.ts"),
+    "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
   });
   const data = new FormData();
   for (const [key, value] of Object.entries({

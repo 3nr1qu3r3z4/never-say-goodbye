@@ -185,6 +185,13 @@ export default function SignupForm() {
             </div>
           </section>
 
+          <section aria-labelledby="birthday-heading" className="border-t border-[color:var(--nsg-border)]/10 pt-7">
+            <h2 id="birthday-heading" className="font-serif text-xl text-white sm:text-2xl">Include your birthday on the family calendar</h2>
+            <label htmlFor="birth-date" className="mt-4 mb-2 block text-sm text-slate-300">Birthday <span className="text-slate-500">(optional)</span></label>
+            <input id="birth-date" name="birthDate" type="date" min="1000-01-01" autoComplete="bday" className={inputClassName} />
+            <p className="mt-2 text-sm text-slate-400">Your birthday can be added to your Family Calendar so family members never miss the occasion. Your birth year stays private unless you choose to share it.</p>
+          </section>
+
           <section
             aria-labelledby="display-name-heading"
             className="border-t border-[color:var(--nsg-border)]/10 pt-7"

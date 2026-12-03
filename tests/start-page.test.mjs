@@ -138,6 +138,7 @@ test("start pages persist per account, enforce valid values, and route sign-ins"
       "@/lib/db": { getSql: () => async () => [{ id: "alice", passwordHash: "hash" }] },
       "@/lib/password": { hashSecret: async () => "", verifySecret: async () => true },
       "@/lib/account-validation": loadModule("lib/account-validation.ts", {}),
+      "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
       "@/lib/site-analytics": { attributeSignup: async () => {} },
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
       "@/lib/start-page": pages,

@@ -351,6 +351,8 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
     } },
     "@/lib/admin": { isFounder: () => founder },
     "@/lib/account-data": { getDashboardData: async () => data },
+    "@/lib/birthday-reminder": { shouldRemindAboutBirthday: async () => Boolean(preview.birthdayReminder) },
+    "@/app/actions/birthday-reminder": { dismissBirthdayReminder: async () => {} },
     "@/lib/moment-access": { getRecentOwnMoments: async (id) => {
       assert.equal(id, "owner");
       return preview.ownMoments ?? [];
@@ -389,6 +391,16 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
   }).default;
   return () => page({ searchParams: Promise.resolve({}) });
 }
+
+test("birthday reminder is optional and provides a dismissal and profile link", async () => {
+  const data = { counts: { sharedMoments: 0, personalMoments: 0, connectedLives: 0, newLivesRequests: 0,
+    futureMomentMakers: 0, drafts: 0 }, recentActivity: [] };
+  const page = loadDashboard(data, false, [], [], { birthdayReminder: true });
+  const html = renderToStaticMarkup(await page());
+  assert.match(html, /Help everyone celebrate your special day/);
+  assert.match(html, /href="\/my-profile\/setup"[^>]*>Add Birthday/);
+  assert.match(html, /Remind Me Later/);
+});
 
 test("dashboard omits Legacy Reflection while keeping the welcome and profile links", async () => {
   const data = { counts: { sharedMoments: 1, personalMoments: 0, connectedLives: 0, newLivesRequests: 0,
@@ -926,6 +938,10 @@ test("migration, shared tags, privacy and future-record authorization in disposa
     assert.equal(alice.ownTags[0].label, "Teacher");
     currentUser = "alice";
     await db.exec(`INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at) VALUES ('tree', 'bob', 'member', '${now}')`);
+    renderToStaticMarkup(await page());
+    bob = captured.connections.find((item) => item.id === "pending");
+    assert.equal(bob.birthYear, null);
+    await db.exec("UPDATE users SET share_birthday_year = TRUE WHERE id = 'bob'");
     renderToStaticMarkup(await page());
     bob = captured.connections.find((item) => item.id === "pending");
     assert.equal(bob.birthYear, 1980);

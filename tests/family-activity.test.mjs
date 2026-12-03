@@ -10,17 +10,106 @@ import * as crypto from "node:crypto";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-function load(file, dependencies) {
+function load(file, dependencies, globals = {}) {
   const code = ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText;
   const exports = {};
-  vm.runInNewContext(code, { exports, Response, console, require: (name) => {
+  vm.runInNewContext(code, { exports, Response, console, ...globals, require: (name) => {
     if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
     return dependencies[name];
   } });
   return exports;
 }
+
+test("calendar occurrences use existing unread activity and remain scoped, deduplicated and read per viewer", {
+  skip: process.env.CANNOT_OPEN_TEST_PGLITE ? false : "Set CANNOT_OPEN_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.CANNOT_OPEN_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    const migration = fs.readFileSync(path.join(root, "db", "migrations", "056_family_calendar_feed_activity.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at, birth_date, share_birthday)
+      VALUES ('owner', 'owner@example.test', 'hash', 'Owner', 'Test', 'Owner', 'full-name', 'free', '2026', '2026', '2000-03-10', true),
+        ('member', 'member@example.test', 'hash', 'Member', 'Test', 'Member', 'full-name', 'free', '2026', '2026', NULL, false),
+        ('other', 'other@example.test', 'hash', 'Other', 'Test', 'Other', 'full-name', 'free', '2026', '2026', NULL, false);
+      INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+      VALUES ('tree', 'owner', 'Family', '2026', '2026'), ('other-tree', 'other', 'Other', '2026', '2026');
+      INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at) VALUES
+        ('tree', 'owner', 'owner', '2026'), ('tree', 'member', 'member', '2026'),
+        ('other-tree', 'other', 'owner', '2026'), ('other-tree', 'owner', 'member', '2026');
+      INSERT INTO family_calendar_events (id, tree_id, creator_user_id, title, event_date, repeats_yearly) VALUES
+        ('reunion', 'tree', 'owner', 'Family Reunion', '2026-03-10', false),
+        ('passing', 'tree', 'owner', 'Enrique Reza Sr. Passing Anniversary', '2000-03-10', true),
+        ('meeting', 'tree', 'owner', 'First Day We Met', '2026-03-10', false),
+        ('recovery', 'tree', 'owner', 'Recovery Day', '2026-03-10', false),
+        ('tomorrow', 'tree', 'owner', 'Tomorrow', '2026-03-11', false),
+        ('foreign', 'other-tree', 'other', 'Other family', '2026-03-10', false);
+    `);
+    const sql = async (strings, ...values) => {
+      const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
+      return (await db.query(text, values)).rows;
+    };
+    const calendar = load("lib/family-calendar.ts", {});
+    const data = load("lib/family-calendar-data.ts", { "server-only": {}, "@/lib/db": { getSql: () => sql } });
+    const treeData = load("lib/tree-milestones-data.ts", { "server-only": {}, "@/lib/db": { getSql: () => sql } });
+    let now = "2026-03-10T12:00:00Z";
+    class Clock extends Date {
+      constructor(...args) { super(...(args.length ? args : [now])); }
+    }
+    const access = { cannotOpenUntilEnabled: () => false };
+    const activity = load("lib/family-activity.ts", {
+      "server-only": {}, "@/lib/db": { getSql: () => sql }, "@/lib/cannot-open-until": access,
+      "@/lib/family-calendar": calendar, "@/lib/family-calendar-data": data, "@/lib/tree-milestones-data": treeData,
+    }, { Date: Clock });
+    let user = { id: "owner" };
+    const auth = { getCurrentUser: async () => user, requireUser: async () => user };
+    const actions = load("app/actions/family-activity.ts", {
+      "next/cache": { revalidatePath() {} }, "@/lib/auth": auth, "@/lib/db": { getSql: () => sql },
+      "@/lib/cannot-open-until": access, "@/lib/family-activity": activity,
+    });
+    const route = load("app/api/family-activity/route.ts", { "@/lib/auth": auth, "@/lib/family-activity": activity });
+    const todays = await activity.getTodayFamilyCalendarEvents("owner");
+    assert.equal(todays.length, 5, JSON.stringify(todays));
+    const first = await (await route.GET()).json();
+    assert.equal(first.count, 5);
+    assert.deepEqual(first.activity.map((item) => item.message).sort(),
+      ["Enrique Reza Sr. Passing Anniversary", "Family Reunion", "First Day We Met", "Owner Birthday", "Recovery Day"]);
+    assert.equal((await activity.getUnreadFamilyFeedActivity("member")).length, 0);
+    assert.deepEqual(Array.from((await activity.getUnreadFamilyFeedActivity("other")), (item) => item.message).sort(),
+      ["Other family", "Owner Birthday"]);
+    const repeated = await Promise.all([activity.getUnreadFamilyFeedActivity("owner"), activity.getUnreadFamilyFeedActivity("owner")]);
+    assert.equal(repeated[0].length, 5);
+    assert.equal(repeated[1].length, 5);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM notifications WHERE recipient_user_id = 'owner' AND type = 'family_calendar_event'")).rows[0].count, 5);
+    const reunion = first.activity.find((item) => item.message === "Family Reunion");
+    user = { id: "member" };
+    await actions.markFamilyFeedActivityRead(reunion.id);
+    user = { id: "owner" };
+    await actions.markFamilyFeedActivityRead(reunion.id);
+    assert.equal((await (await route.GET()).json()).count, 4);
+    assert.ok((await activity.getTodayFamilyCalendarEvents("owner")).some((event) => event.title === "Family Reunion"));
+    const annual = first.activity.find((item) => item.message === "Enrique Reza Sr. Passing Anniversary");
+    await actions.markFamilyFeedActivityRead(annual.id);
+    now = "2027-03-10T12:00:00Z";
+    const nextYear = await (await route.GET()).json();
+    assert.equal(nextYear.count, 2);
+    assert.notEqual(nextYear.activity.find((item) => item.message === annual.message).id, annual.id);
+    now = "2026-03-10T12:00:00Z";
+    await db.exec("UPDATE users SET share_birthday = false WHERE id = 'owner'; DELETE FROM family_calendar_events WHERE id IN ('passing', 'meeting', 'recovery')");
+    assert.deepEqual((await (await route.GET()).json()).activity.map((item) => item.message), ["Owner Birthday"]);
+    now = "2026-03-11T00:00:00Z";
+    assert.deepEqual((await (await route.GET()).json()).activity.map((item) => item.message), ["Tomorrow"]);
+    await db.exec("DELETE FROM legacy_tree_members WHERE tree_id = 'tree' AND user_id = 'owner'");
+    assert.equal((await (await route.GET()).json()).count, 0);
+  } finally {
+    await db.close();
+  }
+});
 
 test("delivery activity is atomic, recipient-only, read at its native location, and revoked with access", {
   skip: process.env.CANNOT_OPEN_TEST_PGLITE ? false : "Set CANNOT_OPEN_TEST_PGLITE to an installed PGlite package path.",

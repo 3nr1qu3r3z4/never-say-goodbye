@@ -187,6 +187,15 @@ with signup and Help Center. Paid registration and billing are not available,
 and plan quotas and entitlements are not enforced during beta by default. Existing beta
 access remains unchanged; existing per-file upload limits still apply.
 
+More Moments™ is a planned, permanent video-capacity add-on: Free Legacy may
+add 10 videos for $2.99 and Legacy Plus may add 25 for $4.99. Family Legacy
+and Legacy Forever do not offer the add-on. Paid upgrades, cancellation,
+purchases, and add-on quota accounting are not implemented. The pricing and
+usage screens describe the proposed policy as coming soon; no payment or extra
+capacity is granted. When quota enforcement is enabled, a video upload warns
+at the plan limit while preserving draft uploads and the existing transactional
+publication check.
+
 The preview catalog defines plan allowances used by `lib/entitlements.ts`, which provides
 server-only usage reports. Counts cover active published owned Moments,
 attached audio and video, and non-archived owned Future Moment Makers. Drafts do
@@ -362,6 +371,19 @@ Lives requests, acceptances, and declines are included alongside eligible
 Cannot Open Until deliveries. Authors do not receive unread counts for their
 own posts. The badge and Family Feed exclude items when access is revoked.
 Viewing the specific item in its native experience marks it read.
+All Family Calendar events occurring today (using the calendar's UTC date) also
+appear with their unchanged calendar titles in Family Feed and contribute to its existing
+unread count. Events come from the viewer's own Legacy Tree and honor existing
+calendar visibility. Viewing an event item marks its notification read; the
+event remains visible in the feed for the day. Occurrences are generated on
+demand, without a scheduler. Apply migration 056 before deploying this change.
+Birthday entry is optional during signup and profile setup. Birthdays are
+derived from the account date on the Family Calendar, rather than duplicated
+as manual events. Existing sharing preferences remain unchanged. New signup
+birthdays are shared with family as month and day only unless the user chooses
+to share the year in family date settings. Existing users without a birthday
+may dismiss the dashboard reminder for 30 days. Apply migration 057 before
+deploying birthday privacy and reminders.
 The founder and
 recipient verified a production journey with story, photo, audio, video, and
 scheduled release. Unauthorized access and additional recipient types still

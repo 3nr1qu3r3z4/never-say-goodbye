@@ -69,7 +69,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
              (person.discoverability IN ('searchable', 'public')) IS TRUE AS "profileVisible",
              CASE WHEN person.public_profile_photo AND person.discoverability IN ('searchable', 'public')
                THEN NULLIF(person.profile_photo_data, '') ELSE NULL END AS "profilePhoto",
-             CASE WHEN person.share_birthday AND EXISTS (
+             CASE WHEN person.share_birthday AND person.share_birthday_year AND EXISTS (
                SELECT 1 FROM legacy_tree_members viewer_tree
                JOIN legacy_tree_members person_tree ON person_tree.tree_id = viewer_tree.tree_id
                WHERE viewer_tree.user_id = ${user.id} AND person_tree.user_id = person.id

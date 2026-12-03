@@ -1,4 +1,5 @@
 import type { createUsageReport, QuotaStatus } from "@/lib/entitlements";
+import MoreMomentsOptions from "@/app/more-moments-options";
 
 type UsageReport = ReturnType<typeof createUsageReport>;
 
@@ -107,6 +108,13 @@ export default function MembershipUsage({ report, planName, themes }: {
           <UsageCard label="Future Moment Makers™" quota={report.futureMomentMakers} grandfathered={grandfathered} />
           <UsageCard label="Cannot Open Until™ Moments" quota={report.cannotOpenUntil} grandfathered={grandfathered} />
         </div>
+        {(report.plan === "free" || report.plan === "legacy-plus" ||
+          (report.plan === "family-legacy" && report.videos.kind === "total" && report.videos.total.wouldExceedOnAdd)) && (
+          <section aria-labelledby="video-options-heading" className="mt-6 rounded-2xl border border-[color:var(--nsg-accent)]/25 bg-white/[0.03] p-5 text-sm leading-6 text-slate-300">
+            <h3 id="video-options-heading" className="mb-3 font-serif text-xl text-white">{report.plan === "family-legacy" ? "Video Options" : "More Moments™"}</h3>
+            <MoreMomentsOptions plan={report.plan} />
+          </section>
+        )}
       </section>
     </>
   );

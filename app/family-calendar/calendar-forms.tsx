@@ -35,7 +35,7 @@ function ActionForm({ action, children, label, onSuccess }: { action: Action; ch
 
 export type CalendarProfile = {
   birthDate: string; birthYear: string; memorialDate: string;
-  shareBirthday: boolean; shareAnniversary: boolean;
+  shareBirthday: boolean; shareBirthdayYear: boolean; shareAnniversary: boolean;
   shareMemorialDate: boolean; shareMilestones: boolean;
 };
 export type Reminders = { dayOf: boolean; oneDay: boolean; oneWeek: boolean; oneMonth: boolean };
@@ -52,12 +52,18 @@ export function ProfileDates({ profile, open = false }: { profile: CalendarProfi
   return (
     <details open={open} className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">
       <summary className="cursor-pointer font-serif text-xl text-white">My Family Dates &amp; Sharing</summary>
-      <p className="my-4 text-sm leading-6 text-slate-400">Your full birthday and memorial date are private until you choose to share them with your tree members. A birth year alone cannot appear on the calendar; a full date is required. Anniversaries and relationship milestones require both connected people to share and belong to the same tree.</p>
+      <p className="my-4 text-sm leading-6 text-slate-400">Your birthday appears on your calendar. Choose whether to share it with tree members and whether they can see the year. A birth year alone cannot appear on the calendar. Anniversaries and relationship milestones require both connected people to share and belong to the same tree.</p>
       <ActionForm action={saveCalendarProfile} label="Save My Dates">
         <label className="block text-sm text-slate-200">Full Birthday <input type="date" name="birthDate" defaultValue={profile.birthDate} className={fieldClass} /></label>
         <label className="block text-sm text-slate-200">Birth Year Only <input type="number" name="birthYear" min="1000" max="9999" defaultValue={profile.birthYear} className={fieldClass} /></label>
         <label className="block text-sm text-slate-200">Memorial Date <input type="date" name="memorialDate" defaultValue={profile.memorialDate} className={fieldClass} /></label>
         <Checkbox name="shareBirthday" label="Share Birthday" checked={profile.shareBirthday} />
+        <label className="block text-sm text-slate-200">Birthday visibility for family
+          <select name="birthdayVisibility" defaultValue={profile.shareBirthdayYear ? "full" : "month-day"} className={fieldClass}>
+            <option value="month-day">Month and day only</option>
+            <option value="full">Full birth date</option>
+          </select>
+        </label>
         <Checkbox name="shareAnniversary" label="Share Anniversary" checked={profile.shareAnniversary} />
         <Checkbox name="shareMemorialDate" label="Share Memorial Date" checked={profile.shareMemorialDate} />
         <Checkbox name="shareMilestones" label="Share Relationship Milestones" checked={profile.shareMilestones} />

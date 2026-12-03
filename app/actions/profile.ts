@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { validatePhoto } from "@/lib/profile-photo";
+import { validCalendarDate } from "@/lib/family-calendar";
 
 export type ProfileSaveResult = {
   error?: string;
@@ -125,6 +126,12 @@ export async function saveProfile(
 
 export async function saveProfileSetup(formData: FormData): Promise<ProfileSaveResult> {
   const user = await requireUser();
+  const birthdayField = formData.get("birthDate");
+  if (birthdayField !== null && typeof birthdayField !== "string") return { error: "Enter a valid birthday or leave it blank." };
+  const birthday = typeof birthdayField === "string" ? birthdayField.trim() : null;
+  if (birthday && (!validCalendarDate(birthday) || Number(birthday.slice(0, 4)) < 1000)) {
+    return { error: "Enter a valid birthday or leave it blank." };
+  }
   const fields = [
     "displayName", "descriptorOne", "descriptorTwo", "descriptorThree",
     "birthplace", "location", "personalMotto", "discoverability",
@@ -160,16 +167,28 @@ export async function saveProfileSetup(formData: FormData): Promise<ProfileSaveR
         location = ${location || null},
         personal_motto = ${personalMotto || null},
         discoverability = ${discoverability},
+        birth_date = CASE WHEN ${birthdayField !== null} THEN ${birthday || null}::date ELSE birth_date END,
         updated_at = ${new Date().toISOString()}
     WHERE id = ${user.id}
+      AND (${birthdayField === null} OR ${birthday || null}::date IS NOT DISTINCT FROM birth_date OR (
+        (${birthday || null}::date IS NULL OR birth_year IS NULL OR EXTRACT(YEAR FROM ${birthday || null}::date) = birth_year)
+        AND (${birthday || null}::date IS NULL OR memorial_date IS NULL OR ${birthday || null}::date <= memorial_date)
+        AND NOT EXISTS (
+          SELECT 1 FROM family_tree_milestones m JOIN legacy_tree_members member
+            ON member.tree_id = m.tree_id AND member.user_id = m.user_id
+          WHERE m.user_id = ${user.id} AND m.kind = 'birthday'
+        )
+      ))
     RETURNING id
   `;
-  if (!updated) return { error: "Your profile could not be found. Please sign in again." };
+  if (!updated) return { error: "Your profile could not be saved. Check existing family dates or birthday milestones and try again." };
   revalidatePath("/my-profile");
   revalidatePath("/my-profile/setup");
   revalidatePath("/my-profile/preview");
   revalidatePath("/dashboard");
   revalidatePath("/legacy-controls");
   revalidatePath("/search");
+  revalidatePath("/family-calendar");
+  revalidatePath("/legacy-tree");
   return { success: "Your profile setup has been saved." };
 }

@@ -8,13 +8,13 @@ import ts from "typescript";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-function loadModule(relativePath, dependencies) {
+function loadModule(relativePath, dependencies, env = {}) {
   const compiled = ts.transpileModule(fs.readFileSync(path.join(root, relativePath), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
-    exports, Request, Response, Headers, console,
+    exports, Request, Response, Headers, console, process: { env },
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -37,6 +37,7 @@ test("video format and size validation rejects unsupported and oversized files",
     "@/lib/db": { getSql: () => async (strings, ...values) => { inserts.push(values); return []; } },
     "@/lib/moment-video": video,
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
+    "@/lib/entitlements": { getUsageReport: async () => { throw new Error("Unexpected quota lookup"); } },
   });
   assert.ok((await actions.beginMomentVideoUpload("bad.webm", 1)).error);
   assert.ok((await actions.beginMomentVideoUpload("big.mp4", video.MAX_MOMENT_VIDEO_BYTES + 1)).error);
@@ -45,6 +46,29 @@ test("video format and size validation rejects unsupported and oversized files",
   const result = await actions.beginMomentVideoUpload("movie.mp4", video.MAX_MOMENT_VIDEO_BYTES);
   assert.equal(result.pathname, "moment-videos/unique-id.mp4");
   assert.equal(inserts.length, 1);
+});
+
+test("video upload reports an enforced plan limit without preventing draft uploads", async () => {
+  const video = loadModule("lib/moment-video.ts", {});
+  let report = { plan: "free", videos: { kind: "total", total: { wouldExceedOnAdd: true } } };
+  let inserts = 0;
+  const actions = loadModule("lib/moment-video-actions.ts", {
+    "node:crypto": { randomUUID: () => "unique-id" },
+    "@vercel/blob": { head: async () => {}, BlobNotFoundError: class extends Error {} },
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "owner" }) },
+    "@/lib/db": { getSql: () => async () => { inserts++; return []; } },
+    "@/lib/moment-video": video,
+    "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
+    "@/lib/entitlements": { getUsageReport: async (id) => { assert.equal(id, "owner"); return report; } },
+  }, { MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED: "true" });
+  assert.equal((await actions.beginMomentVideoUpload("movie.mp4", 10)).videoLimitPlan, "free");
+  report = { plan: "family-legacy", videos: { kind: "total", total: { wouldExceedOnAdd: true } } };
+  assert.equal((await actions.beginMomentVideoUpload("movie.mp4", 10)).videoLimitPlan, "family-legacy");
+  report = { plan: "free", videos: { kind: "total", total: { wouldExceedOnAdd: false } } };
+  assert.equal((await actions.beginMomentVideoUpload("movie.mp4", 10)).videoLimitPlan, null);
+  report = { plan: null, videos: { kind: "unreviewed", total: 5 } };
+  assert.equal((await actions.beginMomentVideoUpload("movie.mp4", 10)).videoLimitPlan, null);
+  assert.equal(inserts, 4);
 });
 
 test("video upload tokens are scoped to a pending upload owned by the session", async () => {
@@ -98,6 +122,7 @@ test("video completion verifies the owner's actual uploaded blob before marking 
     } },
     "@/lib/moment-video": video,
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
+    "@/lib/entitlements": { getUsageReport: async () => { throw new Error("Unexpected quota lookup"); } },
   });
   owner = "other";
   assert.ok((await actions.completeMomentVideoUpload("video")).error);
@@ -158,7 +183,7 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
     "@/lib/time-capsule-schedule": loadModule("lib/time-capsule-schedule.ts", {}),
     "@/lib/prepare-moment-photo": { prepareMomentPhoto: async () => ({}) },
     "@/lib/moment-video-actions": {
-      beginMomentVideoUpload: async () => ({ id: "video-id", pathname: "moment-videos/test.mp4", contentType: "video/mp4" }),
+      beginMomentVideoUpload: async () => ({ id: "video-id", pathname: "moment-videos/test.mp4", contentType: "video/mp4", videoLimitPlan: "free" }),
       completeMomentVideoUpload: async (id) => {
         assert.equal(id, "video-id");
         return { success: true };
@@ -167,6 +192,7 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
     "@/lib/moment-video": video,
     "@/lib/moment-audio-actions": {},
     "@/lib/moment-audio": {},
+    "@/app/more-moments-options": { default: () => null },
   }).default;
   function render(kind = "shared") {
     stateIndex = 0;
@@ -191,6 +217,7 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
   tree = render();
   assert.equal(find(tree, (node) => node.type === "button" && node.props.type === "submit").props.disabled, true);
   assert.equal(states[10], 50);
+  assert.ok(find(tree, (node) => node.props?.role === "alert" && JSON.stringify(node.props.children).includes("reached your video limit")));
   finishUpload();
   await new Promise((resolve) => setImmediate(resolve));
   tree = render();

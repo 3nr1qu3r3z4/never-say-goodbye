@@ -14,6 +14,7 @@ export type ProfileSetup = {
   birthplace: string;
   location: string;
   personalMotto: string;
+  birthDate: string;
 };
 
 const fieldClassName =
@@ -127,6 +128,15 @@ export default function ProfileSetupForm({ profile }: { profile: ProfileSetup })
           <input name="location" defaultValue={profile.location} maxLength={120} autoComplete="address-level2" placeholder="City, State" className={fieldClassName} />
         </label>
       </div>
+
+      <label className="block text-sm font-medium text-slate-200">
+        Birthday <span className="text-slate-500">(Optional)</span>
+        <input name="birthDate" type="date" min="1000-01-01" autoComplete="bday" defaultValue={profile.birthDate} className={fieldClassName} />
+        <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">
+          Your birthday appears on your Family Calendar. Family sharing follows your existing family date settings.
+        </span>
+        <Link href="/family-calendar" className="mt-1 inline-block text-xs text-[color:var(--nsg-accent-light)] underline">Manage birthday sharing</Link>
+      </label>
 
       <label className="block text-sm font-medium text-slate-200">
         Personal Motto <span className="text-slate-500">(Optional)</span>

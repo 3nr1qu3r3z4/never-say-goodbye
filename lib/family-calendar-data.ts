@@ -48,7 +48,7 @@ export async function getCalendarSettings(userId: string) {
     sql`SELECT COALESCE(birth_date::text, '') AS "birthDate",
                COALESCE(birth_year::text, '') AS "birthYear",
                COALESCE(memorial_date::text, '') AS "memorialDate",
-               share_birthday AS "shareBirthday", share_anniversary AS "shareAnniversary",
+               share_birthday AS "shareBirthday", share_birthday_year AS "shareBirthdayYear", share_anniversary AS "shareAnniversary",
                share_memorial_date AS "shareMemorialDate",
                share_relationship_milestones AS "shareMilestones"
         FROM users WHERE id = ${userId}`,
@@ -91,9 +91,11 @@ export async function getCalendarEvents(userId: string, treeId: string): Promise
            e.repeats_yearly AS "repeatsYearly", 'Manual Event' AS source
     FROM family_calendar_events e JOIN access ON access.tree_id = e.tree_id
     UNION ALL
-    SELECT 'birthday:' || u.id, u.display_name || ' Birthday', u.birth_date::text, TRUE, 'Legacy Tree™'
+    SELECT 'birthday:' || u.id, u.display_name || ' Birthday',
+           CASE WHEN u.id = ${userId} OR u.share_birthday_year THEN u.birth_date::text
+                ELSE '--' || to_char(u.birth_date, 'MM-DD') END, TRUE, 'Legacy Tree™'
     FROM imports JOIN legacy_tree_members m ON m.tree_id = imports.tree_id
-    JOIN users u ON u.id = m.user_id WHERE u.share_birthday AND u.birth_date IS NOT NULL
+    JOIN users u ON u.id = m.user_id WHERE (u.share_birthday OR u.id = ${userId}) AND u.birth_date IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM family_tree_milestones tm WHERE tm.tree_id = imports.tree_id AND tm.user_id = u.id AND tm.kind = 'birthday')
     UNION ALL
     SELECT 'memorial:' || u.id, u.display_name || ' Memorial Date', u.memorial_date::text, TRUE, 'Legacy Tree™'
@@ -146,7 +148,7 @@ export async function getEditableCalendarSources(userId: string, treeId: string)
     SELECT u.id, u.display_name, 'user', COALESCE(u.birth_date::text, ''), '', FALSE, FALSE
     FROM access JOIN legacy_tree_members member ON member.tree_id = access.tree_id
     JOIN users u ON u.id = member.user_id
-    WHERE member.user_id <> ${userId} AND member.allow_milestone_admin AND u.share_birthday
+    WHERE member.user_id <> ${userId} AND member.allow_milestone_admin AND u.share_birthday AND u.share_birthday_year
     UNION ALL
     SELECT cl.id, a.display_name || ' & ' || b.display_name, 'connection',
            CASE WHEN a.share_anniversary AND b.share_anniversary

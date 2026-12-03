@@ -8,6 +8,7 @@ import { hashSecret, verifySecret } from "@/lib/password";
 import { emailPattern, usernamePattern } from "@/lib/account-validation";
 import { attributeSignup } from "@/lib/site-analytics";
 import { getUserStartPage } from "@/lib/start-page";
+import { validCalendarDate } from "@/lib/family-calendar";
 
 export type AuthFormState = { error?: string };
 
@@ -35,6 +36,11 @@ export async function signupAction(
   const customDisplayName = value(formData, "customDisplayName");
   const membership = value(formData, "membership");
   const discoverability = value(formData, "discoverability");
+  const birthDate = value(formData, "birthDate");
+
+  if (birthDate && (!validCalendarDate(birthDate) || Number(birthDate.slice(0, 4)) < 1000)) {
+    return { error: "Enter a valid birthday or leave it blank." };
+  }
 
   if (
     firstName.length < 1 ||
@@ -108,11 +114,11 @@ export async function signupAction(
         INSERT INTO users (
           id, email, username, password_hash, first_name, middle_name, last_name,
           display_name, display_style, membership, discoverability, featured,
-          created_at, updated_at
+          birth_date, share_birthday, created_at, updated_at
         ) VALUES (
           ${userId}, ${email}, ${username}, ${passwordHash}, ${firstName}, ${middleName || null},
           ${lastName}, ${displayName}, ${selectedStyle}, ${membership},
-          ${discoverability}, ${formData.get("featured") === "on"},
+          ${discoverability}, ${formData.get("featured") === "on"}, ${birthDate || null}::date, ${Boolean(birthDate)},
           ${now}, ${now}
         )
       `,

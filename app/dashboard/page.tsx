@@ -19,6 +19,8 @@ import FrequentVisits from "./frequent-visits";
 import { FamilyFeedLink } from "@/app/family-feed";
 import { formatActivityTime } from "@/lib/activity-time";
 import ClearRecentActivity from "./clear-recent-activity";
+import { shouldRemindAboutBirthday } from "@/lib/birthday-reminder";
+import { dismissBirthdayReminder } from "@/app/actions/birthday-reminder";
 
 export const metadata: Metadata = {
   title: "My Legacy | Never Say Goodbye",
@@ -35,7 +37,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   const successorEnabled = await canManageSuccessor(user.id);
   const transferred = (await searchParams).successor === "transferred" && await hasTransferredSuccessor(user.id);
-  const [data, profile, connections, ownMoments, moments, bulletins, successor, timeCapsules, unreadActivity, personalMoments] = await Promise.all([
+  const [data, profile, connections, ownMoments, moments, bulletins, successor, timeCapsules, unreadActivity, personalMoments, birthdayReminder] = await Promise.all([
     getDashboardData(user),
     getLegacyProfile(user.id),
     getLegacyConnections(user.id),
@@ -46,6 +48,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     getTimeCapsuleActivity(user.id),
     getUnreadFamilyFeedActivity(user.id),
     getPersonalMoments(user.id),
+    shouldRemindAboutBirthday(user.id),
   ]);
   const personalActivityLinks = new Map(personalMoments.filter((moment) => moment.isAuthor)
     .map((moment) => [`moment-${moment.id}`, `/personal-moments/${encodeURIComponent(moment.id)}`]));
@@ -101,6 +104,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <p className="mt-2 text-slate-400">
               Keep building the moments that matter most.
             </p>
+            {birthdayReminder && <section aria-label="Birthday reminder" className="mt-6 max-w-xl rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">
+              <p className="text-sm leading-6 text-slate-300">Help everyone celebrate your special day. Add your birthday and we&apos;ll place it on your Family Calendar automatically.</p>
+              <div className="mt-3 flex flex-wrap items-center gap-x-5">
+                <Link href="/my-profile/setup" className="inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline">Add Birthday</Link>
+                <form action={dismissBirthdayReminder}><button type="submit" className="min-h-11 text-sm text-slate-300 underline">Remind Me Later</button></form>
+              </div>
+            </section>}
             <section aria-labelledby="owner-profile-heading" className="mt-8 flex max-w-xl flex-wrap items-start gap-4 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">
               <span className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[color:var(--nsg-accent)]/30 bg-slate-900 font-serif text-2xl text-[color:var(--nsg-accent-light)]">
                 {profile.profilePhoto ? (

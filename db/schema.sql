@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS users (
   birth_year INTEGER CHECK (birth_year BETWEEN 1000 AND 9999),
   memorial_date DATE,
   share_birthday BOOLEAN NOT NULL DEFAULT FALSE,
+  share_birthday_year BOOLEAN NOT NULL DEFAULT FALSE,
+  birthday_reminder_dismissed_at TIMESTAMPTZ,
   share_anniversary BOOLEAN NOT NULL DEFAULT FALSE,
   share_memorial_date BOOLEAN NOT NULL DEFAULT FALSE,
   share_relationship_milestones BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1977,4 +1979,20 @@ END;
 $$;
 
 INSERT INTO schema_migrations (version) VALUES ('055_remove_connected_life')
+ON CONFLICT (version) DO NOTHING;
+
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
+ALTER TABLE notifications ADD CONSTRAINT notifications_type_check CHECK (
+  type IN (
+    'connected_lives_request', 'connected_lives_accepted', 'connected_lives_declined',
+    'legacy_tree_request', 'private_moment_access_request',
+    'future_moment_maker_invitation', 'family_placeholder_request',
+    'cannot_open_until_received', 'family_shout_out', 'family_update', 'shared_moment',
+    'personal_moment_received', 'family_calendar_event'
+  )
+);
+INSERT INTO schema_migrations (version) VALUES ('056_family_calendar_feed_activity')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version) VALUES ('057_birthday_privacy_and_reminder')
 ON CONFLICT (version) DO NOTHING;

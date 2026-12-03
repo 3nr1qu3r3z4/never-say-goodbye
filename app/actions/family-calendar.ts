@@ -7,7 +7,7 @@ import { getSql } from "@/lib/db";
 import { datedCalendarMilestones, occurrences, validCalendarDate, type CalendarEvent, type FamilyEventActivity, type FamilyEventTarget, type FamilyEventUpdate } from "@/lib/family-calendar";
 import { getCalendarEvents, getCalendarSettings, getFamilyBulletins, getFamilyEventUpdates, type CalendarTree, type FamilyBulletin } from "@/lib/family-calendar-data";
 import { getTreeMilestones } from "@/lib/tree-milestones-data";
-import { getUnreadFamilyFeedActivity } from "@/lib/family-activity";
+import { getTodayFamilyCalendarEvents, getUnreadFamilyFeedActivity, type TodayFamilyCalendarEvent } from "@/lib/family-activity";
 
 export type CalendarActionState = { error?: string; success?: string };
 
@@ -29,7 +29,9 @@ export async function saveCalendarProfile(
   const birthDate = optionalDate(form, "birthDate");
   const memorialDate = optionalDate(form, "memorialDate");
   const birthYear = field(form, "birthYear");
+  const birthdayVisibility = form.get("birthdayVisibility");
   if (birthDate === undefined || memorialDate === undefined ||
+      (birthdayVisibility !== null && birthdayVisibility !== "month-day" && birthdayVisibility !== "full") ||
       (birthYear && (!/^\d{4}$/.test(birthYear) || Number(birthYear) < 1000)) ||
       (birthDate && birthYear && birthDate.slice(0, 4) !== birthYear) ||
       (birthDate && memorialDate && birthDate > memorialDate) ||
@@ -42,6 +44,8 @@ export async function saveCalendarProfile(
       birth_year = ${birthYear ? Number(birthYear) : null},
       memorial_date = ${memorialDate}::date,
       share_birthday = ${form.get("shareBirthday") === "on"},
+      share_birthday_year = CASE WHEN ${birthdayVisibility}::text IS NULL THEN share_birthday_year
+        ELSE ${birthdayVisibility === "full"} END,
       share_anniversary = ${form.get("shareAnniversary") === "on"},
       share_memorial_date = ${form.get("shareMemorialDate") === "on"},
       share_relationship_milestones = ${form.get("shareMilestones") === "on"},
@@ -200,7 +204,7 @@ export async function createFamilyBulletin(
 
 export async function loadFamilyFeed(treeId: string | null, preferOwnedTree = false): Promise<
   { error: string; signIn?: boolean } |
-  { trees: CalendarTree[]; selectedTreeId: string | null; bulletins: FamilyBulletin[]; updates: FamilyEventActivity[] }
+  { trees: CalendarTree[]; selectedTreeId: string | null; bulletins: FamilyBulletin[]; updates: FamilyEventActivity[]; todayEvents: TodayFamilyCalendarEvent[] }
 > {
   const user = await getCurrentUser();
   if (!user) return { error: "Sign in to view Family Feed™.", signIn: true } as const;
@@ -212,9 +216,10 @@ export async function loadFamilyFeed(treeId: string | null, preferOwnedTree = fa
     ? (preferOwnedTree ? trees.find((tree) => tree.ownerId === user.id) : undefined) ?? trees[0]
     : trees.find((tree) => tree.id === treeId);
   if (treeId !== null && !selected) return { error: "This family tree is no longer available." } as const;
-  const [bulletins, activity] = await Promise.all([
+  const [bulletins, activity, todayEvents] = await Promise.all([
     selected ? getFamilyBulletins(user.id, selected.id) : Promise.resolve([]),
     getFamilyEventUpdates(user.id),
+    getTodayFamilyCalendarEvents(user.id),
   ]);
   const treeIds = Array.from(new Set(activity.map((item) => item.treeId)));
   const eventLists = await Promise.all(treeIds.map((id) => familyEvents(user.id, id)));
@@ -231,6 +236,7 @@ export async function loadFamilyFeed(treeId: string | null, preferOwnedTree = fa
     selectedTreeId: selected?.id ?? null,
     bulletins,
     updates,
+    todayEvents,
   };
 }
 
@@ -290,7 +296,7 @@ export async function saveTreeSourceDate(
   } else if (sourceType === "user") {
     rows = await sql`
       UPDATE users AS target SET birth_date = ${first}::date, updated_at = ${new Date().toISOString()}
-      WHERE target.id = ${sourceId} AND target.share_birthday
+      WHERE target.id = ${sourceId} AND target.share_birthday AND target.share_birthday_year
         AND (${first}::date IS NULL OR target.birth_year IS NULL OR EXTRACT(YEAR FROM ${first}::date) = target.birth_year)
         AND (${first}::date IS NULL OR target.memorial_date IS NULL OR ${first}::date <= target.memorial_date)
         AND (${first}::date IS NOT DISTINCT FROM target.birth_date OR NOT EXISTS (
