@@ -260,7 +260,8 @@ test("moment menu confirms deletion and hides management actions from non-author
   const tree = Menu({ momentId: "moment", title: "Story", isAuthor: true });
   const deleteButton = find(tree, (node) => node.type === "button" && node.props.children === "Delete Moment");
   assert.ok(deleteButton);
-  assert.ok(find(tree, (node) => node.type === "button" && node.props.disabled && Array.isArray(node.props.children) && node.props.children[0] === "Edit Moment "));
+  assert.equal(find(tree, (node) => node.type === "button" && (node.props.children === "Edit Moment" ||
+    (Array.isArray(node.props.children) && node.props.children[0] === "Edit Moment "))), undefined);
   deleteButton.props.onClick();
   assert.equal(opened, 1);
   assert.equal(menu.open, false);

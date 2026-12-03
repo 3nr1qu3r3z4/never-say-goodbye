@@ -104,26 +104,17 @@ export default function MomentActionsMenu({
             {source === "moment" ? "View Moment" : "View Honored Life"}
           </a>
           {isAuthor && source === "moment" && (
-            <>
-              <button
-                type="button"
-                disabled
-                className="block w-full cursor-not-allowed rounded-lg px-4 py-3 text-left text-sm text-slate-500"
-              >
-                Edit Moment <span className="text-xs">(not available yet)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setError("");
-                  if (menuRef.current) menuRef.current.open = false;
-                  dialogRef.current?.showModal();
-                }}
-                className="block w-full rounded-lg px-4 py-3 text-left text-sm text-rose-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]"
-              >
-                Delete Moment
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                if (menuRef.current) menuRef.current.open = false;
+                dialogRef.current?.showModal();
+              }}
+              className="block w-full rounded-lg px-4 py-3 text-left text-sm text-rose-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]"
+            >
+              Delete Moment
+            </button>
           )}
           {allowMute && !isAuthor && [
             ["day", "Mute user for 1 day"],
