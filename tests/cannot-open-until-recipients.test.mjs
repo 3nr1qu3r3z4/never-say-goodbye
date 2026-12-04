@@ -479,6 +479,7 @@ test("creation asks for an NSG recipient before content and does not present an 
   const types = load("lib\\moment-types.ts", {});
   const noop = async () => ({});
   const editor = load("app\\create-moment\\moment-editor.tsx", {
+    "@/app/more-moments-options": { default: () => null },
     "react/jsx-runtime": jsxRuntime, react: React,
     "@vercel/blob/client": { upload: noop }, "next/image": { default: () => null },
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
@@ -565,6 +566,7 @@ test("send feedback distinguishes success, claim, failure and an uncertain respo
     const jsx = (type, props) => ({ type, props });
     const noop = async () => ({});
     const Editor = load("app\\create-moment\\moment-editor.tsx", {
+      "@/app/more-moments-options": { default: () => null },
       "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
       react: {
         useState(initial) {

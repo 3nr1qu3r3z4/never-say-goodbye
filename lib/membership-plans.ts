@@ -135,6 +135,31 @@ export const membershipPlans: readonly MembershipPlan[] = [
   },
 ];
 
+export const moreMomentsOffers = {
+  free: { videos: 10, priceCents: 299 },
+  "legacy-plus": { videos: 25, priceCents: 499 },
+} as const;
+
+export const videoUpgradePlans = {
+  free: "legacy-plus",
+  "legacy-plus": "family-legacy",
+  "family-legacy": "legacy-forever",
+} as const satisfies Partial<Record<MembershipPlan["id"], MembershipPlan["id"]>>;
+
+export function moreMomentsOffer(plan: MembershipPlan["id"] | null) {
+  if (plan === "free" || plan === "legacy-plus") return moreMomentsOffers[plan];
+  return null;
+}
+
+export function videoUpgradePlan(plan: MembershipPlan["id"] | null) {
+  if (plan === "free" || plan === "legacy-plus" || plan === "family-legacy") {
+    const upgrade = membershipPlans.find((candidate) => candidate.id === videoUpgradePlans[plan]);
+    if (!upgrade) throw new Error(`Missing video upgrade plan for ${plan}`);
+    return upgrade;
+  }
+  return null;
+}
+
 export function membershipPrice(plan: MembershipPlan): string {
   if (plan.billing === "free") return "Free Forever";
   const amount = new Intl.NumberFormat("en-US", {

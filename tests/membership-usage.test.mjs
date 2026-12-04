@@ -26,7 +26,16 @@ function loadModule(relativePath, dependencies) {
   return exports;
 }
 
-const Usage = loadModule("app/my-profile/membership/usage-summary.tsx", { "react/jsx-runtime": jsxRuntime }).default;
+const plans = loadModule("lib/membership-plans.ts", {});
+const Options = loadModule("app/more-moments-options.tsx", {
+  "react/jsx-runtime": jsxRuntime,
+  "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
+  "@/lib/membership-plans": plans,
+}).default;
+const Usage = loadModule("app/my-profile/membership/usage-summary.tsx", {
+  "react/jsx-runtime": jsxRuntime,
+  "@/app/more-moments-options": { default: Options },
+}).default;
 
 function quota(current, planLimit) {
   return { current, planLimit, planRemaining: null, effectiveLimit: planLimit, effectiveRemaining: null, wouldExceedOnAdd: false };
@@ -86,6 +95,31 @@ test("free video buckets and unresolved or unlimited allowances are shown accura
   assert.match(card(html, "Future Moment Makers™"), /No plan-based limit/);
   assert.doesNotMatch(card(html, "Non-public Videos"), /At or above plan allowance/);
   assert.doesNotMatch(html, /Grandfathered Beta Access|unreviewed/);
+});
+
+test("video options follow the membership ladder without suggesting purchases are live", () => {
+  for (const [plan, offer, upgrade] of [
+    ["free", /\+10 Additional Videos · \$2\.99 One-Time/, /Upgrade to Legacy Plus™[\s\S]*50 Total Videos · \$4\.99\/month/],
+    ["legacy-plus", /\+25 Additional Videos · \$4\.99 One-Time/, /Upgrade to Family Legacy™[\s\S]*250 Total Videos · \$7\.99\/month/],
+  ]) {
+    const data = report();
+    data.plan = plan;
+    const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: plan, themes: [] }));
+    assert.match(html, offer);
+    assert.match(html, upgrade);
+    assert.match(html, /Purchases are not available yet/);
+    assert.match(html, /href="\/pricing#more-moments"/);
+  }
+  const family = report();
+  family.plan = "family-legacy";
+  family.videos.total.wouldExceedOnAdd = true;
+  const familyHtml = renderToStaticMarkup(React.createElement(Usage, { report: family, planName: "Family Legacy", themes: [] }));
+  assert.match(familyHtml, /Upgrade to Legacy Forever™[\s\S]*1,000 Total Videos · \$299 One-Time/);
+  assert.doesNotMatch(familyHtml, /Additional Videos/);
+  family.videos.total.wouldExceedOnAdd = false;
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(Usage, { report: family, planName: "Family Legacy", themes: [] })), /Video Options/);
+  family.plan = "legacy-forever";
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(Usage, { report: family, planName: "Legacy Forever", themes: [] })), /More Moments™|Video Options/);
 });
 
 test("membership page requires authentication and loads only the signed-in account", async () => {

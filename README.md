@@ -103,6 +103,15 @@ with signup and Help Center. Paid registration and billing are not available,
 and plan quotas and entitlements are not enforced during beta by default. Existing beta
 access remains unchanged; existing per-file upload limits still apply.
 
+More Moments™ is a planned, permanent video-capacity add-on: Free Legacy may
+add 10 videos for $2.99 and Legacy Plus may add 25 for $4.99. Family Legacy
+and Legacy Forever do not offer the add-on. Paid upgrades, cancellation,
+purchases, and add-on quota accounting are not implemented. The pricing and
+usage screens describe the proposed policy as coming soon; no payment or extra
+capacity is granted. When quota enforcement is enabled, a video upload warns
+at the plan limit while preserving draft uploads and the existing transactional
+publication check.
+
 The preview catalog defines plan allowances used by `lib/entitlements.ts`, which provides
 server-only usage reports. Counts cover active published owned Moments,
 attached audio and video, and non-archived owned Future Moment Makers. Drafts do

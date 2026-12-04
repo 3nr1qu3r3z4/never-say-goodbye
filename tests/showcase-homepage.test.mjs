@@ -249,6 +249,14 @@ test("pricing preserves plan comparisons without advertising automatic reminders
   assert.match(html, /Cannot Open Until™ access is currently limited to approved accounts/);
   assert.match(html, /Sunset Memories, Lavender Fields and Country Cottage Themes/);
   assert.match(html, /one-time transfer; the recipient cannot transfer again/);
+  assert.match(html, /Cancel Anytime/);
+  assert.match(html, /What Happens When I Cancel\?/);
+  assert.match(html, /If Your Content Exceeds Free Legacy™ Limits/);
+  assert.match(html, /Free Legacy™: \+10 Videos · \$2\.99 One-Time/);
+  assert.match(html, /Legacy Plus™: \+25 Videos · \$4\.99 One-Time/);
+  assert.match(html, /permanent video capacity[\s\S]*does not expire/);
+  assert.match(html, /Paid memberships, cancellation, and More Moments™ purchases are not available yet/);
+  assert.match(html, /will never delete preserved memories solely because a paid membership has ended/);
   assert.ok(!html.includes('Successor Assignment<span class="text-slate-400"> (Coming Soon)</span>'));
   assert.doesNotMatch(html, /Scheduled Message Delivery|Delayed Message Delivery|Future Message Delivery/i);
   for (const text of ["Track family dates and events with Family Calendar™", "Printable Legacy Tree™ PDF Export", "5 Audio Moments", "50 Audio Moments", "Unlimited Audio Moments"]) {
