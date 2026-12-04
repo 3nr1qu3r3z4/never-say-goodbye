@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { membershipPlans, membershipPrice } from "@/lib/membership-plans";
+import { isCheckoutEnabled } from "@/lib/checkout-enabled";
 
 export const metadata: Metadata = {
   title: "Help Center | Never Say Goodbye",
@@ -200,6 +201,7 @@ const sectionClassName = "scroll-mt-6 rounded-2xl border border-[color:var(--nsg
 const linkClassName = "inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline decoration-[color:var(--nsg-accent)]/40 underline-offset-4 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]";
 
 export default function HelpPage() {
+  const checkoutEnabled = isCheckoutEnabled();
   return (
     <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-10 text-slate-100 sm:px-8 sm:py-16">
       <div className="mx-auto max-w-5xl">
@@ -251,18 +253,18 @@ export default function HelpPage() {
 
           <section id="membership" aria-labelledby="membership-heading" className={sectionClassName}>
             <h2 id="membership-heading" className="font-serif text-2xl text-white">Membership Plans</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-400">Free Legacy is the only membership available for new accounts. Paid plans are coming soon, and plan limits are not enforced during beta.</p>
+            <p className="mt-3 text-sm leading-6 text-slate-400">New accounts start with Free Legacy. {checkoutEnabled ? "Existing members can purchase paid plans through secure checkout." : "Paid purchases are temporarily unavailable."} Plan limits are not enforced during beta by default.</p>
             <p className="mt-3 text-sm leading-6 text-slate-400">Legacy Forever includes one Lifetime Membership transfer. After the transfer, the recipient cannot transfer that membership again.</p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {membershipPlans.map((plan) => (
                 <div key={plan.id} className={`rounded-xl border p-4 ${plan.mostPopular ? "border-[color:var(--nsg-accent)]/60" : "border-[color:var(--nsg-border)]/10"}`}>
                   <h3 className="font-semibold text-white">{plan.name}{plan.mostPopular && <span className="ml-2 text-xs text-[color:var(--nsg-accent-light)]">⭐ Most Popular</span>}</h3>
                   <p className="mt-1 font-serif text-[color:var(--nsg-accent-light)]">{membershipPrice(plan)}</p>
-                  <p className="mt-2 text-sm text-slate-400">{plan.available ? "Available now" : "Coming Soon"}</p>
+                  <p className="mt-2 text-sm text-slate-400">{plan.billing === "free" ? "Available for new accounts" : checkoutEnabled ? "Purchase after sign-in" : "Purchases temporarily unavailable"}</p>
                 </div>
               ))}
             </div>
-            <Link href="/pricing" className={`mt-4 ${linkClassName}`}>Compare plans and planned features <span aria-hidden="true" className="ml-2">→</span></Link>
+            <Link href="/pricing" className={`mt-4 ${linkClassName}`}>Compare plans and current features <span aria-hidden="true" className="ml-2">→</span></Link>
           </section>
 
           <section id="support" aria-labelledby="support-heading" className={sectionClassName}>

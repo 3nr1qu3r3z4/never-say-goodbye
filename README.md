@@ -180,21 +180,24 @@ Unknown dates are never inferred from the publication date.
 
 ## Membership plans
 
-The public `/pricing` page presents the planned Free Legacy, Legacy Plus,
-Family Legacy, and Legacy Forever plans. Their prices, advertised limits,
-and feature availability are defined in `lib/membership-plans.ts` and shared
-with signup and Help Center. Paid registration and billing are not available,
-and plan quotas and entitlements are not enforced during beta by default. Existing beta
-access remains unchanged; existing per-file upload limits still apply.
+The public `/pricing` page presents the approved Free Legacy, Legacy Plus,
+Family Legacy, and Legacy Forever plans. Their prices, advertised limits, and
+feature availability are defined in `lib/membership-plans.ts`. Paid purchases
+use Stripe-hosted Checkout. Existing grandfathered beta access is preserved;
+plan quota and theme enforcement remain disabled by default, and existing
+per-file upload limits still apply.
 
-More Moments™ is a planned, permanent video-capacity add-on: Free Legacy may
-add 10 videos for $2.99 and Legacy Plus may add 25 for $4.99. Family Legacy
-and Legacy Forever do not offer the add-on. Paid upgrades, cancellation,
-purchases, and add-on quota accounting are not implemented. The pricing and
-usage screens describe the proposed policy as coming soon; no payment or extra
-capacity is granted. When quota enforcement is enabled, a video upload warns
-at the plan limit while preserving draft uploads and the existing transactional
-publication check.
+The pricing, membership usage, and quota checks use the same approved photo,
+story, audio, video, and Future Moment Maker policy limits. Quota enforcement
+remains controlled by its rollout flag; grandfathered, unreviewed, and legacy
+tier accounts retain their existing exemptions.
+
+More Moments™ is permanent video capacity: Free Legacy may add 10 videos for
+$2.99 and Legacy Plus may add 25 for $4.99. Family Legacy and Legacy Forever
+cannot purchase the add-on. Verified purchases increase the account's video
+allowance and remain available if a monthly membership ends. When quota
+enforcement is enabled, video uploads count purchased capacity in the same
+transactional publication check; drafts remain unaffected.
 
 The preview catalog defines plan allowances used by `lib/entitlements.ts`, which provides
 server-only usage reports. Counts cover active published owned Moments,
@@ -210,16 +213,17 @@ Grandfathered accounts retain beta quota and theme access without receiving
 future paid-only features automatically. The founder-approved account list must
 be reviewed before any restrictions are considered. Legacy `tier-2` and
 `tier-3` memberships require explicit review rather than an assumed mapping.
-Future Moment Makers have no plan-based limit. Paid registration and billing
-remain disabled. Enforcement flags must remain disabled until rollout approval.
+Future Moment Maker creation and restoration use an owner-locked quota check;
+non-archived owned records, including claimed records, count toward the limit.
+New accounts start on Free and can purchase paid plans after signup.
 Reminder notifications are not yet implemented.
 
-### Membership enforcement alignment (not launch-ready)
+### Membership enforcement alignment
 
-The following are published-content allowances; checks are staged but disabled
-by default.
+The following table describes the approved policy used by staged enforcement.
+Checks are disabled by default.
 All plans include one account profile, Legacy Tree, tree PDF export, Connected
-Lives, Family Calendar, family sharing, and unlimited Future Moment Makers.
+Lives, Family Calendar, and family sharing.
 Family-only sharing is the intended policy for new Shared Moments on every
 plan; the existing audience choices remain available during beta.
 
@@ -227,16 +231,17 @@ plan; the existing audience choices remain available during beta.
 | --- | --- | --- | --- | --- |
 | Themes | Classic | Classic, Evergreen, Ocean | Plus, Sunset, Lavender, Cottage | Family |
 | Videos | 5 family-shared | 50 | 250 | 1,000 |
-| Photos | 25 | Unlimited | Unlimited | Unlimited |
-| Stories | 10 | Unlimited | Unlimited | Unlimited |
-| Audio Moments | 5 | 50 | Unlimited | Unlimited |
+| Photos | 25 | 500 | 2,500 | 10,000 |
+| Stories | 10 | 500 | 2,500 | 10,000 |
+| Audio Moments | 5 | 50 | 250 | 1,000 |
+| Future Moment Makers | 3 | 10 | 25 | Unlimited |
 | Cannot Open Until Moments | 2 | 25 | 25 | 25 |
 | Successor Assignment | Not included | Not included | Not included | Included; one transfer |
 
 Status key: ✅ enforced and verified; ⚠️ staged and verified or access-restricted;
 ❌ missing.
-These statuses describe current behavior, not a future rollout. Paid signup is
-disabled, and the staged checks are not active by default.
+These statuses describe current behavior, not a future rollout. Paid plans are
+purchased after free signup, and the staged checks are not active by default.
 
 | Feature | Free | Plus | Family | Forever |
 | --- | --- | --- | --- | --- |
@@ -245,15 +250,15 @@ disabled, and the staged checks are not active by default.
 | Printable tree PDF export | ✅ | ✅ | ✅ | ✅ |
 | Connected Lives | ✅ | ✅ | ✅ | ✅ |
 | Family Calendar | ✅ | ✅ | ✅ | ✅ |
-| Unlimited Future Moment Makers | ✅ | ✅ | ✅ | ✅ |
+| Future Moment Makers | ⚠️ 3 | ⚠️ 10 | ⚠️ 25 | ✅ Unlimited |
 | Family-only Shared Moment audience | ⚠️ | ⚠️ | ⚠️ | ⚠️ |
 | Themes | ⚠️ Classic | ⚠️ 3 themes | ⚠️ 6 themes | ⚠️ 6 themes |
-| Photos | ⚠️ 25 | ✅ Unlimited | ✅ Unlimited | ✅ Unlimited |
-| Stories | ⚠️ 10 | ✅ Unlimited | ✅ Unlimited | ✅ Unlimited |
-| Audio Moments | ⚠️ 5 | ⚠️ 50 | ✅ Unlimited | ✅ Unlimited |
+| Photos | ⚠️ 25 | ⚠️ 500 | ⚠️ 2,500 | ⚠️ 10,000 |
+| Stories | ⚠️ 10 | ⚠️ 500 | ⚠️ 2,500 | ⚠️ 10,000 |
+| Audio Moments | ⚠️ 5 | ⚠️ 50 | ⚠️ 250 | ⚠️ 1,000 |
 | Videos | ⚠️ 5 | ⚠️ 50 | ⚠️ 250 | ⚠️ 1,000 |
 | Cannot Open Until | ⚠️ 2 | ⚠️ 25 | ⚠️ 25 | ⚠️ 25 |
-| Successor Assignment | ✅ Excluded | ✅ Excluded | ✅ Excluded | ⚠️ Founder grant staged; one transfer |
+| Successor Assignment | ✅ Excluded | ✅ Excluded | ✅ Excluded | ⚠️ Lifetime ownership required; one transfer |
 
 Paid plans are not available for signup. Unlimited means no plan-based quota,
 not unlimited file sizes. Existing authorization and per-file constraints apply.
@@ -267,9 +272,10 @@ Current enforcement status:
   Cannot Open Until quotas are staged behind
   `MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED=true` and
   `MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED=true` respectively. Apply migrations
-  038 and 039 before testing. Both flags default to disabled. Quota checks
+  038, 039, 058, and 059 before testing. Both flags default to disabled. Quota checks
   serialize each owner's publication, restoration, and Cannot Open Until
-  content edits; drafts and uploads remain unrestricted. Existing content is
+  content edits; Future Moment Maker creation and restoration also serialize
+  on the owner. Drafts and uploads remain unrestricted. Existing content is
   not hidden. Family-only validation applies to new Shared Moments, not
   previously published or restored content.
 - Theme selection is staged behind `MEMBERSHIP_THEME_ENFORCEMENT_ENABLED=true`.
@@ -281,13 +287,13 @@ Current enforcement status:
 - Legacy Forever successor assignment requires a Lifetime ownership record.
   The founder-only manual workflow and atomic grant are staged behind
   `MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED=true`, disabled by default; see
-  **Founder Lifetime provisioning** below. Paid signup and billing are not
-  available.
+  **Founder Lifetime provisioning** below. Paid plans are purchased after free
+  signup through Stripe Checkout.
 - Family-only sharing applies to Shared Moments, not directed Cannot Open Until
   deliveries. The existing recipient model and access to delivered content
   remain unchanged, including recipients without a family-tree relationship.
 
-Before any rollout or payment work:
+Before any rollout or production billing activation:
 
 1. Review grandfathered, unreviewed, and legacy tier accounts before launch;
    never infer or automatically apply a legacy tier mapping. Coordinate all
@@ -295,7 +301,7 @@ Before any rollout or payment work:
 2. Review the customer experience and operational grant procedure before
    activating any rollout flag; retain the one-transfer rule.
 3. Review the resulting matrix and account mappings before enabling enforcement
-   or beginning Stripe work.
+   or configuring live Stripe credentials.
 
 Membership, successor, and Cannot Open Until concurrency tests have passed on
 an isolated PostgreSQL 17 instance. The membership test uses separate sessions
@@ -446,10 +452,71 @@ recipient who already owns a transferred membership cannot transfer it again.
 Restrict database credentials: the SQL functions are not authorization
 boundaries and must only be called by trusted server-side workflows.
 
-If payment processing is introduced later, a separate securely authorized,
-verified and idempotent payment integration must atomically provision ownership
-and retain payment provenance. The founder-only manual action is not a payment
-webhook and must not be bypassed or treated as proof of purchase.
+Paid Legacy Forever purchases use the separate Stripe Checkout and signed
+webhook flow below. The founder-only manual action is not a payment webhook
+and must not be bypassed or treated as proof of purchase.
+
+## Stripe payments
+
+Before enabling production payments, verify that the founder-approved beta
+accounts hold Legacy Forever and retain their grandfathered reviews and lifetime
+ownership. Confirm the `060_approved_beta_legacy_forever` marker and all ten
+approved accounts; do not infer the roster from account names or review status.
+The one-time grant is separate from billing schema migrations and must not be
+repeated as part of this rollout.
+
+Apply `db/migrations/058_stripe_billing.sql` after migrations 001–057 and
+confirm `058_stripe_billing` appears in `schema_migrations`. The migration
+records customers, orders, idempotent webhook events, recurring membership
+state, lifetime purchases, and permanent More Moments video capacity.
+An isolated Preview database created with an earlier revision of migration 058
+must be rebuilt or explicitly upgraded before testing this revision; its existing
+migration marker alone does not establish that the payment-verification gate is present.
+
+Configure these server-only variables separately for Preview and Production:
+
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+- `APP_URL` (the exact HTTPS origin for that deployment; local HTTP is allowed
+  only for localhost)
+- `STRIPE_PRICE_LEGACY_PLUS`
+- `STRIPE_PRICE_FAMILY_LEGACY`
+- `STRIPE_PRICE_LEGACY_FOREVER`
+- `STRIPE_PRICE_MORE_MOMENTS_FREE`
+- `STRIPE_PRICE_MORE_MOMENTS_LEGACY_PLUS`
+
+Checkout is disabled unless `STRIPE_CHECKOUT_ENABLED=true`. To stop new
+checkouts, set it to `false` and deploy that configuration. Purchase controls
+and availability messaging follow the same setting. Then verify every
+serving deployment rejects checkout. This does not disable webhook processing
+or cancellation. It does not expire Checkout sessions already issued by Stripe:
+inventory and expire open sessions separately, account for in-flight payments,
+and keep the webhook, Stripe credentials, and billing records available for
+fulfillment and reconciliation. Test this procedure before production launch.
+
+Create Stripe Prices that match the approved USD amounts and intervals in
+`lib/membership-plans.ts`; the server verifies active status, amount, currency,
+billing interval, and test/live mode before creating Checkout. Do not use
+`NEXT_PUBLIC_` variables for Stripe secrets. Preview must use Stripe test-mode
+keys, test Price IDs, and a test webhook signing secret; Production must use
+the corresponding live-mode values.
+
+Register `POST /api/stripe/webhook` as a Stripe webhook endpoint for
+`checkout.session.completed`, `checkout.session.expired`,
+`checkout.session.async_payment_succeeded`, `customer.subscription.created`,
+`customer.subscription.updated`, and `customer.subscription.deleted`. Stripe
+signatures are verified against the raw request body. Subscription access requires
+a paid Checkout session matching the order; subscription status alone cannot
+grant access. Duplicate events are idempotent. Monthly membership
+cancellation is scheduled at period end, preserving access through that date.
+Previously paid, past-due subscriptions keep their current membership until Stripe
+reports a terminal cancellation. Existing `tier-2`/`tier-3` accounts and accounts with
+transferred Lifetime history are not automatically remapped or granted a new
+Lifetime record.
+
+Validate all products with Stripe test accounts in Preview, including repeated
+webhook delivery, subscription cancellation, add-on capacity, and existing
+grandfathered accounts before configuring live keys.
 
 Family Calendar displays shared family dates and events from the current user's
 owned Legacy Tree. Apply migration 037 for append-only Family Updates on individual
@@ -461,14 +528,14 @@ is available to every family.
 
 Signed-in members can open Membership & Usage from My Profile to see their
 current plan, available themes, and published-content usage. Plan allowances
-are informational and are not enforced. Approved grandfathered accounts see
-their beta access rather than quota warnings. Migration 027 must be applied
-before this page can load membership information.
+are enforced for eligible accounts when quota enforcement is enabled.
+Grandfathered accounts retain their beta access rather than quota warnings.
+Migration 027 must be applied before this page can load membership information.
 
 Apply migration 028 before deploying content management. Members can open
 Membership & Usage → Manage Content to archive or restore whole Moments and
 Future Moment Makers. Archived Moments retain all attached media and do not
-count toward usage; restoration immediately restores usage, without enforcement.
+count toward usage; restoration is subject to enabled quota checks.
 Archiving a Future Moment Maker hides it from tree and calendar views while
 retaining relationships, dates, and separately managed Moments. Earlier records
 whose status was `archived` restore as `awaiting-claim` because their previous
@@ -502,8 +569,8 @@ the video is updated. A caption track or transcript is not currently provided.
 Apply migration 024 before deploying. Signed-in users can choose a curated
 site theme under My Profile → Appearance. The preference is stored on the
 user account and follows it across devices; guests use Classic NSG. All six
-themes are available during beta. Plan labels describe future access only and
-do not enforce membership. Paid entitlement enforcement is not implemented.
+themes are available to grandfathered and unreviewed accounts. Eligible accounts
+are subject to plan theme access when theme enforcement is enabled.
 
 ## Shared Moments
 

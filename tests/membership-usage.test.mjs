@@ -27,14 +27,24 @@ function loadModule(relativePath, dependencies) {
 }
 
 const plans = loadModule("lib/membership-plans.ts", {});
+const CheckoutButton = ({ product, label }) => React.createElement("button", { "data-product": product }, label);
 const Options = loadModule("app/more-moments-options.tsx", {
   "react/jsx-runtime": jsxRuntime,
-  "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
   "@/lib/membership-plans": plans,
+  "@/app/billing/billing-buttons": { CheckoutButton },
+  "@/lib/billing-catalog": { isBillingProductKey: (value) => [
+    "legacy-plus", "family-legacy", "legacy-forever",
+    "more-moments-free", "more-moments-legacy-plus",
+  ].includes(value) },
 }).default;
 const Usage = loadModule("app/my-profile/membership/usage-summary.tsx", {
   "react/jsx-runtime": jsxRuntime,
+  "@/lib/membership-plans": plans,
   "@/app/more-moments-options": { default: Options },
+  "@/app/billing/billing-buttons": {
+    CancelMembershipButton: ({ cancelAtPeriodEnd }) =>
+      React.createElement("button", null, cancelAtPeriodEnd ? "Cancellation scheduled" : "Cancel membership"),
+  },
 }).default;
 
 function quota(current, planLimit) {
@@ -44,8 +54,8 @@ function quota(current, planLimit) {
 function report(betaAccess = "not-grandfathered") {
   return {
     plan: "legacy-plus", legacyMembership: null, betaAccess, enforcementEnabled: false,
-    photos: quota(79, 100), stories: quota(80, 100), audioMoments: quota(94, 100),
-    futureMomentMakers: quota(95, 100), cannotOpenUntil: quota(100, 100),
+    photos: quota(79, 500), stories: quota(80, 500), audioMoments: quota(94, 50),
+    futureMomentMakers: quota(95, 10), cannotOpenUntil: quota(100, 100),
     videos: { kind: "total", total: quota(12, 50) },
   };
 }
@@ -58,14 +68,20 @@ function card(html, label) {
 }
 
 test("usage indicators apply the exact 80% and 95% thresholds without implying enforcement", () => {
-  const html = renderToStaticMarkup(React.createElement(Usage, { report: report(), planName: "Legacy Plus", themes: ["Classic NSG", "Ocean Breeze"] }));
+  const data = report();
+  data.photos.current = 399;
+  data.stories.current = 475;
+  data.audioMoments.current = 40;
+  data.futureMomentMakers.current = 8;
+  data.cannotOpenUntil.current = 100;
+  const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Legacy Plus", themes: ["Classic NSG", "Ocean Breeze"] }));
   assert.match(html, /Legacy Plus/);
   assert.match(html, /Classic NSG · Ocean Breeze/);
   assert.match(html, /No plan limits are enforced during beta/);
   assert.doesNotMatch(card(html, "Photos"), /Approaching|Near plan|At or above/);
-  assert.match(card(html, "Stories"), /Approaching plan allowance/);
+  assert.match(card(html, "Stories"), /Near plan allowance/);
   assert.match(card(html, "Audio Moments"), /Approaching plan allowance/);
-  assert.match(card(html, "Future Moment Makers™"), /Near plan allowance/);
+  assert.match(card(html, "Future Moment Makers™"), /Approaching plan allowance/);
   const cannotOpenUntil = card(html, "Cannot Open Until™ Moments");
   assert.match(cannotOpenUntil, /100.*\/.*100/);
   assert.match(cannotOpenUntil, /At or above plan allowance/);
@@ -78,12 +94,13 @@ test("grandfathered accounts retain unlimited beta access and do not receive quo
   const html = renderToStaticMarkup(React.createElement(Usage, { report: report("grandfathered"), planName: "Free Legacy", themes: ["Classic NSG"] }));
   assert.match(html, /Grandfathered Beta Access/);
   assert.match(html, /beta access has no plan-based limits/);
-  assert.match(card(html, "Stories"), /No plan-based limit.*Plan reference: 100/);
+  assert.match(card(html, "Stories"), /No plan-based limit.*Plan reference: 500/);
   assert.doesNotMatch(html, /Approaching plan allowance|Near plan allowance|At or above plan allowance|role="progressbar"/);
 });
 
 test("free video buckets and unresolved or unlimited allowances are shown accurately", () => {
   const data = report("unreviewed");
+  data.plan = null;
   data.photos = quota(7, "unreviewed");
   data.futureMomentMakers = quota(4, null);
   data.videos = { kind: "audience", public: quota(1, 3), nonPublic: quota(2, 2) };
@@ -97,29 +114,67 @@ test("free video buckets and unresolved or unlimited allowances are shown accura
   assert.doesNotMatch(html, /Grandfathered Beta Access|unreviewed/);
 });
 
-test("video options follow the membership ladder without suggesting purchases are live", () => {
-  for (const [plan, offer, upgrade] of [
-    ["free", /\+10 Additional Videos · \$2\.99 One-Time/, /Upgrade to Legacy Plus™[\s\S]*50 Total Videos · \$4\.99\/month/],
-    ["legacy-plus", /\+25 Additional Videos · \$4\.99 One-Time/, /Upgrade to Family Legacy™[\s\S]*250 Total Videos · \$7\.99\/month/],
+test("usage displays the resolved plan limits", () => {
+  for (const [plan, photos, stories, audio, makers] of [
+    ["free", 25, 10, 5, 3],
+    ["legacy-plus", 500, 500, 50, 10],
+    ["family-legacy", 2500, 2500, 250, 25],
+    ["legacy-forever", 10000, 10000, 1000, null],
   ]) {
     const data = report();
     data.plan = plan;
+    for (const [key, limit] of [["photos", photos], ["stories", stories], ["audioMoments", audio], ["futureMomentMakers", makers]]) data[key] = quota(0, limit);
     const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: plan, themes: [] }));
+    for (const [label, limit] of [["Photos", photos], ["Stories", stories], ["Audio Moments", audio], ["Future Moment Makers™", makers]]) {
+      if (limit === null) assert.match(card(html, label), /No plan-based limit/);
+      else assert.ok(card(html, label).includes(limit.toLocaleString()), `${plan}: ${label}`);
+    }
+    assert.equal(data.photos.planLimit, photos);
+  }
+});
+
+test("video options offer the approved live More Moments and membership purchases", () => {
+  for (const [plan, offer, upgrade, addOnKey, upgradeKey] of [
+    ["free", /\+10 Additional Videos · \$2\.99 One-Time/, /Upgrade to Legacy Plus™[\s\S]*50 Total Videos · \$4\.99\/month/, "more-moments-free", "legacy-plus"],
+    ["legacy-plus", /\+25 Additional Videos · \$4\.99 One-Time/, /Upgrade to Family Legacy™[\s\S]*250 Total Videos · \$7\.99\/month/, "more-moments-legacy-plus", "family-legacy"],
+  ]) {
+    const data = report();
+    data.plan = plan;
+    const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: plan, themes: [], checkoutEnabled: true }));
     assert.match(html, offer);
     assert.match(html, upgrade);
-    assert.match(html, /Purchases are not available yet/);
-    assert.match(html, /href="\/pricing#more-moments"/);
+    assert.match(html, new RegExp(`data-product="${addOnKey}"`));
+    assert.match(html, new RegExp(`data-product="${upgradeKey}"`));
+    assert.doesNotMatch(html, /Coming Soon|not available yet/);
   }
   const family = report();
   family.plan = "family-legacy";
   family.videos.total.wouldExceedOnAdd = true;
-  const familyHtml = renderToStaticMarkup(React.createElement(Usage, { report: family, planName: "Family Legacy", themes: [] }));
+  const familyHtml = renderToStaticMarkup(React.createElement(Usage, { report: family, planName: "Family Legacy", themes: [], checkoutEnabled: true }));
   assert.match(familyHtml, /Upgrade to Legacy Forever™[\s\S]*1,000 Total Videos · \$299 One-Time/);
   assert.doesNotMatch(familyHtml, /Additional Videos/);
   family.videos.total.wouldExceedOnAdd = false;
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(Usage, { report: family, planName: "Family Legacy", themes: [] })), /Video Options/);
   family.plan = "legacy-forever";
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(Usage, { report: family, planName: "Legacy Forever", themes: [] })), /More Moments™|Video Options/);
+});
+
+test("stopped checkout removes video purchase and upgrade actions without hiding cancellation", () => {
+  for (const plan of ["free", "legacy-plus", "family-legacy"]) {
+    const data = report();
+    data.plan = plan;
+    data.videos.total.wouldExceedOnAdd = true;
+    const html = renderToStaticMarkup(React.createElement(Usage, {
+      report: data, planName: plan, themes: [], checkoutEnabled: false,
+      subscription: { status: "active", cancelAtPeriodEnd: false },
+    }));
+    assert.match(html, /Paid purchases are temporarily unavailable/);
+    assert.doesNotMatch(html, /data-product=|Upgrade to|Additional Videos/);
+    assert.match(html, /Cancel membership/);
+  }
+  for (const enabled of [false, true]) {
+    assert.equal(renderToStaticMarkup(React.createElement(Options, { plan: "legacy-forever", checkoutEnabled: enabled })), "");
+  }
 });
 
 test("membership page requires authentication and loads only the signed-in account", async () => {
@@ -138,15 +193,18 @@ test("membership page requires authentication and loads only the signed-in accou
       getUsageCounts: async (id) => { calls.push(["usage", id]); return {}; },
       createUsageReport: () => data,
     },
+    "@/lib/billing": { currentSubscription: async (id) => { calls.push(["billing", id]); return null; } },
+    "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
     "@/lib/membership-plans": { membershipPlans: [{ id: "legacy-plus", name: "Legacy Plus" }] },
     "@/lib/site-themes": { siteThemes: [{ id: "classic", name: "Classic NSG" }] },
     "./usage-summary": { default: Usage },
   }).default;
   const html = renderToStaticMarkup(await page());
   assert.match(html, /Legacy Plus/);
+  assert.match(html, /Paid purchases are temporarily unavailable/);
   assert.match(html, /href="\/my-profile\/membership\/content"[^>]*>Manage Content/);
-  assert.deepEqual(calls, [["entitlements", "owner"], ["usage", "owner"]]);
+  assert.deepEqual(calls, [["entitlements", "owner"], ["usage", "owner"], ["billing", "owner"]]);
   user = null;
   await assert.rejects(page(), /Sign in required/);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
 });

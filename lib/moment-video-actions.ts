@@ -7,6 +7,7 @@ import { getSql } from "@/lib/db";
 import { getMomentVideoFormat, MAX_MOMENT_VIDEO_BYTES } from "@/lib/moment-video";
 import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 import { getUsageReport } from "@/lib/entitlements";
+import { isCheckoutEnabled } from "@/lib/checkout-enabled";
 
 export async function beginMomentVideoUpload(filename: string, size: number) {
   const user = await getCurrentUser();
@@ -31,7 +32,7 @@ export async function beginMomentVideoUpload(filename: string, size: number) {
     INSERT INTO moment_videos (id, user_id, pathname, filename, content_type, size_bytes, state)
     VALUES (${id}, ${user.id}, ${pathname}, ${filename}, ${format.contentType}, ${size}, 'pending')
   `;
-  return { id, pathname, contentType: format.contentType, videoLimitPlan };
+  return { id, pathname, contentType: format.contentType, videoLimitPlan, checkoutEnabled: isCheckoutEnabled() };
 }
 
 export async function completeMomentVideoUpload(id: string) {

@@ -147,6 +147,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
   const [previewNow, setPreviewNow] = useState<number | null>(null);
   const [sendFeedback, setSendFeedback] = useState<"sent" | "awaiting-claim" | "failed" | "uncertain" | null>(null);
   const [videoLimitPlan, setVideoLimitPlan] = useState<MembershipPlan["id"] | null>(null);
+  const [videoCheckoutEnabled, setVideoCheckoutEnabled] = useState(false);
   const editorVisible = useRef(false);
   const resetAfterSend = useRef(false);
   const momentConfig = config[kind];
@@ -370,6 +371,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
         const reservation = await beginMomentVideoUpload(file.name, file.size);
         if ("error" in reservation) throw new Error(reservation.error);
         setVideoLimitPlan(reservation.videoLimitPlan);
+        setVideoCheckoutEnabled(reservation.checkoutEnabled);
         await upload(reservation.pathname, file, {
           access: "private",
           handleUploadUrl: "/api/moment-video-upload",
@@ -733,7 +735,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                     <div role="alert" className="mt-3 rounded-xl border border-[color:var(--nsg-accent)]/30 bg-white/[0.03] p-4 text-sm leading-6 text-slate-300">
                       <p className="mb-3 font-semibold text-white">You&apos;ve reached your video limit.</p>
                       <p className="mb-3">You can still save this video as a draft, but publishing another video exceeds your current allowance.</p>
-                      <MoreMomentsOptions plan={videoLimitPlan} />
+                      <MoreMomentsOptions plan={videoLimitPlan} checkoutEnabled={videoCheckoutEnabled} />
                     </div>
                   )}
                   {option.value === "video" && isVideoUploading && (

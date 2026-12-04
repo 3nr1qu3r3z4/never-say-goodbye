@@ -1,7 +1,13 @@
 import type { createUsageReport, QuotaStatus } from "@/lib/entitlements";
 import MoreMomentsOptions from "@/app/more-moments-options";
+import { CancelMembershipButton } from "@/app/billing/billing-buttons";
 
 type UsageReport = ReturnType<typeof createUsageReport>;
+type Subscription = {
+  status: "active" | "past_due";
+  cancelAtPeriodEnd: boolean;
+  currentPeriodEnd: Date | string | null;
+} | null;
 
 function UsageCard({ label, quota, grandfathered }: {
   label: string;
@@ -49,10 +55,12 @@ function UsageCard({ label, quota, grandfathered }: {
   );
 }
 
-export default function MembershipUsage({ report, planName, themes }: {
+export default function MembershipUsage({ report, planName, themes, subscription, checkoutEnabled }: {
   report: UsageReport;
   planName: string;
   themes: readonly string[];
+  subscription?: Subscription;
+  checkoutEnabled: boolean;
 }) {
   const grandfathered = report.betaAccess === "grandfathered";
   return (
@@ -76,6 +84,16 @@ export default function MembershipUsage({ report, planName, themes }: {
             <dd className="mt-2 text-sm leading-6 text-slate-200">{themes.join(" · ")}</dd>
           </div>
         </dl>
+        {subscription && (
+          <div className="mt-6 border-t border-[color:var(--nsg-border)]/10 pt-5">
+            <h3 className="text-sm font-semibold text-white">Membership billing</h3>
+            <p className="mt-2 text-sm text-slate-300">
+              {subscription.status === "past_due" ? "Payment requires attention." : "Monthly subscription"}
+              {subscription.currentPeriodEnd && ` · Current period ends ${new Intl.DateTimeFormat("en-US", { dateStyle: "long" }).format(new Date(subscription.currentPeriodEnd))}`}
+            </p>
+            <CancelMembershipButton cancelAtPeriodEnd={subscription.cancelAtPeriodEnd} />
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="usage-heading" className="mt-6 rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 shadow-2xl shadow-black/20 sm:p-8">
@@ -84,7 +102,7 @@ export default function MembershipUsage({ report, planName, themes }: {
           {grandfathered
             ? "Your beta access has no plan-based limits. Plan references are shown for comparison."
             : report.enforcementEnabled
-              ? "Published content counts toward your plan allowances. Drafts do not count."
+              ? "Published content counts toward plan allowances. Drafts do not count."
               : "Plan allowances are shown for reference. No plan limits are enforced during beta."}
         </p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -112,7 +130,7 @@ export default function MembershipUsage({ report, planName, themes }: {
           (report.plan === "family-legacy" && report.videos.kind === "total" && report.videos.total.wouldExceedOnAdd)) && (
           <section aria-labelledby="video-options-heading" className="mt-6 rounded-2xl border border-[color:var(--nsg-accent)]/25 bg-white/[0.03] p-5 text-sm leading-6 text-slate-300">
             <h3 id="video-options-heading" className="mb-3 font-serif text-xl text-white">{report.plan === "family-legacy" ? "Video Options" : "More Moments™"}</h3>
-            <MoreMomentsOptions plan={report.plan} />
+            <MoreMomentsOptions plan={report.plan} checkoutEnabled={checkoutEnabled} />
           </section>
         )}
       </section>

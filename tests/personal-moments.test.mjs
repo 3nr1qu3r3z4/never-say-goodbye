@@ -63,6 +63,7 @@ test("the person selector preserves eligible saved recipients and shows a placeh
       "@/lib/personal-recipient-options": load("lib\\personal-recipient-options.ts", {}),
       "@/lib/moment-video-actions": {}, "@/lib/moment-video": {},
       "@/lib/moment-audio-actions": {}, "@/lib/moment-audio": {},
+      "@/app/more-moments-options": { default: () => null },
     });
     return renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", personalSendingEnabled: true, personalMediaEnabled }));
   }

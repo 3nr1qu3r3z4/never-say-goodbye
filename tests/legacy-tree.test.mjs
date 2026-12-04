@@ -19,7 +19,7 @@ function loadModule(relativePath, dependencies) {
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
-    exports, Date,
+    exports, Date, process,
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -521,6 +521,7 @@ test("tree creation and membership-scoped display in disposable PostgreSQL", {
       "next/cache": { revalidatePath: () => {} },
       "next/navigation": { redirect: () => { throw new Error("redirect"); } },
       "@/lib/auth": { getCurrentUser: async () => user },
+      "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
       "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
       "@/lib/db": { getSql: () => sql },
     });
@@ -571,6 +572,7 @@ test("tree creation and membership-scoped display in disposable PostgreSQL", {
       "next/cache": { revalidatePath: () => {} },
       "next/navigation": { redirect: () => { throw new Error("redirect"); } },
       "@/lib/auth": { getCurrentUser: async () => user },
+      "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
       "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
       "@/lib/db": { getSql: () => directSql },
     });

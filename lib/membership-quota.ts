@@ -14,6 +14,7 @@ export function membershipQuotaError(error: unknown): string | null {
     stories: "story",
     audioMoments: "audio Moment",
     videos: "video",
+    futureMomentMakers: "Future Moment Maker™",
     cannotOpenUntil: "Cannot Open Until™ Moment",
   };
   const prefix = "NSG_MEMBERSHIP_QUOTA:";

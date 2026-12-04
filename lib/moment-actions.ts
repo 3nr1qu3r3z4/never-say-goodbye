@@ -482,6 +482,11 @@ export async function publishMoment(
       ${draft.story.trim()}, ${draft.content.includes("photo") ? "replace" : "keep"},
       ${audioUploadId ? "replace" : "keep"}, ${videoUploadId ? "replace" : "keep"}
     )`);
+    if (futureMakerId) {
+      statements.push(sql`SELECT enforce_future_moment_maker_quota(
+        ${user.id}, ${membershipQuotaPolicies()}::jsonb, 'create', ${null}
+      )`);
+    }
   }
   if (kind === "shared" && process.env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED === "true") {
     statements.push(sql`SELECT enforce_membership_family_audience(${user.id}, ${draft.audience})`);

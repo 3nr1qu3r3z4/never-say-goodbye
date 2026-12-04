@@ -280,6 +280,127 @@ test("family-only publication is gated and preserves beta access and saved draft
   }
 });
 
+test("approved media limits enforce the exact boundary for every plan", {
+  skip: process.env.MEMBERSHIP_TEST_PGLITE ? false : "Set MEMBERSHIP_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.MEMBERSHIP_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    const policies = load("lib\\membership-quota.ts", {
+      "server-only": {}, "@/lib/membership-plans": load("lib\\membership-plans.ts", {}),
+    }).membershipQuotaPolicies();
+    for (const [plan, photos, stories, audio, videos] of [
+      ["free", 25, 10, 5, 5], ["legacy-plus", 500, 500, 50, 50],
+      ["family-legacy", 2500, 2500, 250, 250], ["legacy-forever", 10000, 10000, 1000, 1000],
+    ]) {
+      await db.query(`INSERT INTO users (id,email,password_hash,first_name,last_name,display_name,display_style,membership,created_at,updated_at)
+        VALUES ($1,$2,'hash','Test','User','Test','full-name',$1,'2026','2026')`, [plan, `${plan}@example.test`]);
+      await db.query("INSERT INTO beta_access_reviews (user_id,status) VALUES ($1,'not-grandfathered')", [plan]);
+      await db.query(`INSERT INTO moments (id,user_id,kind,title,story,details_json,audience,created_at,updated_at)
+        SELECT $1 || '-m-' || n,$1,'shared','Test',CASE WHEN n <= $3 THEN 'Story' ELSE '' END,
+          '{"photoData":"photo"}','family','2026','2026' FROM generate_series(1,$2::integer) n`, [plan, photos, stories]);
+      for (const [table, amount, mime] of [["moment_audio", audio, "audio/mpeg"], ["moment_videos", videos, "video/mp4"]]) {
+        await db.query(`INSERT INTO ${table} (id,user_id,moment_id,pathname,filename,content_type,size_bytes,state)
+          SELECT $1 || '-${table}-' || n,$1,$1 || '-m-' || n,$1 || '-${table}-path-' || n,
+            'test',$3,1,'attached' FROM generate_series(1,$2::integer) n`, [plan, amount, mime]);
+      }
+      const checks = [
+        ["photos", "", "replace", "", ""], ["stories", "Story", "", "", ""],
+        ["audioMoments", "", "", "replace", ""], ["videos", "", "", "", "replace"],
+      ];
+      const check = (args) => db.query(`SELECT enforce_membership_quota($1,$2::jsonb,'publish',NULL,'shared',$3,$4,$5,$6)`,
+        [plan, policies, ...args]);
+      for (const [feature, ...args] of checks) {
+        await assert.rejects(check(args), new RegExp(`NSG_MEMBERSHIP_QUOTA:${feature}`), `${plan}: ${feature}`);
+      }
+      await db.query("UPDATE moments SET archived_at=CURRENT_TIMESTAMP WHERE id=$1", [`${plan}-m-1`]);
+      for (const [, ...args] of checks) await check(args);
+    }
+  } finally {
+    await db.close();
+  }
+});
+
+test("Future Moment Maker limits cover tree creation, publishing, restoration and exemptions", {
+  skip: process.env.MEMBERSHIP_TEST_PGLITE ? false : "Set MEMBERSHIP_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.MEMBERSHIP_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    await db.exec(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      SELECT id, id || '@example.test', 'hash', 'Test', 'User', id, 'full-name', membership, '2026', '2026'
+      FROM (VALUES ('owner','free'), ('plus','legacy-plus'), ('family','family-legacy'),
+        ('forever','legacy-forever'), ('beta','free'), ('legacy','tier-2'), ('unreviewed','free')) AS u(id,membership);
+      INSERT INTO beta_access_reviews (user_id,status)
+      SELECT id, CASE WHEN id='beta' THEN 'grandfathered' ELSE 'not-grandfathered' END
+      FROM users WHERE id <> 'unreviewed';
+      INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+      VALUES ('tree', 'owner', 'Family', '2026', '2026');
+      INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at)
+      VALUES ('tree', 'owner', 'owner', '2026');
+      INSERT INTO future_moment_makers (id, owner_user_id, name, relationship, status, created_at, updated_at)
+      SELECT owner || '-future-' || n, owner, 'Future', 'Child',
+        CASE WHEN n = 1 THEN 'claimed' ELSE 'awaiting-claim' END, '2026', '2026'
+      FROM (VALUES ('owner',2), ('plus',10), ('family',25), ('forever',30),
+        ('beta',3), ('legacy',3), ('unreviewed',3)) AS plans(owner, amount)
+      CROSS JOIN LATERAL generate_series(1, amount) n;
+    `);
+    const sql = (strings, ...values) => {
+      const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
+      return { text, values, then: (resolve, reject) => db.query(text, values).then((result) => result.rows).then(resolve, reject) };
+    };
+    sql.transaction = (queries) => db.transaction(async (tx) => {
+      const results = [];
+      for (const query of queries) results.push((await tx.query(query.text, query.values)).rows);
+      return results;
+    });
+    const env = { MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED: "true" };
+    let viewer = "owner";
+    const common = { "@/lib/auth": { getCurrentUser: async () => ({ id: viewer }) }, "@/lib/db": { getSql: () => sql } };
+    const tree = load("app\\actions\\family-tree.ts", {
+      ...common, "node:crypto": { randomUUID }, "next/cache": { revalidatePath() {} },
+      "next/navigation": { redirect() { throw new Error("unexpected redirect"); } },
+    }, env);
+    const archive = load("app\\actions\\content-archive.ts", { ...common, "next/cache": { revalidatePath() {} } }, env);
+    const actions = load("lib\\moment-actions.ts", {
+      ...common, "node:crypto": { randomUUID },
+      "@/lib/password": { hashSecret: async () => "hash" },
+      "@/lib/profile-photo": { validatePhoto: (photo) => photo },
+      "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
+      "@/lib/personal-moments-enabled": { personalMomentSendingEnabled: () => false },
+      "@/lib/time-capsule-schedule": { timeCapsuleDelayMinutes: () => null },
+    }, env);
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ treeId: "tree", memberType: "future", relationship: "Child", name: "Future" })) form.set(key, value);
+    assert.match((await tree.addFamilyMember({}, form)).success, /added/);
+    assert.match((await tree.addFamilyMember({}, form)).error, /Future Moment Maker™ limit/);
+    const draft = { ...load("lib\\moment-types.ts", {}).initialMomentDraft,
+      title: "Future", story: "Memory", recipientName: "Future", relationship: "Child" };
+    assert.match((await actions.publishMoment("future-moment-maker", "", draft)).error, /Future Moment Maker™ limit/);
+    const archiveForm = new FormData();
+    for (const [key, value] of Object.entries({ id: "owner-future-1", kind: "future", operation: "archive" })) archiveForm.set(key, value);
+    assert.equal((await archive.changeArchiveState({}, archiveForm)).success, "Archived.");
+    assert.equal((await actions.publishMoment("future-moment-maker", "", draft)).success, true);
+    archiveForm.set("operation", "restore");
+    assert.match((await archive.changeArchiveState({}, archiveForm)).error, /Future Moment Maker™ limit/);
+    assert.notEqual((await db.query("SELECT archived_at FROM future_moment_makers WHERE id='owner-future-1'")).rows[0].archived_at, null);
+    const policies = load("lib\\membership-quota.ts", {
+      "server-only": {}, "@/lib/membership-plans": load("lib\\membership-plans.ts", {}),
+    }).membershipQuotaPolicies();
+    for (const id of ["plus", "family"]) {
+      await assert.rejects(db.query("SELECT enforce_future_moment_maker_quota($1,$2::jsonb,'create',NULL)", [id, policies]), /NSG_MEMBERSHIP_QUOTA:futureMomentMakers/);
+    }
+    for (const id of ["forever", "beta", "legacy", "unreviewed"]) {
+      await db.query("SELECT enforce_future_moment_maker_quota($1,$2::jsonb,'create',NULL)", [id, policies]);
+    }
+  } finally {
+    await db.close();
+  }
+});
+
 test("signup enrolls only new accounts after the family-audience rollout is enabled", {
   skip: process.env.MEMBERSHIP_TEST_PGLITE ? false : "Set MEMBERSHIP_TEST_PGLITE to an installed PGlite package path.",
 }, async () => {

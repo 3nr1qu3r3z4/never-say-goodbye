@@ -38,6 +38,7 @@ test("video format and size validation rejects unsupported and oversized files",
     "@/lib/moment-video": video,
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
     "@/lib/entitlements": { getUsageReport: async () => { throw new Error("Unexpected quota lookup"); } },
+    "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
   });
   assert.ok((await actions.beginMomentVideoUpload("bad.webm", 1)).error);
   assert.ok((await actions.beginMomentVideoUpload("big.mp4", video.MAX_MOMENT_VIDEO_BYTES + 1)).error);
@@ -52,6 +53,7 @@ test("video upload reports an enforced plan limit without preventing draft uploa
   const video = loadModule("lib/moment-video.ts", {});
   let report = { plan: "free", videos: { kind: "total", total: { wouldExceedOnAdd: true } } };
   let inserts = 0;
+  let checkoutEnabled = false;
   const actions = loadModule("lib/moment-video-actions.ts", {
     "node:crypto": { randomUUID: () => "unique-id" },
     "@vercel/blob": { head: async () => {}, BlobNotFoundError: class extends Error {} },
@@ -60,10 +62,16 @@ test("video upload reports an enforced plan limit without preventing draft uploa
     "@/lib/moment-video": video,
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
     "@/lib/entitlements": { getUsageReport: async (id) => { assert.equal(id, "owner"); return report; } },
+    "@/lib/checkout-enabled": { isCheckoutEnabled: () => checkoutEnabled },
   }, { MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED: "true" });
-  assert.equal((await actions.beginMomentVideoUpload("movie.mp4", 10)).videoLimitPlan, "free");
+  const stopped = await actions.beginMomentVideoUpload("movie.mp4", 10);
+  assert.equal(stopped.videoLimitPlan, "free");
+  assert.equal(stopped.checkoutEnabled, false);
+  checkoutEnabled = true;
   report = { plan: "family-legacy", videos: { kind: "total", total: { wouldExceedOnAdd: true } } };
-  assert.equal((await actions.beginMomentVideoUpload("movie.mp4", 10)).videoLimitPlan, "family-legacy");
+  const enabled = await actions.beginMomentVideoUpload("movie.mp4", 10);
+  assert.equal(enabled.videoLimitPlan, "family-legacy");
+  assert.equal(enabled.checkoutEnabled, true);
   report = { plan: "free", videos: { kind: "total", total: { wouldExceedOnAdd: false } } };
   assert.equal((await actions.beginMomentVideoUpload("movie.mp4", 10)).videoLimitPlan, null);
   report = { plan: null, videos: { kind: "unreviewed", total: 5 } };
@@ -123,6 +131,7 @@ test("video completion verifies the owner's actual uploaded blob before marking 
     "@/lib/moment-video": video,
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
     "@/lib/entitlements": { getUsageReport: async () => { throw new Error("Unexpected quota lookup"); } },
+    "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
   });
   owner = "other";
   assert.ok((await actions.completeMomentVideoUpload("video")).error);
@@ -141,6 +150,7 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
   let finishUpload;
   let savedDraft;
   const jsx = (type, props) => ({ type, props });
+  const MoreMomentsOptions = () => null;
   const initialDraft = loadModule("lib/moment-types.ts", {}).initialMomentDraft;
   const video = loadModule("lib/moment-video.ts", {});
   const Editor = loadModule("app/create-moment/moment-editor.tsx", {
@@ -183,7 +193,7 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
     "@/lib/time-capsule-schedule": loadModule("lib/time-capsule-schedule.ts", {}),
     "@/lib/prepare-moment-photo": { prepareMomentPhoto: async () => ({}) },
     "@/lib/moment-video-actions": {
-      beginMomentVideoUpload: async () => ({ id: "video-id", pathname: "moment-videos/test.mp4", contentType: "video/mp4", videoLimitPlan: "free" }),
+      beginMomentVideoUpload: async () => ({ id: "video-id", pathname: "moment-videos/test.mp4", contentType: "video/mp4", videoLimitPlan: "free", checkoutEnabled: true }),
       completeMomentVideoUpload: async (id) => {
         assert.equal(id, "video-id");
         return { success: true };
@@ -192,7 +202,7 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
     "@/lib/moment-video": video,
     "@/lib/moment-audio-actions": {},
     "@/lib/moment-audio": {},
-    "@/app/more-moments-options": { default: () => null },
+    "@/app/more-moments-options": { default: MoreMomentsOptions },
   }).default;
   function render(kind = "shared") {
     stateIndex = 0;
@@ -218,6 +228,9 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
   assert.equal(find(tree, (node) => node.type === "button" && node.props.type === "submit").props.disabled, true);
   assert.equal(states[10], 50);
   assert.ok(find(tree, (node) => node.props?.role === "alert" && JSON.stringify(node.props.children).includes("reached your video limit")));
+  const options = find(tree, (node) => node.type === MoreMomentsOptions);
+  assert.equal(options.props.plan, "free");
+  assert.equal(options.props.checkoutEnabled, true);
   finishUpload();
   await new Promise((resolve) => setImmediate(resolve));
   tree = render();

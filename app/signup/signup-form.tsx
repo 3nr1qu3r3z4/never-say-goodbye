@@ -16,7 +16,7 @@ const displayOptions = [
   { value: "custom", label: "Custom Display Name" },
 ] as const;
 
-export default function SignupForm() {
+export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boolean }) {
   const [formState, formAction, isPending] = useActionState(signupAction, {});
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
@@ -377,8 +377,8 @@ export default function SignupForm() {
                 Membership Options
               </h2>
               <p className="mt-3 text-sm leading-6 text-slate-400">
-                Free Legacy is available now. Paid plans are coming soon; beta access remains unchanged and plan limits are not enforced.{" "}
-                <Link href="/pricing" className="font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">Compare plans and planned features</Link>
+                {checkoutEnabled ? "Start with Free Legacy, then purchase a paid plan after signing in." : "Start with Free Legacy. Paid purchases are temporarily unavailable."} Existing grandfathered beta access is unchanged.{" "}
+                <Link href="/pricing" className="font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">Compare plans and features</Link>
               </p>
             </div>
             <fieldset className="grid gap-4 md:grid-cols-2">
@@ -397,7 +397,7 @@ export default function SignupForm() {
                 >
                   <div className="mb-3 flex flex-wrap gap-2">
                     {plan.mostPopular && <span className="rounded-full bg-[color:var(--nsg-accent)]/15 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">⭐ Most Popular</span>}
-                    {!plan.available && <span className="rounded-full border border-[color:var(--nsg-border)]/15 px-3 py-1 text-xs font-semibold text-slate-300">Coming Soon</span>}
+                    {!plan.available && <span className="rounded-full border border-[color:var(--nsg-border)]/15 px-3 py-1 text-xs font-semibold text-slate-300">{checkoutEnabled ? "Available after signup" : "Purchases temporarily unavailable"}</span>}
                   </div>
                   <label
                     className={`flex items-center gap-3 ${
@@ -436,7 +436,7 @@ export default function SignupForm() {
                         : "border-[color:var(--nsg-border)]/15 text-slate-300 hover:border-[color:var(--nsg-accent)]/60 hover:text-[color:var(--nsg-accent-light)]"
                     }`}
                   >
-                    {plan.available ? "Start Free" : "Coming Soon"}
+                    {plan.available ? "Start Free" : checkoutEnabled ? "Available after signup" : "Purchases temporarily unavailable"}
                   </button>
                 </div>
               ))}

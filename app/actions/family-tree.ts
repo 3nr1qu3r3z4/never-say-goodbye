@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
+import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
 
 export type AddFamilyMemberState = {
   error?: string;
@@ -177,7 +178,7 @@ export async function addFamilyMember(
   }
 
   if (memberType === "future") {
-    await sql`
+    const insert = sql`
       INSERT INTO future_moment_makers (
         id, owner_user_id, legacy_tree_id, name, relationship, created_at, updated_at, line_partner_type, line_partner_id
       ) VALUES (
@@ -185,6 +186,20 @@ export async function addFamilyMember(
         ${normalizedRelationship}, ${now}, ${now}, ${referenceType}, ${referenceId}
       )
     `;
+    try {
+      if (process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
+        await sql.transaction([
+          sql`SELECT enforce_future_moment_maker_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb, 'create', ${null})`,
+          insert,
+        ]);
+      } else {
+        await insert;
+      }
+    } catch (error) {
+      const quotaError = membershipQuotaError(error);
+      if (quotaError) return { error: quotaError };
+      throw error;
+    }
     revalidatePath("/legacy-tree");
     revalidatePath("/dashboard");
     return { success: "Future Moment Maker™ added to your Legacy Tree™.", treeId: tree.id };

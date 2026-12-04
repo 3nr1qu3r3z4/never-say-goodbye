@@ -26,7 +26,15 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}) {
     "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/image": { default: () => null },
     "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/checkout-enabled": { isCheckoutEnabled: () => true },
     "@/app/actions/auth": { logoutAction: () => {} },
+    "@/app/billing/billing-buttons": {
+      CheckoutButton: ({ product, label }) => React.createElement("button", { "data-product": product }, label),
+    },
+    "@/lib/billing-catalog": { isBillingProductKey: (value) => [
+      "legacy-plus", "family-legacy", "legacy-forever",
+      "more-moments-free", "more-moments-legacy-plus",
+    ].includes(value) },
     "@/lib/membership-plans": planExports,
     "./weekly-moment-makers": { default: () => null },
     "./homepage-video": { default: () => React.createElement("div", { "data-video-player": true }) },
@@ -201,7 +209,7 @@ test("the shared layout provides Help Center in footer navigation", () => {
     "./globals.css": {},
   });
   const html = renderToStaticMarkup(React.createElement(layout, null, React.createElement("main", null, "Page content")));
-  assert.match(html, /<main>Page content<\/main>[\s\S]*<footer[^>]*><nav aria-label="Footer navigation"[^>]*><a href="\/pricing"[^>]*>Need more Moment Maker™ tools\?<\/a>[\s\S]*<a href="\/help"[^>]*>Help Center<\/a>/);
+  assert.match(html, /<main>Page content<\/main>[\s\S]*<footer[^>]*><nav aria-label="Footer navigation"[^>]*><a href="\/pricing"[^>]*>Membership plans &amp; pricing<\/a>[\s\S]*<a href="\/help"[^>]*>Help Center<\/a>/);
 });
 
 test("Help Center presents current guides, limitations and support contact", () => {
@@ -222,15 +230,44 @@ test("Help Center presents current guides, limitations and support contact", () 
   assert.match(html, /a story, written message, photo, video, or audio; you can combine them/);
   assert.match(html, /one MP4, MOV, or M4V video and one MP3, M4A, or WAV audio file, each up to 100 MiB/);
   assert.match(html, /Photos, videos, and audio inherit these same checks/);
-  assert.match(html, /Free Legacy is the only membership available for new accounts/);
+  assert.match(html, /New accounts start with Free Legacy\. Existing members can purchase paid plans through secure checkout/);
   assert.match(html, /href="\/pricing"/);
   assert.match(html, /href="mailto:NeverSayGoodbye.life@yahoo.com"/);
   assert.match(html, /After the transfer, the recipient cannot transfer that membership again/);
   assert.match(html, /href="\/forgot-password"/);
 });
 
-test("pricing preserves plan comparisons without advertising automatic reminders", () => {
-  const html = renderPage(["app", "pricing", "page.tsx"]);
+test("Legacy Forever members see plan information without purchase or upgrade prompts", async () => {
+  const forever = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-forever" })());
+  assert.match(forever, /Your account has Legacy Forever membership/);
+  assert.match(forever, /Legacy Plus/);
+  assert.match(forever, /Family Legacy/);
+  assert.doesNotMatch(forever, /data-product=|Sign in to purchase|Choose the plan|upgrade|Need room/i);
+  const free = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "free" })());
+  for (const product of ["legacy-plus", "family-legacy", "legacy-forever", "more-moments-free"]) {
+    assert.match(free, new RegExp(`data-product="${product}"`));
+  }
+  const guest = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"])());
+  assert.match(guest, /Sign in to purchase/);
+  assert.match(guest, /Create a Free Account/);
+});
+
+test("stopped checkout removes purchase actions and availability promises from pricing and help", async () => {
+  const overrides = { "@/lib/checkout-enabled": { isCheckoutEnabled: () => false } };
+  for (const user of [null, { membership: "free" }, { membership: "legacy-plus" }, { membership: "legacy-forever" }]) {
+    const html = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], user, overrides)());
+    assert.match(html, /temporarily unavailable/);
+    assert.doesNotMatch(html, /data-product=|Sign in to purchase|Create a free account to purchase|renew your membership at any time/i);
+    assert.match(html, /Legacy Plus/);
+  }
+  const help = renderToStaticMarkup(React.createElement(loadPage(["app", "help", "page.tsx"], null, overrides)));
+  assert.match(help, /Paid purchases are temporarily unavailable/);
+  assert.doesNotMatch(help, /Purchase after sign-in|purchase paid plans through secure checkout/i);
+});
+
+test("pricing preserves approved plans and exposes available purchase paths", async () => {
+  const PricingPage = loadPage(["app", "pricing", "page.tsx"]);
+  const html = renderToStaticMarkup(await PricingPage());
   for (const text of [
     "Free Legacy", "Free Forever", "Legacy Plus", "$4.99/month", "Family Legacy", "$7.99/month",
     "Most Popular", "Legacy Forever", "$299 One-Time", "5 Family-Shared Videos",
@@ -239,8 +276,8 @@ test("pricing preserves plan comparisons without advertising automatic reminders
     "250 Videos", "1,000 Videos",
     "Printable Legacy Tree™ PDF Export", "Successor Assignment",
   ]) assert.ok(html.includes(text), text);
-  assert.match(html, /current access without the listed plan limits/);
-  assert.match(html, /paid plans are coming soon/);
+  assert.match(html, /Existing grandfathered beta access is unchanged/);
+  assert.match(html, /secure checkout/);
   assert.doesNotMatch(html, /Up to (5|10) Family Profiles/);
   assert.doesNotMatch(html, /Automatic Family Reminders/i);
   for (const text of ["2 Cannot Open Until™ Messages", "25 Cannot Open Until™ Messages"]) {
@@ -254,14 +291,14 @@ test("pricing preserves plan comparisons without advertising automatic reminders
   assert.match(html, /If Your Content Exceeds Free Legacy™ Limits/);
   assert.match(html, /Free Legacy™: \+10 Videos · \$2\.99 One-Time/);
   assert.match(html, /Legacy Plus™: \+25 Videos · \$4\.99 One-Time/);
-  assert.match(html, /permanent video capacity[\s\S]*does not expire/);
-  assert.match(html, /Paid memberships, cancellation, and More Moments™ purchases are not available yet/);
+  assert.match(html, /permanent video capacity to the purchasing account/);
+  assert.match(html, /Memberships are billed securely through Stripe/);
   assert.equal((html.match(/id="membership-information-heading"/g) ?? []).length, 1);
   assert.equal((html.match(/id="more-moments"/g) ?? []).length, 1);
   assert.match(html, /will never delete preserved memories solely because a paid membership has ended/);
   assert.ok(!html.includes('Successor Assignment<span class="text-slate-400"> (Coming Soon)</span>'));
   assert.doesNotMatch(html, /Scheduled Message Delivery|Delayed Message Delivery|Future Message Delivery/i);
-  for (const text of ["Track family dates and events with Family Calendar™", "Printable Legacy Tree™ PDF Export", "5 Audio Moments", "50 Audio Moments", "Unlimited Audio Moments"]) {
+  for (const text of ["Track family dates and events with Family Calendar™", "Printable Legacy Tree™ PDF Export", "5 Audio Moments", "50 Audio Moments", "250 Audio Moments", "1,000 Audio Moments"]) {
     assert.ok(html.includes(text));
     assert.ok(!html.includes(`${text}<span class="text-slate-400"> (Coming Soon)</span>`));
   }
@@ -281,7 +318,7 @@ test("pricing preserves plan comparisons without advertising automatic reminders
       { text: "5 Audio Moments" },
       { text: "2 Cannot Open Until™ Messages" },
       { text: "Build and grow your Legacy Tree™" },
-      { text: "Unlimited Future Moment Makers™" },
+      { text: "3 Future Moment Makers™" },
       { text: "Printable Legacy Tree™ PDF Export" },
       { text: "Stay connected through Connected Lives™" },
       { text: "Share Moments with family only" },
@@ -291,28 +328,36 @@ test("pricing preserves plan comparisons without advertising automatic reminders
       { text: "Everything in Free Legacy plus:" },
       { text: "Evergreen Legacy and Ocean Breeze Themes" },
       { text: "50 Total Videos" },
-      { text: "Unlimited Photos" },
-      { text: "Unlimited Stories" },
+      { text: "500 Photos" },
+      { text: "500 Stories" },
       { text: "50 Audio Moments" },
+      { text: "10 Future Moment Makers™" },
       { text: "25 Cannot Open Until™ Messages" },
     ],
     [
       { text: "Everything in Legacy Plus plus:" },
       { text: "Sunset Memories, Lavender Fields and Country Cottage Themes" },
       { text: "250 Videos" },
-      { text: "Unlimited Audio Moments" },
+      { text: "2,500 Photos" },
+      { text: "2,500 Stories" },
+      { text: "250 Audio Moments" },
+      { text: "25 Future Moment Makers™" },
     ],
     [
       { text: "Everything in Family Legacy plus:" },
       { text: "1,000 Videos" },
+      { text: "10,000 Photos" },
+      { text: "10,000 Stories" },
+      { text: "1,000 Audio Moments" },
+      { text: "Unlimited Future Moment Makers™" },
       { text: "Successor Assignment (one-time transfer; the recipient cannot transfer again)" },
     ],
   ]);
   assert.deepEqual(JSON.parse(JSON.stringify([free.limits, plus.limits, family.limits, forever.limits])), [
-    { themes: ["classic"], videos: { kind: "total", total: 5 }, photos: 25, stories: 10, audioMoments: 5, futureMomentMakers: null, cannotOpenUntil: 2, successorAssignment: false },
-    { themes: ["classic", "evergreen", "ocean"], videos: { kind: "total", total: 50 }, photos: null, stories: null, audioMoments: 50, futureMomentMakers: null, cannotOpenUntil: 25, successorAssignment: false },
-    { themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"], videos: { kind: "total", total: 250 }, photos: null, stories: null, audioMoments: null, futureMomentMakers: null, cannotOpenUntil: 25, successorAssignment: false },
-    { themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"], videos: { kind: "total", total: 1000 }, photos: null, stories: null, audioMoments: null, futureMomentMakers: null, cannotOpenUntil: 25, successorAssignment: true },
+    { themes: ["classic"], videos: { kind: "total", total: 5 }, photos: 25, stories: 10, audioMoments: 5, futureMomentMakers: 3, cannotOpenUntil: 2, successorAssignment: false },
+    { themes: ["classic", "evergreen", "ocean"], videos: { kind: "total", total: 50 }, photos: 500, stories: 500, audioMoments: 50, futureMomentMakers: 10, cannotOpenUntil: 25, successorAssignment: false },
+    { themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"], videos: { kind: "total", total: 250 }, photos: 2500, stories: 2500, audioMoments: 250, futureMomentMakers: 25, cannotOpenUntil: 25, successorAssignment: false },
+    { themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"], videos: { kind: "total", total: 1000 }, photos: 10000, stories: 10000, audioMoments: 1000, futureMomentMakers: null, cannotOpenUntil: 25, successorAssignment: true },
   ]);
 });
 
@@ -325,7 +370,7 @@ test("Legacy Frame describes delayed opening under the Cannot Open Until brand",
   assert.doesNotMatch(html, /Cannot Open Until™ Deliveries/);
 });
 
-test("signup lists all roadmap plans but allows only Free Legacy", () => {
+test("signup starts with Free Legacy and explains paid plans are available after signup", () => {
   const Signup = loadPage(["app", "signup", "signup-form.tsx"], null, {
     react: {
       ...React,
@@ -335,7 +380,7 @@ test("signup lists all roadmap plans but allows only Free Legacy", () => {
     "@/app/actions/auth": { signupAction: () => {} },
     "@/app/searchability-warning": { default: () => null },
   });
-  const html = renderToStaticMarkup(React.createElement(Signup));
+  const html = renderToStaticMarkup(React.createElement(Signup, { checkoutEnabled: true }));
   assert.match(html, /href="\/pricing"/);
   const inputs = [...html.matchAll(/<input\b[^>]*>/g)].map((match) => match[0]);
   const free = inputs.find((input) => input.includes('name="membership"') && input.includes('value="free"'));
@@ -347,7 +392,26 @@ test("signup lists all roadmap plans but allows only Free Legacy", () => {
     assert.ok(input, id);
     assert.match(input, /disabled=""/);
   }
-  assert.match(html, /plan limits are not enforced/);
+  assert.match(html, /purchase a paid plan after signing in/);
+  assert.match(html, /Available after signup/);
+  assert.doesNotMatch(html, /Paid plans are coming soon/);
+  const stopped = renderToStaticMarkup(React.createElement(Signup, { checkoutEnabled: false }));
+  assert.match(stopped, /Paid purchases are temporarily unavailable/);
+  assert.doesNotMatch(stopped, /purchase a paid plan after signing in|Available after signup/);
+});
+
+test("signup page passes the server checkout setting to the form", async () => {
+  for (const enabled of [false, true]) {
+    const form = () => null;
+    const page = loadPage(["app", "signup", "page.tsx"], null, {
+      "next/navigation": { redirect: () => { throw new Error("Unexpected redirect"); } },
+      "@/lib/checkout-enabled": { isCheckoutEnabled: () => enabled },
+      "./signup-form": { default: form },
+    });
+    const element = await page();
+    assert.equal(element.type, form);
+    assert.equal(element.props.checkoutEnabled, enabled);
+  }
 });
 
 test("password visibility controls toggle without submitting or changing the entered value", () => {

@@ -37,10 +37,10 @@ function loadEntitlements(sql = () => { throw new Error("Unexpected database acc
 test("catalog limits and themes are resolved independently of beta access", () => {
   const service = loadEntitlements();
   for (const [plan, photos, stories, audio, makers, cannot] of [
-    ["free", 25, 10, 5, null, 2],
-    ["legacy-plus", null, null, 50, null, 25],
-    ["family-legacy", null, null, null, null, 25],
-    ["legacy-forever", null, null, null, null, 25],
+    ["free", 25, 10, 5, 3, 2],
+    ["legacy-plus", 500, 500, 50, 10, 25],
+    ["family-legacy", 2500, 2500, 250, 25, 25],
+    ["legacy-forever", 10000, 10000, 1000, null, 25],
   ]) {
     const policy = service.resolveEntitlements(plan, "grandfathered");
     assert.equal(policy.limits.photos, photos);
@@ -91,12 +91,16 @@ test("usage reports distinguish plan, grandfathered, and unreviewed limits witho
   assert.equal(forever.futureMomentMakers.wouldExceedOnAdd, false);
   assert.equal(forever.videos.total.current, 5);
   assert.equal(forever.videos.total.planRemaining, 995);
-  for (const plan of ["legacy-plus", "family-legacy", "legacy-forever"]) {
+  for (const [plan, photos, stories, audio, makers] of [
+    ["legacy-plus", 500, 500, 50, 10],
+    ["family-legacy", 2500, 2500, 250, 25],
+    ["legacy-forever", 10000, 10000, 1000, null],
+  ]) {
     const report = service.createUsageReport(service.resolveEntitlements(plan, "not-grandfathered"), usage);
-    assert.equal(report.photos.planLimit, null);
-    assert.equal(report.stories.planLimit, null);
-    assert.equal(report.futureMomentMakers.planLimit, null);
-    if (plan !== "legacy-plus") assert.equal(report.audioMoments.planLimit, null);
+    assert.equal(report.photos.planLimit, photos);
+    assert.equal(report.stories.planLimit, stories);
+    assert.equal(report.audioMoments.planLimit, audio);
+    assert.equal(report.futureMomentMakers.planLimit, makers);
   }
   for (const [plan, limit] of [["legacy-plus", 50], ["family-legacy", 250], ["legacy-forever", 1000]]) {
     const policy = service.resolveEntitlements(plan, "not-grandfathered");
@@ -163,6 +167,47 @@ test("unknown accounts error and legacy memberships remain explicitly unreviewed
     assert.equal((await service.getEntitlements("paid")).plan, membership);
   }
   assert.throws(() => service.resolveEntitlements("unknown", "unreviewed"), /Unknown membership plan/);
+});
+
+test("purchased More Moments video capacity adds to plan limits without changing beta status", async () => {
+  const oldQuota = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+  process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = "true";
+  try {
+  for (const [membership, purchased, expected] of [
+    ["free", 10, 15],
+    ["legacy-plus", 25, 75],
+  ]) {
+    const service = loadEntitlements(async () => [{
+      membership,
+      betaAccess: "grandfathered",
+      purchasedVideoCapacity: purchased,
+    }]);
+    const entitlements = await service.getEntitlements("owner");
+    const report = service.createUsageReport(entitlements, {
+      photos: 0, stories: 0, audioMoments: 0, futureMomentMakers: 0,
+      cannotOpenUntil: 0, publicVideos: 0, nonPublicVideos: 0,
+    });
+    assert.equal(entitlements.betaAccess, "grandfathered");
+    assert.equal(entitlements.enforcementEnabled, false);
+    assert.equal(report.videos.total.planLimit, expected);
+    assert.equal(report.videos.total.effectiveLimit, null);
+    const paidService = loadEntitlements(async () => [{
+      membership, betaAccess: "not-grandfathered", purchasedVideoCapacity: purchased,
+    }]);
+    const paidEntitlements = await paidService.getEntitlements("owner");
+    const paidUsage = {
+      photos: 0, stories: 0, audioMoments: 0, futureMomentMakers: 0,
+      cannotOpenUntil: 0, publicVideos: expected - 1, nonPublicVideos: 0,
+    };
+    const paid = service.createUsageReport(paidEntitlements, paidUsage);
+    assert.equal(paid.videos.total.effectiveLimit, expected);
+    assert.equal(paid.videos.total.wouldExceedOnAdd, false);
+    assert.equal(service.createUsageReport(paidEntitlements, { ...paidUsage, publicVideos: expected }).videos.total.wouldExceedOnAdd, true);
+  }
+  } finally {
+    if (oldQuota === undefined) delete process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+    else process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = oldQuota;
+  }
 });
 
 test("migration and usage query count owned published content and exclude drafts and orphans", {

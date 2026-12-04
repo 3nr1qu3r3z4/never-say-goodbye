@@ -10,7 +10,7 @@ export type PlanLimits = {
   photos: number | null;
   stories: number | null;
   audioMoments: number | null;
-  futureMomentMakers: null;
+  futureMomentMakers: number | null;
   cannotOpenUntil: number;
   successorAssignment: boolean;
 };
@@ -28,27 +28,34 @@ export type MembershipPlan = {
   features: { text: string; planned?: boolean }[];
 };
 
+export const membershipPolicyLimits = {
+  free: { photos: 25, stories: 10, audioMoments: 5, futureMomentMakers: 3 },
+  "legacy-plus": { photos: 500, stories: 500, audioMoments: 50, futureMomentMakers: 10 },
+  "family-legacy": { photos: 2500, stories: 2500, audioMoments: 250, futureMomentMakers: 25 },
+  "legacy-forever": { photos: 10000, stories: 10000, audioMoments: 1000, futureMomentMakers: null },
+} satisfies Record<MembershipPlan["id"], Pick<PlanLimits, "photos" | "stories" | "audioMoments" | "futureMomentMakers">>;
+
 const limits = {
   free: {
     themes: ["classic"], videos: { kind: "total", total: 5 },
-    photos: 25, stories: 10, audioMoments: 5, futureMomentMakers: null,
+    ...membershipPolicyLimits.free,
     cannotOpenUntil: 2, successorAssignment: false,
   },
   "legacy-plus": {
     themes: ["classic", "evergreen", "ocean"], videos: { kind: "total", total: 50 },
-    photos: null, stories: null, audioMoments: 50, futureMomentMakers: null,
+    ...membershipPolicyLimits["legacy-plus"],
     cannotOpenUntil: 25, successorAssignment: false,
   },
   "family-legacy": {
     themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"],
     videos: { kind: "total", total: 250 },
-    photos: null, stories: null, audioMoments: null, futureMomentMakers: null,
+    ...membershipPolicyLimits["family-legacy"],
     cannotOpenUntil: 25, successorAssignment: false,
   },
   "legacy-forever": {
     themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"],
     videos: { kind: "total", total: 1000 },
-    photos: null, stories: null, audioMoments: null, futureMomentMakers: null,
+    ...membershipPolicyLimits["legacy-forever"],
     cannotOpenUntil: 25, successorAssignment: true,
   },
 } satisfies Record<MembershipPlan["id"], PlanLimits>;
@@ -70,12 +77,12 @@ export const membershipPlans: readonly MembershipPlan[] = [
       { text: "1 Moment Maker™ Profile" },
       { text: "Classic NSG Site Theme" },
       { text: `${limits.free.videos.total} Family-Shared Videos` },
-      { text: allowance(limits.free.photos, "Photos") },
-      { text: allowance(limits.free.stories, "Stories") },
-      { text: allowance(limits.free.audioMoments, "Audio Moments") },
+      { text: allowance(membershipPolicyLimits.free.photos, "Photos") },
+      { text: allowance(membershipPolicyLimits.free.stories, "Stories") },
+      { text: allowance(membershipPolicyLimits.free.audioMoments, "Audio Moments") },
       { text: `${limits.free.cannotOpenUntil} Cannot Open Until™ Messages` },
       { text: "Build and grow your Legacy Tree™" },
-      { text: allowance(limits.free.futureMomentMakers, "Future Moment Makers™") },
+      { text: allowance(membershipPolicyLimits.free.futureMomentMakers, "Future Moment Makers™") },
       { text: "Printable Legacy Tree™ PDF Export" },
       { text: "Stay connected through Connected Lives™" },
       { text: "Share Moments with family only" },
@@ -95,9 +102,10 @@ export const membershipPlans: readonly MembershipPlan[] = [
       { text: "Everything in Free Legacy plus:" },
       { text: "Evergreen Legacy and Ocean Breeze Themes" },
       { text: `${limits["legacy-plus"].videos.total} Total Videos` },
-      { text: allowance(limits["legacy-plus"].photos, "Photos") },
-      { text: allowance(limits["legacy-plus"].stories, "Stories") },
-      { text: allowance(limits["legacy-plus"].audioMoments, "Audio Moments") },
+      { text: allowance(membershipPolicyLimits["legacy-plus"].photos, "Photos") },
+      { text: allowance(membershipPolicyLimits["legacy-plus"].stories, "Stories") },
+      { text: allowance(membershipPolicyLimits["legacy-plus"].audioMoments, "Audio Moments") },
+      { text: allowance(membershipPolicyLimits["legacy-plus"].futureMomentMakers, "Future Moment Makers™") },
       { text: `${limits["legacy-plus"].cannotOpenUntil} Cannot Open Until™ Messages` },
     ],
   },
@@ -115,7 +123,10 @@ export const membershipPlans: readonly MembershipPlan[] = [
       { text: "Everything in Legacy Plus plus:" },
       { text: "Sunset Memories, Lavender Fields and Country Cottage Themes" },
       { text: `${limits["family-legacy"].videos.total} Videos` },
-      { text: allowance(limits["family-legacy"].audioMoments, "Audio Moments") },
+      { text: allowance(membershipPolicyLimits["family-legacy"].photos, "Photos") },
+      { text: allowance(membershipPolicyLimits["family-legacy"].stories, "Stories") },
+      { text: allowance(membershipPolicyLimits["family-legacy"].audioMoments, "Audio Moments") },
+      { text: allowance(membershipPolicyLimits["family-legacy"].futureMomentMakers, "Future Moment Makers™") },
     ],
   },
   {
@@ -130,6 +141,10 @@ export const membershipPlans: readonly MembershipPlan[] = [
     features: [
       { text: "Everything in Family Legacy plus:" },
       { text: `${limits["legacy-forever"].videos.total.toLocaleString("en-US")} Videos` },
+      { text: allowance(membershipPolicyLimits["legacy-forever"].photos, "Photos") },
+      { text: allowance(membershipPolicyLimits["legacy-forever"].stories, "Stories") },
+      { text: allowance(membershipPolicyLimits["legacy-forever"].audioMoments, "Audio Moments") },
+      { text: allowance(membershipPolicyLimits["legacy-forever"].futureMomentMakers, "Future Moment Makers™") },
       { text: "Successor Assignment (one-time transfer; the recipient cannot transfer again)" },
     ],
   },

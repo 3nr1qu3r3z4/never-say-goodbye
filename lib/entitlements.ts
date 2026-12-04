@@ -42,8 +42,9 @@ function validateBetaAccess(betaAccess: BetaAccess) {
 }
 
 export function resolveEntitlements(plan: PlanId, betaAccess: BetaAccess): Entitlements {
-  const policy = membershipPlans.find((candidate) => candidate.id === plan)?.limits;
-  if (!policy) throw new Error(`Unknown membership plan: ${plan}`);
+  const basePolicy = membershipPlans.find((candidate) => candidate.id === plan)?.limits;
+  if (!basePolicy) throw new Error(`Unknown membership plan: ${plan}`);
+  const policy = { ...basePolicy };
   validateBetaAccess(betaAccess);
   const eligible = betaAccess === "not-grandfathered";
   const themesEnforced = eligible && process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true";
@@ -118,20 +119,32 @@ export function getThemeAccess(entitlements: Entitlements, theme: SiteTheme) {
 export async function getEntitlements(userId: string): Promise<Entitlements> {
   const sql = getSql();
   const [row] = await sql`
-    SELECT u.membership, r.status AS "betaAccess"
+    SELECT u.membership, r.status AS "betaAccess",
+      COALESCE((SELECT SUM(b.video_capacity)::int FROM billing_orders b
+        WHERE b.user_id = u.id AND b.status = 'paid'), 0) AS "purchasedVideoCapacity"
     FROM users u LEFT JOIN beta_access_reviews r ON r.user_id = u.id
     WHERE u.id = ${userId}
-  ` as { membership: string; betaAccess: BetaAccess | null }[];
+  ` as { membership: string; betaAccess: BetaAccess | null; purchasedVideoCapacity: number }[];
   if (!row) throw new Error("Cannot resolve entitlements for an unknown account.");
   const betaAccess = row.betaAccess ?? "unreviewed";
-  if (row.membership === "free") return resolveEntitlements("free", betaAccess);
-  if (row.membership === "legacy-plus" || row.membership === "family-legacy" || row.membership === "legacy-forever") {
-    return resolveEntitlements(row.membership, betaAccess);
+  const entitlements = row.membership === "free"
+    ? resolveEntitlements("free", betaAccess)
+    : row.membership === "legacy-plus" || row.membership === "family-legacy" || row.membership === "legacy-forever"
+      ? resolveEntitlements(row.membership, betaAccess)
+      : row.membership === "tier-2" || row.membership === "tier-3"
+        ? resolveLegacyEntitlements(row.membership, betaAccess)
+        : null;
+  if (!entitlements) throw new Error(`Unknown stored membership: ${row.membership}`);
+  if (row.purchasedVideoCapacity > 0 && entitlements.limits?.videos.kind === "total") {
+    entitlements.limits = {
+      ...entitlements.limits,
+      videos: {
+        kind: "total",
+        total: entitlements.limits.videos.total + row.purchasedVideoCapacity,
+      },
+    };
   }
-  if (row.membership === "tier-2" || row.membership === "tier-3") {
-    return resolveLegacyEntitlements(row.membership, betaAccess);
-  }
-  throw new Error(`Unknown stored membership: ${row.membership}`);
+  return entitlements;
 }
 
 export type UsageCounts = {

@@ -21,13 +21,20 @@ export async function changeArchiveState(_state: ArchiveState, form: FormData): 
 
   const sql = getSql();
   let rows: unknown[];
-  if (kind === "moment" && operation === "restore" && process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
+  if (operation === "restore" && process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
     try {
       const [, restored] = await sql.transaction([
-        sql`SELECT enforce_membership_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb,
-          'restore', ${id}, ${null}, ${null}, ${null}, ${null}, ${null})`,
-        sql`UPDATE moments SET archived_at = NULL
-          WHERE id = ${id} AND user_id = ${user.id} AND archived_at IS NOT NULL RETURNING id`,
+        kind === "moment"
+          ? sql`SELECT enforce_membership_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb,
+              'restore', ${id}, ${null}, ${null}, ${null}, ${null}, ${null})`
+          : sql`SELECT enforce_future_moment_maker_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb, 'restore', ${id})`,
+        kind === "moment"
+          ? sql`UPDATE moments SET archived_at = NULL
+              WHERE id = ${id} AND user_id = ${user.id} AND archived_at IS NOT NULL RETURNING id`
+          : sql`UPDATE future_moment_makers
+              SET archived_at = NULL, status = CASE WHEN status = 'archived' THEN 'awaiting-claim' ELSE status END
+              WHERE id = ${id} AND owner_user_id = ${user.id}
+                AND (archived_at IS NOT NULL OR status = 'archived') RETURNING id`,
       ]);
       rows = restored;
     } catch (error) {

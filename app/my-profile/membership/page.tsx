@@ -4,6 +4,8 @@ import { requireUser } from "@/lib/auth";
 import { createUsageReport, getEntitlements, getUsageCounts } from "@/lib/entitlements";
 import { membershipPlans } from "@/lib/membership-plans";
 import { siteThemes } from "@/lib/site-themes";
+import { currentSubscription } from "@/lib/billing";
+import { isCheckoutEnabled } from "@/lib/checkout-enabled";
 import MembershipUsage from "./usage-summary";
 
 export const metadata: Metadata = {
@@ -14,9 +16,10 @@ export const instant = false;
 
 export default async function MembershipPage() {
   const user = await requireUser();
-  const [entitlements, usage] = await Promise.all([
+  const [entitlements, usage, subscription] = await Promise.all([
     getEntitlements(user.id),
     getUsageCounts(user.id),
+    currentSubscription(user.id),
   ]);
   const plan = entitlements.plan === null
     ? null : membershipPlans.find((candidate) => candidate.id === entitlements.plan);
@@ -38,6 +41,8 @@ export default async function MembershipPage() {
           report={createUsageReport(entitlements, usage)}
           planName={plan?.name ?? "Legacy membership"}
           themes={themes}
+          subscription={subscription}
+          checkoutEnabled={isCheckoutEnabled()}
         />
         <Link href="/my-profile/membership/content" className="mt-6 inline-block rounded-full border border-[color:var(--nsg-accent)]/50 px-5 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-white/5">
           Manage Content
