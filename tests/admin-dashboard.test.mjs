@@ -50,45 +50,46 @@ test("founder authorization fails closed and guards data access", async () => {
     "server-only": {},
     "@/lib/admin": { requireFounder: async () => { throw new Error("not found"); } },
     "@/lib/db": { getSql: () => { queries++; } },
-    "@/lib/site-analytics": { siteAnalyticsEnabled: () => true },
+    "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
   });
   await assert.rejects(data.getAdminDashboardData(), /not found/);
   assert.equal(queries, 0);
 });
 
-test("dashboard labels conversion and unavailable analytics accurately", async () => {
+test("dashboard displays health metrics without duplicate or visitor cards", async () => {
   const counts = {
-    users: 3, completedProfiles: 1, profilePhotos: 2, connectedLives: 1,
+    users: 3, completedProfiles: 1, profilePhotos: 2,
     pendingConnections: 1, acceptedConnections: 1, moments: 1, drafts: 0,
     futureMakers: 0, placeholders: 0, treeMembers: 3, membersWithMoments: 1,
-    membersWithConnections: 1,
+    foreverAccounts: 2, activeSubscriptions: 3, pendingOrders: 4,
   };
-  let analytics = null;
+  let checkoutEnabled = false;
   const page = loadModule("app/admin-dashboard/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children) },
-    "@/lib/admin-dashboard-data": { getAdminDashboardData: async () => ({ counts, signups: [], analytics }) },
+    "@/lib/admin-dashboard-data": { getAdminDashboardData: async () => ({
+      counts, checkoutEnabled, signups: [{ name: "New Member", email: "member@example.test", createdAt: "2026-01-02T00:00:00Z", complete: true }],
+    }) },
   }).default;
   let html = renderToStaticMarkup(await page());
-  assert.match(html, /Visitor tracking is not enabled/);
-  assert.match(html, /Current Profile Photos/);
-  assert.match(html, /Unavailable/);
-  assert.match(html, /Visitors Today<\/dt><dd[^>]*>Unavailable/);
+  assert.doesNotMatch(html, /Unavailable|Visitor|Conversion|>Registered Users<\/dt>|>Completed Profiles<\/dt>|>Accepted Connections<\/dt>|>Moments Created<\/dt>/);
+  assert.match(html, /Accounts Created<\/dt><dd[^>]*>3/);
+  assert.match(html, /Current Profile Photos<\/dt><dd[^>]*>2/);
   assert.match(html, /First Moments Created<\/dt><dd[^>]*>1/);
   assert.match(html, /Connected Lives Established<\/dt><dd[^>]*>1/);
-  analytics = { totals: { visits: 6, visits7: 6, visits30: 6, visitorsToday: 2, visitorsWeek: 3, visitorsMonth: 4, unique90: 4, signups90: 1 }, daily: [] };
+  assert.match(html, /Checkout Status<\/dt><dd[^>]*>Disabled/);
+  assert.match(html, /Legacy Forever Accounts<\/dt><dd[^>]*>2/);
+  assert.match(html, /Active Subscriptions<\/dt><dd[^>]*>3/);
+  assert.match(html, /Pending Orders<\/dt><dd[^>]*>4/);
+  assert.match(html, /Pending Connection Requests<\/dt><dd[^>]*>1/);
+  assert.match(html, /member@example\.test/);
+  assert.match(html, /2026-01-02/);
+  checkoutEnabled = true;
   html = renderToStaticMarkup(await page());
-  assert.match(html, /25\.0%/);
-  assert.match(html, /not a cohort funnel/);
-  assert.match(html, /Visitors Today<\/dt><dd[^>]*>2/);
-  assert.match(html, /Visitors This Week<\/dt><dd[^>]*>3/);
-  assert.match(html, /Visitors This Month<\/dt><dd[^>]*>4/);
-  analytics.totals.unique90 = 0;
-  html = renderToStaticMarkup(await page());
-  assert.doesNotMatch(html, /NaN|Infinity/);
+  assert.match(html, /Checkout Status<\/dt><dd[^>]*>Enabled/);
 });
 
-test("beta visits, attribution, aggregate metrics and retention in PostgreSQL", {
+test("platform counts, billing status, and analytics retention in PostgreSQL", {
   skip: process.env.ADMIN_TEST_PGLITE ? false : "Set ADMIN_TEST_PGLITE to an installed PGlite package path.",
 }, async () => {
   const { PGlite } = createRequire(import.meta.url)(process.env.ADMIN_TEST_PGLITE);
@@ -108,13 +109,8 @@ test("beta visits, attribution, aggregate metrics and retention in PostgreSQL", 
       assert.deepEqual((await db.query(query, [table])).rows, (await bootstrap.query(query, [table])).rows);
     }
 
-    let fixedNow;
     const sql = (strings, ...values) => {
-      let text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
-      if (fixedNow && text.includes("CURRENT_TIMESTAMP")) {
-        text = text.replaceAll("CURRENT_TIMESTAMP", `$${values.length + 1}::timestamptz`);
-        values.push(fixedNow);
-      }
+      const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
       return db.query(text, values).then((result) => result.rows);
     };
     sql.transaction = (queries) => Promise.all(queries);
@@ -154,60 +150,56 @@ test("beta visits, attribution, aggregate metrics and retention in PostgreSQL", 
     await db.exec(`
       INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at, bio, profile_photo_data)
       VALUES ('one', 'one@example.test', 'hash', 'One', 'User', 'One', 'full-name', 'free', '2026-01-01', '2026-01-01', 'Biography', 'photo'),
-             ('two', 'two@example.test', 'hash', 'Two', 'User', 'Two', 'full-name', 'free', '2026-02-01', '2026-02-01', '  ', 'photo');
-      INSERT INTO moments (id, user_id, kind, title, created_at, updated_at)
-      VALUES ('moment', 'one', 'shared', 'Story', '2026-01-01', '2026-01-01');
+             ('two', 'two@example.test', 'hash', 'Two', 'User', 'Two', 'full-name', 'legacy-forever', '2026-02-01', '2026-02-01', '  ', 'photo'),
+             ('three', 'three@example.test', 'hash', 'Three', 'User', 'Three', 'full-name', 'free', '2025-01-01', '2025-01-01', '', NULL);
+      INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+      VALUES ('tree', 'one', 'Tree', '2026-01-01', '2026-01-01');
+      INSERT INTO legacy_tree_members (tree_id, user_id, joined_at)
+      VALUES ('tree', 'one', '2026-01-01'), ('tree', 'two', '2026-01-01');
+      INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, created_at, updated_at)
+      VALUES ('placeholder', 'tree', 'one', 'Family', 'Family Member', '2026-01-01', '2026-01-01');
+      INSERT INTO future_moment_makers (id, owner_user_id, name, relationship, archived_at, created_at, updated_at)
+      VALUES ('future', 'one', 'Future', 'Family Member', CURRENT_TIMESTAMP, '2026-01-01', '2026-01-01');
+      INSERT INTO moments (id, user_id, kind, title, archived_at, created_at, updated_at)
+      VALUES ('moment', 'one', 'shared', 'Story', NULL, '2026-01-01', '2026-01-01'),
+             ('archived', 'one', 'shared', 'Archived', CURRENT_TIMESTAMP, '2026-01-01', '2026-01-01'),
+             ('another', 'two', 'shared', 'Another', NULL, '2026-01-01', '2026-01-01');
+      INSERT INTO drafts (id, user_id, kind, payload_json, created_at, updated_at)
+      VALUES ('draft', 'one', 'shared', '{}', '2026-01-01', '2026-01-01');
       INSERT INTO connected_lives (id, owner_user_id, connected_user_id, display_name, relationship, status, created_at, updated_at)
-      VALUES ('connection', 'one', 'two', 'Two', 'Family', 'pending', '2026-01-01', '2026-01-01');
+      VALUES ('connection', 'one', 'two', 'Two', 'Family', 'pending', '2026-01-01', '2026-01-01'),
+             ('accepted', 'one', 'three', 'Three', 'Family', 'accepted', '2026-01-01', '2026-01-01'),
+             ('duplicate', 'three', 'one', 'One', 'Family', 'accepted', '2026-01-01', '2026-01-01'),
+             ('orphan-accepted', 'one', NULL, 'Deleted', 'Family', 'accepted', '2026-01-01', '2026-01-01'),
+             ('orphan-pending', 'one', NULL, 'Deleted', 'Family', 'pending', '2026-01-01', '2026-01-01');
+      INSERT INTO billing_orders (user_id, product_key, price_id, amount_cents, currency, billing_type, status, stripe_customer_id, initial_payment_verified_at, video_capacity)
+      VALUES ('one', 'legacy-plus', 'price_plus', 499, 'usd', 'subscription', 'active', 'cus_one', CURRENT_TIMESTAMP, 0),
+             ('two', 'family-legacy', 'price_family', 799, 'usd', 'subscription', 'past_due', 'cus_two', CURRENT_TIMESTAMP, 0),
+             ('two', 'legacy-plus', 'price_plus', 499, 'usd', 'subscription', 'canceled', 'cus_two', CURRENT_TIMESTAMP, 0),
+             ('one', 'more-moments-free', 'price_addon', 299, 'usd', 'one-time', 'pending', 'cus_one', NULL, 10);
     `);
     const data = loadModule("lib/admin-dashboard-data.ts", {
       "server-only": {}, "@/lib/admin": { requireFounder: async () => ({ id: "one" }) },
-      "@/lib/db": dependencies["@/lib/db"], "@/lib/site-analytics": analytics,
+      "@/lib/db": dependencies["@/lib/db"], "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
     });
     const result = await data.getAdminDashboardData();
-    assert.equal(result.counts.users, 2);
+    assert.equal(result.counts.users, 3);
     assert.equal(result.counts.completedProfiles, 1);
     assert.equal(result.counts.profilePhotos, 2);
-    assert.equal(result.counts.membersWithMoments, 1);
-    assert.equal(result.counts.membersWithConnections, 1);
-    assert.equal(result.counts.connectedLives, 0);
+    assert.equal(result.counts.membersWithMoments, 2);
+    assert.equal(result.counts.acceptedConnections, 1);
     assert.equal(result.counts.pendingConnections, 1);
+    assert.equal(result.counts.moments, 3);
+    assert.equal(result.counts.drafts, 1);
+    assert.equal(result.counts.futureMakers, 1);
+    assert.equal(result.counts.placeholders, 1);
+    assert.equal(result.counts.treeMembers, 2);
+    assert.equal(result.counts.foreverAccounts, 1);
+    assert.equal(result.counts.activeSubscriptions, 1);
+    assert.equal(result.counts.pendingOrders, 1);
+    assert.equal(result.checkoutEnabled, false);
     assert.equal(result.signups[0].email, "two@example.test");
     assert.equal(result.signups[0].complete, false);
-    assert.equal(result.analytics.totals.visits, 2);
-    assert.equal(result.analytics.totals.unique90, 1);
-    assert.equal(result.analytics.totals.signups90, 1);
-    assert.equal(result.analytics.totals.visitorsToday, 1);
-    assert.equal(result.analytics.totals.visitorsWeek, 1);
-    assert.equal(result.analytics.totals.visitorsMonth, 1);
-
-    const [{ today }] = (await db.query("SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date::text AS today")).rows;
-    const shiftDate = (date, days) => {
-      const value = new Date(`${date}T00:00:00Z`);
-      value.setUTCDate(value.getUTCDate() + days);
-      return value.toISOString().slice(0, 10);
-    };
-    const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
-    const weekStart = shiftDate(today, -((weekday + 6) % 7));
-    const monthStart = `${today.slice(0, 7)}-01`;
-    const beforeWeek = shiftDate(weekStart, -1);
-    const beforeMonth = shiftDate(monthStart, -1);
-    await db.exec(`
-      INSERT INTO site_analytics_visitors (visitor_id)
-      VALUES ('repeat'), ('prior-week'), ('prior-month'), ('future');
-    `);
-    for (const [visitor, date] of [
-      ["repeat", today], ["repeat", shiftDate(today, -1)],
-      ["prior-week", beforeWeek], ["prior-month", beforeMonth],
-      ["future", shiftDate(today, 1)],
-    ]) {
-      await db.query("INSERT INTO site_analytics_visitor_days (visitor_id, visit_date) VALUES ($1, $2::date)", [visitor, date]);
-    }
-    const calendar = (await data.getAdminDashboardData()).analytics.totals;
-    assert.equal(calendar.visitorsToday, 2);
-    assert.equal(calendar.visitorsWeek, 2 + Number(beforeMonth >= weekStart));
-    assert.equal(calendar.visitorsMonth, 2 + Number(beforeWeek >= monthStart));
-
     await db.exec(`
       INSERT INTO site_analytics_visitors (visitor_id, last_seen_at, signup_at)
       VALUES ('old', CURRENT_TIMESTAMP - INTERVAL '91 days', CURRENT_TIMESTAMP - INTERVAL '91 days'),
@@ -225,33 +217,12 @@ test("beta visits, attribution, aggregate metrics and retention in PostgreSQL", 
     assert.equal((await db.query("SELECT signup_at FROM site_analytics_visitors WHERE visitor_id = 'active'")).rows[0].signup_at, null);
     assert.equal((await db.query("SELECT visits::int AS visits FROM site_analytics_daily")).rows[0].visits, 2);
 
-    await db.exec(`
-      DELETE FROM site_analytics_visitor_days;
-      INSERT INTO site_analytics_visitors (visitor_id)
-      VALUES ('cal-a'), ('cal-b'), ('cal-c'), ('cal-d'), ('cal-e'), ('cal-f');
-      INSERT INTO site_analytics_visitor_days (visitor_id, visit_date)
-      VALUES ('cal-a', '2027-03-01'), ('cal-a', '2027-02-28'),
-             ('cal-b', '2027-02-28'), ('cal-c', '2027-02-22'),
-             ('cal-d', '2027-02-01'), ('cal-e', '2027-01-31'),
-             ('cal-f', '2027-03-02');
-    `);
-    fixedNow = "2027-02-28T12:00:00Z";
-    let boundaryTotals = (await data.getAdminDashboardData()).analytics.totals;
-    assert.equal(boundaryTotals.visitorsToday, 2);
-    assert.equal(boundaryTotals.visitorsWeek, 3);
-    assert.equal(boundaryTotals.visitorsMonth, 4);
-    fixedNow = "2027-03-01T12:00:00Z";
-    boundaryTotals = (await data.getAdminDashboardData()).analytics.totals;
-    assert.equal(boundaryTotals.visitorsToday, 1);
-    assert.equal(boundaryTotals.visitorsWeek, 1);
-    assert.equal(boundaryTotals.visitorsMonth, 1);
-    fixedNow = undefined;
-
     env.SITE_ANALYTICS_ENABLED = "false";
-    assert.equal((await data.getAdminDashboardData()).analytics, null);
+    assert.equal((await data.getAdminDashboardData()).counts.users, 3);
     env.SITE_ANALYTICS_ENABLED = "true";
     env.CRON_SECRET = "";
     assert.throws(() => analytics.siteAnalyticsEnabled(), /requires CRON_SECRET/);
+    assert.equal((await data.getAdminDashboardData()).counts.users, 3);
   } finally {
     await db.close();
     await bootstrap.close();

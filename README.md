@@ -959,6 +959,16 @@ values for the founder accounts, and redeploy. An empty or missing allowlist
 denies access. The My Profile menu and `/admin-dashboard` enforce the same
 server-side check; the page does not provide editing or management tools.
 
+The dashboard displays current account, profile, connection, Moment, tree, and
+billing records without duplicate metrics or visitor estimates. A completed
+profile has a photo and non-empty bio; first Moments count users with at least
+one published Moment. Accepted connections count distinct pairs of existing
+accounts; pending requests must have a recipient. Published Moments and Future
+Moment Makers include archived records. Forever accounts are users with that
+membership. Checkout status reflects the configured switch, not proof of a
+working payment. Active subscriptions exclude past-due orders; pending orders
+include every purchase type. Billing metrics require migration 058.
+
 Site analytics is disabled by default. Family Beta consent is collected
 outside the application: enable tracking only when that consent applies to
 all visitors to the deployment. First apply migration 019, configure a strong
@@ -974,18 +984,9 @@ cookies. It stores no IP address, URL, or user ID. A visit is a browser session
 separated by 30 minutes without a page navigation; blocked scripts/cookies,
 shared devices and bots affect counts. Tracking begins only when enabled.
 Anonymous visitor-day detail and signup attribution expire after 90 days;
-anonymous daily visit totals remain for the lifetime total. The 90-day
-conversion estimate is attributed signup browsers divided by unique
-visitors in that window, not a strict cohort or a ratio of lifetime signups to
-visits. Historical signups and signups without a tracked browser cannot be
-attributed. The platform funnel combines a 90-day visitor count with current
-account counts and is not a cohort funnel. Profiles count as complete only
-when a profile photo and non-empty bio are present. Current profile photos
-are measurable; moment attachment filenames do not represent stored uploads.
-The Founder Overview counts unique browsers for today, the current calendar
-week (Monday onward), and the current calendar month in UTC. Its first-moment
-count is members with at least one published moment, and established Connected
-Lives are accepted connections.
+anonymous daily visit totals remain for the lifetime total. The dashboard does
+not display visitor analytics. Removing those cards does not disable tracking or
+change its retention job.
 
 ### Honored Lives™
 

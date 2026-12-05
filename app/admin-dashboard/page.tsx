@@ -15,11 +15,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 }
 
 export default async function AdminDashboardPage() {
-  const { counts, signups, analytics } = await getAdminDashboardData();
-  const totals = analytics?.totals;
-  const conversion = totals && totals.unique90 > 0
-    ? `${(totals.signups90 / totals.unique90 * 100).toFixed(1)}%`
-    : "Unavailable";
+  const { counts, signups, checkoutEnabled } = await getAdminDashboardData();
 
   return (
     <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-10 text-slate-100 sm:px-8 sm:py-14">
@@ -34,53 +30,24 @@ export default async function AdminDashboardPage() {
         <section aria-labelledby="overview-heading">
           <h2 id="overview-heading" className="mb-4 font-serif text-2xl">Founder Overview</h2>
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Visitors Today" value={totals?.visitorsToday ?? "Unavailable"} />
-            <Stat label="Visitors This Week" value={totals?.visitorsWeek ?? "Unavailable"} />
-            <Stat label="Visitors This Month" value={totals?.visitorsMonth ?? "Unavailable"} />
             <Stat label="Accounts Created" value={counts.users} />
-            <Stat label="Conversion Rate (90 days)" value={conversion} />
             <Stat label="Profiles Completed" value={counts.completedProfiles} />
             <Stat label="First Moments Created" value={counts.membersWithMoments} />
             <Stat label="Connected Lives Established" value={counts.acceptedConnections} />
-          </dl>
-          <p className="mt-3 text-sm text-slate-400">Visitors are unique browsers, measured in UTC calendar periods; weeks start Monday. First moments count members with a published moment; established connections are accepted connections. Accounts and profiles reflect current records. Conversion is a 90-day estimate.</p>
-        </section>
-
-        <section aria-labelledby="summary-heading">
-          <h2 id="summary-heading" className="mb-4 font-serif text-2xl">Platform Summary</h2>
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Registered Users" value={counts.users} />
-            <Stat label="Completed Profiles" value={counts.completedProfiles} />
-            <Stat label="Connected Lives (accepted)" value={counts.connectedLives} />
-            <Stat label="Moments Created" value={counts.moments} />
             <Stat label="Current Profile Photos" value={counts.profilePhotos} />
-            <Stat label="Total Site Visits" value={totals?.visits ?? "Unavailable"} />
-            <Stat label="Unique Visitors (90 days)" value={totals?.unique90 ?? "Unavailable"} />
-            <Stat label="Visitor-to-Signup Estimate (90 days)" value={conversion} />
           </dl>
-          <p className="mt-3 text-sm text-slate-400">A completed profile has a photo and a non-empty bio. Profile photos count current photos, not historical uploads. Moment media uploads are not currently stored.</p>
+          <p className="mt-3 text-sm text-slate-400">Current accounts and profiles are counted. A completed profile has a photo and a non-empty bio. First Moments counts members with at least one published Moment; established connections are accepted connections.</p>
         </section>
 
-        <section aria-labelledby="funnel-heading">
-          <h2 id="funnel-heading" className="mb-4 font-serif text-2xl">Visitor Funnel</h2>
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <Stat label="Site Visitors (90 days)" value={totals?.unique90 ?? "Unavailable"} />
-            <Stat label="Accounts Created" value={counts.users} />
-            <Stat label="Profiles Completed" value={counts.completedProfiles} />
-            <Stat label="Members With a Moment" value={counts.membersWithMoments} />
-            <Stat label="Members Who Created a Connected Life" value={counts.membersWithConnections} />
+        <section aria-labelledby="billing-heading">
+          <h2 id="billing-heading" className="mb-4 font-serif text-2xl">Billing Status</h2>
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Checkout Status" value={checkoutEnabled ? "Enabled" : "Disabled"} />
+            <Stat label="Legacy Forever Accounts" value={counts.foreverAccounts} />
+            <Stat label="Active Subscriptions" value={counts.activeSubscriptions} />
+            <Stat label="Pending Orders" value={counts.pendingOrders} />
           </dl>
-          <p className="mt-3 text-sm text-slate-400">Visitor and account figures cover different periods; this is a platform snapshot, not a cohort funnel. Account counts reflect current records.</p>
-        </section>
-
-        <section aria-labelledby="conversion-heading" className={cardClass}>
-          <h2 id="conversion-heading" className="font-serif text-2xl">Conversion and Visits</h2>
-          <dl className="mt-4 grid gap-4 sm:grid-cols-3">
-            <div><dt className="text-sm text-slate-400">Total Site Visits</dt><dd>{totals?.visits.toLocaleString("en-US") ?? "Unavailable"}</dd></div>
-            <div><dt className="text-sm text-slate-400">Total Registered Users</dt><dd>{counts.users.toLocaleString("en-US")}</dd></div>
-            <div><dt className="text-sm text-slate-400">Estimated Conversion Rate</dt><dd>{conversion}</dd></div>
-          </dl>
-          <p className="mt-4 text-sm leading-6 text-slate-400">Estimated conversion is browsers with an attributable signup divided by unique browsers seen in the last 90 days, not total registrations divided by visits. Tracking starts when enabled; earlier activity is unavailable. Visits are browser sessions separated by 30 minutes without a page navigation. Blockers, shared devices and bots affect these estimates.</p>
+          <p className="mt-3 text-sm text-slate-400">Checkout status reflects the configured switch, not a payment test. Active subscriptions exclude past-due subscriptions; pending orders include all purchase types.</p>
         </section>
 
         <section aria-labelledby="signups-heading" className={cardClass}>
@@ -103,27 +70,9 @@ export default async function AdminDashboardPage() {
             <Stat label="Legacy Tree Memberships" value={counts.treeMembers} />
             <Stat label="Draft Moments" value={counts.drafts} />
             <Stat label="Published Moments" value={counts.moments} />
-          </dl>
-        </section>
-
-        <section aria-labelledby="engagement-heading">
-          <h2 id="engagement-heading" className="mb-4 font-serif text-2xl">Engagement</h2>
-          <dl className="grid gap-4 sm:grid-cols-2">
             <Stat label="Pending Connection Requests" value={counts.pendingConnections} />
-            <Stat label="Accepted Connections" value={counts.acceptedConnections} />
           </dl>
-        </section>
-
-        <section aria-labelledby="visits-heading" className={cardClass}>
-          <h2 id="visits-heading" className="font-serif text-2xl">Visitor Insight</h2>
-          {analytics ? <>
-            <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div><dt className="text-sm text-slate-400">Last 7 Days Visits</dt><dd>{analytics.totals.visits7.toLocaleString("en-US")}</dd></div>
-              <div><dt className="text-sm text-slate-400">Last 30 Days Visits</dt><dd>{analytics.totals.visits30.toLocaleString("en-US")}</dd></div>
-            </dl>
-            <h3 className="mt-6 font-semibold">Daily Visits (UTC)</h3>
-            {analytics.daily.length ? <ul className="mt-2 space-y-1 text-sm text-slate-300">{analytics.daily.map((day) => <li key={day.date}>{day.date}: {day.visits.toLocaleString("en-US")}</li>)}</ul> : <p className="mt-2 text-sm text-slate-400">No visits recorded yet.</p>}
-          </> : <p className="mt-4 text-sm text-slate-400">Visitor tracking is not enabled.</p>}
+          <p className="mt-3 text-sm text-slate-400">Published Moments and Future Moment Makers include archived records.</p>
         </section>
       </div>
     </main>
