@@ -207,11 +207,27 @@ test("theme accent and button text colors retain WCAG AA contrast", () => {
     assert.ok(rule, theme.id);
     const read = (name) => rule[1].match(new RegExp(`--nsg-${name}:\\s*(#[0-9a-f]{6})`, "i"))?.[1];
     const background = read("background");
+    const cardBackground = theme.id === "evergreen" ? read("surface") : "#0f172a";
     for (const name of ["accent", "accent-light", "accent-hover"]) {
       assert.ok(contrast(background, read(name)) >= 4.5, `${theme.id}: ${name}`);
-      assert.ok(contrast("#0f172a", read(name)) >= 4.5, `${theme.id}: ${name} on slate cards`);
+      assert.ok(contrast(cardBackground, read(name)) >= 4.5, `${theme.id}: ${name} on cards`);
     }
   }
+  const evergreen = css.match(/\[data-theme="evergreen"\]\s*\{([^}]+)\}/)[1];
+  const overrides = css.match(/:root\[data-theme="evergreen"\]\s*\{([^}]+)\}/)[1];
+  const background = evergreen.match(/--nsg-background:\s*(#[0-9a-f]{6})/i)[1];
+  const surface = evergreen.match(/--nsg-surface:\s*(#[0-9a-f]{6})/i)[1];
+  for (const name of ["white", "slate-100", "slate-200", "slate-300", "slate-400", "slate-500", "slate-600",
+    "rose-300", "red-200", "red-300", "amber-200", "amber-300", "emerald-200", "emerald-300"]) {
+    const color = overrides.match(new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6})`, "i"))?.[1];
+    assert.ok(color, name);
+    assert.ok(contrast(background, color) >= 4.5, `evergreen: ${name} on background`);
+    assert.ok(contrast(surface, color) >= 4.5, `evergreen: ${name} on surface`);
+  }
+  const videoLabel = css.match(/:root\[data-theme="evergreen"\] \[class~="text-white\/65"\]\s*\{\s*color:\s*(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(videoLabel);
+  assert.ok(contrast("#92948f", videoLabel) >= 4.5, "evergreen: video label on its light gradient overlay");
+  assert.match(css, /:root\[data-theme="evergreen"\] input::placeholder,\s*:root\[data-theme="evergreen"\] textarea::placeholder\s*\{\s*color:\s*var\(--color-slate-600\);\s*opacity:\s*1;/);
 });
 
 test("theme migration preserves users, defaults to classic, and persists individual choices", {

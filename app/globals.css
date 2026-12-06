@@ -29,13 +29,13 @@
 }
 
 [data-theme="evergreen"] {
-  --nsg-background: #10291f;
-  --nsg-surface: #17362a;
-  --nsg-accent: #e4bd7a;
-  --nsg-accent-light: #f7dfb0;
-  --nsg-accent-hover: #f1ce95;
-  --nsg-neutral: #f6f1e4;
-  --nsg-border: #f7dfb0;
+  --nsg-background: #f3f6ef;
+  --nsg-surface: #fffef9;
+  --nsg-accent: #285a42;
+  --nsg-accent-light: #27563f;
+  --nsg-accent-hover: #183c2b;
+  --nsg-neutral: #e7c68c;
+  --nsg-border: #294d3a;
 }
 
 [data-theme="sunset"] {
@@ -95,6 +95,63 @@
 :root[data-theme]:not([data-theme="classic"]) {
   --background: var(--nsg-background);
   --foreground: #f8fafc;
+}
+
+:root[data-theme="evergreen"] {
+  --foreground: #173528;
+  --color-white: #173528;
+  --color-slate-100: #173528;
+  --color-slate-200: #213d30;
+  --color-slate-300: #2c493a;
+  --color-slate-400: #405b4d;
+  --color-slate-500: #425e50;
+  --color-slate-600: #456552;
+  --color-slate-700: #bacabb;
+  --color-slate-800: #d4dfd4;
+  --color-slate-900: #f7faf4;
+  --color-slate-950: #fffdf7;
+  --color-rose-300: #9f1239;
+  --color-rose-950: #f5dee3;
+  --color-red-200: #991b1b;
+  --color-red-300: #991b1b;
+  --color-amber-200: #854d0e;
+  --color-amber-300: #854d0e;
+  --color-emerald-200: #166534;
+  --color-emerald-300: #166534;
+}
+
+:root[data-theme="evergreen"] .bg-white {
+  --color-white: #ffffff;
+  --color-slate-900: #0f172a;
+}
+
+:root[data-theme="evergreen"] .bg-rose-700,
+:root[data-theme="evergreen"] [class~="bg-black/20"].text-white,
+:root[data-theme="evergreen"] [class~="text-white/60"],
+:root[data-theme="evergreen"] [class~="text-white/80"] {
+  --color-white: #ffffff;
+}
+
+:root[data-theme="evergreen"] [class~="text-white/65"] {
+  color: #10251c;
+}
+
+:root[data-theme="evergreen"] input::placeholder,
+:root[data-theme="evergreen"] textarea::placeholder {
+  color: var(--color-slate-600);
+  opacity: 1;
+}
+
+:root[data-theme="evergreen"] [class~="bg-black/20"]:not(.text-white) {
+  --color-black: #a7b9a7;
+}
+
+:root[data-theme="evergreen"] [class~="bg-[#101b2e]"] {
+  background-color: var(--nsg-surface);
+}
+
+:root[data-theme="evergreen"] dialog::backdrop {
+  --color-slate-950: #020618;
 }
 
 body {
