@@ -275,6 +275,8 @@ test("owners receive their actual location values independently of visitor setti
     "@/lib/successor": { canManageSuccessor: async () => false },
     "@/lib/entitlements": { getEntitlements: async () => { throw new Error("Unexpected entitlement lookup"); } },
     "@/lib/site-themes": { siteThemes: [{ id: "classic" }] },
+    "@/lib/translations": { getTranslations: () => ({ languageSettings: {} }) },
+    "../language-settings": { default: () => null },
     "./profile-editor": { default: ({ birthplace, location }) =>
       React.createElement(ProfileLocations, { birthplace, location }) },
     "./appearance": { default: () => null },

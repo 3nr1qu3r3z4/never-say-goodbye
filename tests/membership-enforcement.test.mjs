@@ -427,6 +427,8 @@ test("signup enrolls only new accounts after the family-audience rollout is enab
       "@/lib/site-analytics": { attributeSignup: async () => {} },
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
       "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
+      "@/lib/request-language": { getGuestLanguage: async () => "en" },
+      "@/lib/locales/auth": load("lib\\locales\\auth.ts", {}),
       "@/lib/account-validation": load("lib\\account-validation.ts", {}),
       "@/lib/family-calendar": load("lib\\family-calendar.ts", {}),
     }, env);

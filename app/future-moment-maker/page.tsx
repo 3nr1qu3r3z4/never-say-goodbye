@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+import { getRequestLanguage } from "@/lib/request-language";
+import { futureExampleMessages } from "@/lib/locales/future-example";
 
 export const metadata: Metadata = {
   title: "Future Moment Maker™ | Never Say Goodbye",
@@ -7,16 +10,21 @@ export const metadata: Metadata = {
     "Explore Debbie Doe's fictional Future Moment Maker™ example.",
 };
 
-const profileDetails = [
-  { label: "Reserved By", value: "James Michael Doe", href: "/james-doe" },
-  { label: "Connected Through", value: "Father" },
-  { label: "Reserved Moments", value: "1" },
-  { label: "First Moment Opens", value: "June 12, 2041" },
-];
-
 export default function FutureMomentMakerPage() {
+  return <Suspense fallback={null}><FutureExampleContent /></Suspense>;
+}
+
+async function FutureExampleContent() {
+  const language = await getRequestLanguage();
+  const messages = futureExampleMessages[language];
+  const profileDetails = [
+    { label: messages.reservedBy, value: "James Michael Doe", href: "/james-doe" },
+    { label: messages.connectedThrough, value: messages.father },
+    { label: messages.reservedMoments, value: "1" },
+    { label: messages.firstOpens, value: messages.date },
+  ];
   return (
-    <main className="min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
+    <main lang={language} className="min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
       <header className="relative px-6 pb-12 pt-16 text-center sm:px-8 sm:pb-16 sm:pt-24">
         <div
           aria-hidden="true"
@@ -26,16 +34,16 @@ export default function FutureMomentMakerPage() {
           Never Say Goodbye
         </p>
         <p className="mt-4 text-sm font-semibold text-[color:var(--nsg-accent-light)]">
-          Fictional example profile
+          {messages.example}
         </p>
         <h1 className="mt-4 font-serif text-4xl tracking-tight text-white sm:text-5xl md:text-6xl">
           Future Moment Maker™
         </h1>
         <p className="mx-auto mt-4 max-w-xl font-serif text-lg leading-relaxed text-slate-300 sm:text-xl">
-          A place reserved for a moment still to come
+          {messages.subtitle}
         </p>
         <Link href="/profile-preview#future-makers-heading" className="mt-5 inline-block text-sm text-[color:var(--nsg-accent-light)] underline decoration-[color:var(--nsg-accent)]/40 underline-offset-4 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
-          Return to John&apos;s showcase
+          {messages.back}
         </Link>
       </header>
 
@@ -61,7 +69,7 @@ export default function FutureMomentMakerPage() {
                   aria-hidden="true"
                   className="h-1.5 w-1.5 rounded-full bg-[color:var(--nsg-accent)]"
                 />
-                Awaiting Claim
+                {messages.awaiting}
               </span>
             </div>
 
@@ -96,22 +104,20 @@ export default function FutureMomentMakerPage() {
       <section className="border-y border-[color:var(--nsg-border)]/10 bg-slate-950/30 px-6 py-16 sm:px-8 sm:py-20">
         <div className="mx-auto max-w-3xl rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-6 sm:p-10">
           <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-            A place held for you
+            {messages.held}
           </p>
           <h2 className="mt-3 font-serif text-2xl text-white sm:text-3xl">
-            A moment is waiting for you.
+            {messages.waiting}
           </h2>
           <p className="mt-5 leading-7 text-slate-300 sm:text-lg sm:leading-8">
-            A Future Moment Maker™ reserves a place for someone whose story is
-            still unfolding. You can add one to a Legacy Tree™ or create one
-            while publishing a Future Moment Maker™ moment.
+            {messages.description}
           </p>
         </div>
       </section>
 
       <footer className="border-t border-[color:var(--nsg-border)]/10 px-6 py-8 text-center">
         <p className="font-serif text-lg text-white"><Link href="/" className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Never Say Goodbye</Link></p>
-        <p className="mt-2 text-sm text-slate-400">Connection Beyond Goodbye</p>
+        <p className="mt-2 text-sm text-slate-400">{messages.connection}</p>
         <p className="mt-4 text-xs tracking-wide text-slate-500">
           NeverSayGoodbye.life
         </p>

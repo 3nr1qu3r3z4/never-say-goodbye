@@ -42,6 +42,8 @@ test("Legacy Controls offers three distinct destinations and explains the disabl
       "@/lib/db": { getSql: () => async () => [{ defaultStartPage: "family-tree" }] },
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
       "@/lib/start-page": pages,
+      "@/lib/translations": { getTranslations: () => ({ languageSettings: {} }) },
+      "../language-settings": { default: () => null },
       "./save-notice": { default: () => null },
     }).default;
     const render = async () => renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
@@ -142,6 +144,8 @@ test("start pages persist per account, enforce valid values, and route sign-ins"
       "@/lib/site-analytics": { attributeSignup: async () => {} },
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
       "@/lib/start-page": pages,
+      "@/lib/request-language": { getGuestLanguage: async () => "en" },
+      "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
     });
     userId = "alice";
     for (const [value, expected] of [["my-legacy", "/dashboard"], ["family-tree", "/legacy-tree"], ["moments-for-us", "/moments-for-us"]]) {

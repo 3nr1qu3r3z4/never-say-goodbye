@@ -5,6 +5,8 @@ import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 import { startPages, type StartPage } from "@/lib/start-page";
+import { getTranslations } from "@/lib/translations";
+import LanguageSettings from "../language-settings";
 import LegacyControlsSaveNotice from "./save-notice";
 
 export const metadata: Metadata = {
@@ -479,6 +481,9 @@ export default async function LegacyControlsPage({
           </section>
         </div>
       </form>
+      <div className="relative mx-auto max-w-3xl px-5 pb-8 sm:px-8 sm:pb-12">
+        <LanguageSettings key={user.preferredLanguage} language={user.preferredLanguage} messages={getTranslations(user.preferredLanguage).languageSettings} />
+      </div>
     </main>
   );
 }

@@ -7,9 +7,11 @@ import { useRouter } from "next/navigation";
 import FamilyFeed from "@/app/family-feed";
 import { sortMomentsForUs, type ScrapbookOrder } from "@/lib/moments-for-us-sort";
 import type { ScrapbookMemory } from "@/lib/scrapbook-types";
+import type { Language } from "@/lib/language";
 
-export default function Scrapbook({ moments }: {
+export default function Scrapbook({ moments, language }: {
   moments: ScrapbookMemory[];
+  language: Language;
 }) {
   const router = useRouter();
   const [order, setOrder] = useState<ScrapbookOrder>("newest");
@@ -76,7 +78,7 @@ export default function Scrapbook({ moments }: {
         </li>})}
       </ul> : <p className="py-8 text-sm text-slate-400">No shared memories to show.</p>}
       <nav aria-label="Quick navigation" className="fixed right-5 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 flex max-w-[calc(100vw-2.5rem)] items-center gap-3">
-        <FamilyFeed inline />
+        <FamilyFeed inline language={language} />
         <button type="button" aria-label="Scroll to Top"
           onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })}
           className="group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] text-xl text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">

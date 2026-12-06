@@ -27,7 +27,7 @@ function loadModule(relativePath, dependencies = {}) {
   return exports;
 }
 
-function createHarness() {
+function createHarness(language = "en", visitorLanguage = "en") {
   const state = {
     attempts: new Set(),
     tokenHash: null,
@@ -48,7 +48,7 @@ function createHarness() {
     }
     if (query.includes("SELECT id, email, username")) {
       return values[0] === "person@example.test"
-        ? [{ id: "user-1", email: values[0], username: "person_1" }]
+        ? [{ id: "user-1", email: values[0], username: "person_1", preferredLanguage: language }]
         : [];
     }
     if (query.includes("INSERT INTO password_reset_tokens")) {
@@ -79,6 +79,10 @@ function createHarness() {
     "@/lib/db": { getSql: () => sql },
     "@/lib/password": { hashSecret: async (password) => `hashed:${password}` },
     "@/lib/account-validation": validation,
+    "@/lib/language": loadModule("lib/language.ts"),
+    "@/lib/locales/recovery-email": loadModule("lib/locales/recovery-email.ts"),
+    "@/lib/locales/recovery": loadModule("lib/locales/recovery.ts"),
+    "@/lib/request-language": { getRequestLanguage: async () => visitorLanguage },
     "@/lib/recovery-email": {
       getRecoveryConfig: () => ({
         origin: "https://example.test",
@@ -89,6 +93,7 @@ function createHarness() {
       },
     },
   });
+
   return { actions, state };
 }
 
@@ -97,6 +102,29 @@ function form(values) {
   for (const [key, value] of Object.entries(values)) data.set(key, value);
   return data;
 }
+
+test("recovery emails use the recipient account language without revealing account existence", async () => {
+  const { actions, state } = createHarness("es");
+  const known = await actions.recoverUsername({}, form({ email: "person@example.test" }));
+  const unknown = await actions.recoverUsername({}, form({ email: "missing@example.test" }));
+  assert.equal(known.message, unknown.message);
+  assert.match(state.emails[0].subject, /nombre de usuario/);
+  assert.match(state.emails[0].text, /person_1/);
+  await actions.recoverPassword({}, form({ email: "person@example.test" }));
+  assert.match(state.emails[1].subject, /contraseña/);
+  assert.match(state.emails[1].text, /30 minutos/);
+  assert.match(state.emails[1].text, /#token=/);
+});
+
+test("Spanish recovery responses do not reveal account existence", async () => {
+  const { actions } = createHarness("en", "es");
+  const known = await actions.recoverUsername({}, form({ email: "person@example.test" }));
+  const unknown = await actions.recoverUsername({}, form({ email: "missing@example.test" }));
+  assert.equal(known.message, unknown.message);
+  assert.match(known.message, /instrucciones para recuperar/);
+  assert.match((await actions.recoverPassword({}, form({ email: "invalid" }))).error, /correo electrónico válida/);
+  assert.match((await actions.resetPassword({}, form({ token: "invalid" }))).error, /no es válido o ha vencido/);
+});
 
 test("username recovery sends the username without revealing unknown accounts", async () => {
   const { actions, state } = createHarness();
@@ -202,6 +230,8 @@ test("existing email and new username both work as login identifiers", async () 
       "@/lib/site-analytics": { attributeSignup: async () => {} },
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
       "@/lib/start-page": { getUserStartPage: async () => enabled ? "/moments-for-us" : "/dashboard" },
+      "@/lib/request-language": { getGuestLanguage: async () => "en" },
+      "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
     });
     await assert.rejects(
       actions.loginAction({}, form({ identifier, password: "password" })),

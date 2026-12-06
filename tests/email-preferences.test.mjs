@@ -29,7 +29,12 @@ function loadModule(relativePath, dependencies = {}) {
 }
 
 const options = loadModule("lib/email-preferences.ts");
+const messages = loadModule("lib/locales/email-preferences.ts");
 const names = options.emailPreferenceOptions.map(({ name }) => name);
+
+function withLanguage(requireUser) {
+  return async () => ({ preferredLanguage: "en", ...await requireUser() });
+}
 
 function makeForm(checked) {
   const data = new FormData();
@@ -41,9 +46,10 @@ function loadAction(requireUser, sql, redirect = () => {}) {
   return loadModule("app/actions/email-preferences.ts", {
     "next/cache": { revalidatePath: () => {} },
     "next/navigation": { redirect },
-    "@/lib/auth": { requireUser },
+    "@/lib/auth": { requireUser: withLanguage(requireUser) },
     "@/lib/db": { getSql: () => sql },
     "@/lib/email-preferences": options,
+    "@/lib/locales/email-preferences": messages,
   }).saveEmailPreferences;
 }
 
@@ -52,9 +58,10 @@ function loadPage(requireUser, sql) {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
     "@/app/actions/email-preferences": { saveEmailPreferences: async () => {} },
-    "@/lib/auth": { requireUser },
+    "@/lib/auth": { requireUser: withLanguage(requireUser) },
     "@/lib/db": { getSql: () => sql },
     "@/lib/email-preferences": options,
+    "@/lib/locales/email-preferences": messages,
   }).default;
 }
 
@@ -70,6 +77,19 @@ test("preferences page displays account email and defaults all options to checke
   assert.equal((html.match(/checked=""/g) ?? []).length, 6);
   assert.doesNotMatch(html, /Legacy Successor Updates/);
   for (const { label } of options.emailPreferenceOptions) assert.ok(html.includes(label));
+});
+
+test("Spanish preferences preserve option names and disabled notification notice", async () => {
+  const page = loadPage(async () => ({ id: "alice", email: "alice@example.test", preferredLanguage: "es" }), async () => []);
+  const html = renderToStaticMarkup(await page({ searchParams: Promise.resolve({ saved: "1" }) }));
+  assert.match(html, /lang="es"/);
+  assert.match(html, /Las notificaciones por correo electrónico aún no están activadas/);
+  assert.match(html, /Preferencias de correo electrónico guardadas correctamente/);
+  for (const name of names) assert.match(html, new RegExp(`name="${name}"`));
+  const action = loadAction(async () => ({ id: "alice", preferredLanguage: "es" }), async () => { throw new Error("should not write"); });
+  const invalid = makeForm([]);
+  invalid.set(names[0], "invalid");
+  await assert.rejects(action(invalid), /no son válidas/);
 });
 
 test("saving uses the authenticated user and preserves selected and unselected options", async () => {

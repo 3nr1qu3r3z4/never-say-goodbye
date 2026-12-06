@@ -5,6 +5,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSql } from "@/lib/db";
+import type { Language } from "@/lib/language";
 import type { SiteTheme } from "@/lib/site-themes";
 
 const sessionCookieName = "nsg_session";
@@ -19,6 +20,7 @@ export type AuthenticatedUser = {
   displayName: string;
   membership: "free" | "tier-2" | "tier-3" | "legacy-plus" | "family-legacy" | "legacy-forever";
   siteTheme: SiteTheme;
+  preferredLanguage: Language;
   timeZone: string | null;
 };
 
@@ -75,7 +77,8 @@ export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> 
     SELECT users.id, users.email, users.first_name AS "firstName",
            users.middle_name AS "middleName", users.last_name AS "lastName",
            users.display_name AS "displayName", users.membership,
-           users.site_theme AS "siteTheme", users.time_zone AS "timeZone"
+           users.site_theme AS "siteTheme", users.preferred_language AS "preferredLanguage",
+           users.time_zone AS "timeZone"
     FROM sessions
     JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ${hashToken(token)}

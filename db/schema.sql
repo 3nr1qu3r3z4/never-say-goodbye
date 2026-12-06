@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS users (
   display_style TEXT NOT NULL CHECK (display_style IN ('full-name', 'first-last', 'custom')),
   membership TEXT NOT NULL CHECK (membership IN ('free', 'tier-2', 'tier-3')),
   site_theme TEXT NOT NULL DEFAULT 'classic',
+  preferred_language VARCHAR(2) NOT NULL DEFAULT 'en' CHECK (preferred_language IN ('en', 'es')),
   time_zone TEXT,
   default_start_page TEXT NOT NULL DEFAULT 'moments-for-us' CHECK (default_start_page IN ('moments-for-us', 'my-legacy', 'family-tree')),
   account_status TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'inactive', 'memorialized', 'frozen')),
@@ -2376,3 +2377,6 @@ INSERT INTO schema_migrations (version) VALUES ('059_future_moment_maker_quota')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
+
+INSERT INTO schema_migrations (version) VALUES ('060_preferred_language')
+ON CONFLICT (version) DO NOTHING;

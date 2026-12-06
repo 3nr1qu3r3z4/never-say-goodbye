@@ -1,6 +1,8 @@
 "use server";
 
 import { getSql } from "@/lib/db";
+import { getRequestLanguage } from "@/lib/request-language";
+import { frameMessages } from "@/lib/locales/legacy-frame";
 
 export type LegacyFrameInterestState = {
   error?: string;
@@ -11,6 +13,7 @@ export async function submitLegacyFrameInterest(
   _previousState: LegacyFrameInterestState,
   formData: FormData,
 ): Promise<LegacyFrameInterestState> {
+  const messages = frameMessages[await getRequestLanguage()];
   const field = formData.get("email");
   const email = typeof field === "string" ? field.trim().toLowerCase() : "";
 
@@ -18,7 +21,7 @@ export async function submitLegacyFrameInterest(
     email.length > 254 ||
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
   ) {
-    return { error: "Enter a valid email address." };
+    return { error: messages.invalid };
   }
 
   const sql = getSql();
@@ -29,7 +32,6 @@ export async function submitLegacyFrameInterest(
   `;
 
   return {
-    success:
-      "Your interest has been recorded. Availability details will be shared here when announced.",
+    success: messages.success,
   };
 }

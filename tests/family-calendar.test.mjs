@@ -625,7 +625,7 @@ test("global Family Feed appears on signed-in routes but not public or example p
     "/my-profile/preview", "/search", "/future-authenticated-feature",
   ]) {
     pathname = path;
-    const html = renderToStaticMarkup(globalFeed());
+    const html = renderToStaticMarkup(globalFeed({ language: "en" }));
     assert.match(html, /Family Feed™/, path);
     assert.match(html, path === "/family-calendar" ? /data-owned="true"/ : /data-owned="false"/, path);
   }
@@ -635,7 +635,7 @@ test("global Family Feed appears on signed-in routes but not public or example p
     "/future-moment-maker", "/bobby-hayes", "/emma-doe", "/james-doe", "/mary-doe", "/cannot-open-until/preview",
   ]) {
     pathname = path;
-    assert.equal(globalFeed(), null, path);
+    assert.equal(globalFeed({ language: "en" }), null, path);
   }
 });
 
@@ -652,6 +652,8 @@ test("shared layout mounts Family Feed only for authenticated users", async () =
     "./current-theme": { default: () => null },
     "./global-family-feed": { default: () => React.createElement("button", null, "Family Feed™") },
     "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/request-language": { getRequestLanguage: async () => "en" },
+    "@/lib/translations": { getTranslations: () => ({ navigation: { footerNavigation: "Footer navigation", pricing: "Pricing", help: "Help" } }) },
     "./globals.css": {},
   }).default;
   const body = layout({ children: null }).props.children;
@@ -735,6 +737,7 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
     "@/app/family-shout-out": { default: ({ bulletin }) => React.createElement("li", null, bulletin.authorName,
       React.createElement("time", { dateTime: bulletin.createdAt }), bulletin.message) },
     "@/app/viewed-family-activity": { default: ({ children, notificationId }) => { viewedId = notificationId; return children; } },
+    "@/lib/locales/family-feed": loadModule("lib/locales/family-feed.ts", {}),
   }, {
     window: windowMock,
     document: { getElementById: (id) => ({ scrollIntoView: () => { scrolled = id; } }) },
@@ -742,7 +745,7 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
   });
   const render = () => {
     stateIndex = 0; refIndex = 0; controls = []; effects.length = 0;
-    return renderToStaticMarkup(feed.default({}));
+    return renderToStaticMarkup(feed.default({ language: "en" }));
   };
   const data = (selectedTreeId, bulletins = [], updates = [], todayEvents = []) => ({
     trees: [{ id: "one", name: "One" }, { id: "two", name: "Two" }], selectedTreeId, bulletins, updates, todayEvents,
@@ -792,9 +795,9 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
   await settle();
   assert.match(render(), /New update/);
   controls.find((control) => control.type === "select").onChange({ target: { value: "two" } });
-  pending.at(-1).resolve({ error: "Could not load tree." });
+  pending.at(-1).resolve({ error: "This family tree is no longer available.", errorCode: "treeUnavailable" });
   await settle();
-  assert.match(render(), /Could not load tree/);
+  assert.match(render(), /This family tree is no longer available/);
   controls.find((control) => control.type === "button" && control.children === "Try Again").onClick();
   assert.equal(pending.at(-1).tree, "two");
   pending.at(-1).resolve(data("two"));
@@ -802,7 +805,7 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
   render();
   assert.equal(controls.find((control) => control.type === BulletinForm).treeId, "two");
   controls.find((control) => control.type === "button" && Array.isArray(control.children) && control.children[0] === "Family Feed™").onClick();
-  pending.at(-1).resolve({ error: "Sign in to view Family Feed™.", signIn: true });
+  pending.at(-1).resolve({ error: "Sign in to view Family Feed™.", errorCode: "signInRequired", signIn: true });
   await settle();
   assert.match(render(), /href="\/login"[^>]*>Sign In/);
   controls.find((control) => control.type === "button" && Array.isArray(control.children) && control.children[0] === "Family Feed™").onClick();
@@ -840,6 +843,7 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
     "@/app/family-event-dialog": { default: () => null, openFamilyEvent() {} },
     "@/app/family-shout-out": { default: () => null },
     "@/app/viewed-family-activity": { default: ({ children }) => children },
+    "@/lib/locales/family-feed": loadModule("lib/locales/family-feed.ts", {}),
   }, {
     window: { setInterval: () => 1, clearInterval() {}, addEventListener: (name, fn) => { listeners[name] = fn; }, removeEventListener() {} },
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
@@ -853,7 +857,7 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
   }).default;
   const render = () => {
     stateIndex = 0; refIndex = 0; effects.length = 0;
-    return renderToStaticMarkup(component({}));
+    return renderToStaticMarkup(component({ language: "en" }));
   };
   render();
   const cleanup = effects[0]();
@@ -876,6 +880,17 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
   await new Promise((resolve) => setImmediate(resolve));
   assert.match(render(), /Updates unavailable/);
   cleanup();
+});
+
+test("notification text is localized without changing stored names or calendar titles", () => {
+  const { connectionActivityMessage, familyFeedMessages } = loadModule("lib/locales/family-feed.ts", {});
+  const request = { type: "connected_lives_request", message: "Original Name would like to connect with you.", actorName: "Changed Name" };
+  assert.equal(connectionActivityMessage(request, "es"), "Original Name quiere conectar contigo.");
+  assert.equal(connectionActivityMessage(request, "en"), request.message);
+  const calendar = { type: "family_calendar_event", message: "A Special Day" };
+  assert.equal(connectionActivityMessage(calendar, "es"), calendar.message);
+  assert.equal(familyFeedMessages.es.unread(1, false), "Family Feed™, 1 elemento sin leer");
+  assert.equal(familyFeedMessages.es.unread(2, false), "Family Feed™, 2 elementos sin leer");
 });
 
 test("an open Family Feed refreshes today's calendar items when the UTC date changes", async () => {
@@ -911,13 +926,14 @@ test("an open Family Feed refreshes today's calendar items when the UTC date cha
     "@/app/family-event-dialog": { default: () => null, openFamilyEvent() {} },
     "@/app/family-shout-out": { default: () => null },
     "@/app/viewed-family-activity": { default: ({ children }) => children },
+    "@/lib/locales/family-feed": loadModule("lib/locales/family-feed.ts", {}),
   }, {
     Date: Clock,
     window: { setInterval: (fn) => { listeners.push(fn); return 1; }, clearInterval() {}, addEventListener() {}, removeEventListener() {} },
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
     fetch: async () => ({ ok: true, json: async () => ({ count: 0, revision: "", activity: [] }) }),
   }).default;
-  renderToStaticMarkup(component({}));
+  renderToStaticMarkup(component({ language: "en" }));
   effects[1]();
   const cleanup = effects[0]();
   await new Promise((resolve) => setImmediate(resolve));

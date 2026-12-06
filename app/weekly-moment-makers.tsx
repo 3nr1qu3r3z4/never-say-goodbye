@@ -2,6 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { getSql } from "@/lib/db";
+import type { Language } from "@/lib/language";
+import { offersMessages } from "@/lib/locales/offers";
 
 type FeaturedProfile = {
   id: string;
@@ -13,7 +15,8 @@ type FeaturedProfile = {
   profilePhoto: string | null;
 };
 
-export default async function WeeklyMomentMakers() {
+export default async function WeeklyMomentMakers({ language }: { language: Language }) {
+  const messages = offersMessages[language];
   await connection();
   let profiles: FeaturedProfile[];
   try {
@@ -22,14 +25,14 @@ export default async function WeeklyMomentMakers() {
   } catch (error) {
     console.error("[weekly-moment-makers] Unable to load weekly profiles", error);
     return (
-      <p className="mt-4 text-slate-400">Featured profiles are temporarily unavailable.</p>
+      <p className="mt-4 text-slate-400">{messages.unavailable}</p>
     );
   }
 
   return (
     <>
       {profiles.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-400">No profiles are featured this week.</p>
+        <p className="mt-4 text-sm text-slate-400">{messages.noProfiles}</p>
       ) : (
         <ul aria-labelledby="weekly-moment-makers-heading" tabIndex={0} className="mt-4 flex gap-4 overflow-x-auto pb-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
           {profiles.map((profile) => {
@@ -53,9 +56,9 @@ export default async function WeeklyMomentMakers() {
                 <Link
                   href={`/moment-maker/${encodeURIComponent(profile.id)}`}
                   className="mt-5 inline-flex min-h-11 items-center rounded-full border border-[color:var(--nsg-accent)]/50 px-5 py-2 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
-                  aria-label={`View ${profile.displayName}'s profile`}
+                  aria-label={messages.viewNamedProfile(profile.displayName)}
                 >
-                  View Profile
+                  {messages.viewProfile}
                 </Link>
               </li>
             );

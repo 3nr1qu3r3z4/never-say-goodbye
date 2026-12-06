@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import FamilyFeed from "./family-feed";
+import type { Language } from "@/lib/language";
 
 const publicPages = new Set([
   "/", "/about", "/what-nsg-offers", "/pricing", "/help", "/legacy-frame",
@@ -10,10 +11,10 @@ const publicPages = new Set([
   "/cannot-open-until/preview",
 ]);
 
-export default function GlobalFamilyFeed() {
+export default function GlobalFamilyFeed({ language }: { language: Language }) {
   const pathname = usePathname();
   if (!pathname) return null;
   const path = pathname.replace(/\/+$/, "") || "/";
   if (publicPages.has(path) || path === "/moments-for-us" || path === "/moment-maker" || path.startsWith("/moment-maker/")) return null;
-  return <FamilyFeed preferOwnedTree={path === "/family-calendar"} />;
+  return <FamilyFeed preferOwnedTree={path === "/family-calendar"} language={language} />;
 }

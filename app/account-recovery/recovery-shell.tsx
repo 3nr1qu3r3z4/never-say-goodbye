@@ -1,17 +1,21 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { Language } from "@/lib/language";
+import { recoveryMessages } from "@/lib/locales/recovery";
 
 export default function RecoveryShell({
   title,
   description,
   children,
+  language,
 }: {
   title: string;
   description: string;
   children: ReactNode;
+  language: Language;
 }) {
   return (
-    <main className="relative flex min-h-screen items-center overflow-hidden bg-[color:var(--nsg-background)] px-5 py-12 text-slate-100 sm:px-8">
+    <main lang={language} className="relative flex min-h-screen items-center overflow-hidden bg-[color:var(--nsg-background)] px-5 py-12 text-slate-100 sm:px-8">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,color-mix(in_srgb,var(--nsg-accent)_12%,transparent),transparent_58%)]"
@@ -26,7 +30,7 @@ export default function RecoveryShell({
           {children}
           <p className="mt-6 text-center text-sm">
             <Link href="/login" className="text-[color:var(--nsg-accent-light)] underline decoration-[color:var(--nsg-accent)]/40 underline-offset-4 hover:text-white">
-              Return to Sign In
+              {recoveryMessages[language].returnToSignIn}
             </Link>
           </p>
         </section>

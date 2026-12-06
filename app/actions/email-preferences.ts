@@ -5,13 +5,14 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { emailPreferenceOptions } from "@/lib/email-preferences";
+import { emailPreferenceMessages } from "@/lib/locales/email-preferences";
 
 export async function saveEmailPreferences(formData: FormData): Promise<void> {
   const user = await requireUser();
   for (const { name } of emailPreferenceOptions) {
     const values = formData.getAll(name);
     if (values.length > 1 || (values.length === 1 && values[0] !== "on")) {
-      throw new Error("Invalid email preferences. Please try again.");
+      throw new Error(emailPreferenceMessages[user.preferredLanguage].invalid);
     }
   }
 

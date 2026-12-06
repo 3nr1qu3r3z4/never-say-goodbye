@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import LegacyFrameWaitlist from "./waitlist";
+import { Suspense } from "react";
+import { getRequestLanguage } from "@/lib/request-language";
+import { frameMessages } from "@/lib/locales/legacy-frame";
+import { offersMessages } from "@/lib/locales/offers";
 
 export const metadata: Metadata = {
   title: "Legacy Frame™ | Never Say Goodbye",
@@ -9,18 +13,17 @@ export const metadata: Metadata = {
     "Display your family's moments, photos, videos, and audio at home with Legacy Frame™.",
 };
 
-const frameContents = [
-  { icon: "❤️", label: "Messages From Family" },
-  { icon: "📷", label: "Shared Photos" },
-  { icon: "🎥", label: "Family Videos" },
-  { icon: "🎤", label: "Audio Moments" },
-  { icon: "⏳", label: "Cannot Open Until™ Moments" },
-  { icon: "✨", label: "Future Moment Maker™ Milestones" },
-];
-
 export default function LegacyFramePage() {
+  return <Suspense fallback={null}><FrameContent /></Suspense>;
+}
+
+async function FrameContent() {
+  const language = await getRequestLanguage();
+  const messages = frameMessages[language];
+  const offers = offersMessages[language];
+  const frameContents = ["❤️", "📷", "🎥", "🎤", "⏳", "✨"].map((icon, index) => ({ icon, label: messages.contents[index] }));
   return (
-    <main className="overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
+    <main lang={language} className="overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
       <header className="relative border-b border-[color:var(--nsg-border)]/10 px-6 py-10 sm:px-8 sm:py-14">
         <div
           aria-hidden="true"
@@ -39,13 +42,13 @@ export default function LegacyFramePage() {
       <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 sm:px-8 sm:py-24 lg:grid-cols-2 lg:gap-20">
         <Link
           href="/legacy-frame"
-          aria-label="Explore Legacy Frame™"
+          aria-label={messages.explore}
           className="group mx-auto block w-full max-w-md rounded-3xl border border-[color:var(--nsg-accent)]/30 bg-white/[0.03] p-3 shadow-2xl shadow-black/30 transition hover:border-[color:var(--nsg-accent)]/60 hover:shadow-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
         >
           <div className="relative aspect-[4/5] overflow-hidden rounded-2xl">
             <Image
               src="/images/legacy-frame-upload.png"
-              alt="Legacy Frame™ displaying a family portrait in a warm living room"
+              alt={messages.image}
               fill
               priority
               sizes="(max-width: 1024px) 90vw, 512px"
@@ -59,16 +62,15 @@ export default function LegacyFramePage() {
             Legacy Frame™
           </p>
           <h1 className="mt-4 font-serif text-4xl leading-tight tracking-tight text-white sm:text-5xl md:text-6xl">
-            A Window Into Your Family&apos;s Story
+            {offers.frameHeading}
           </h1>
           <p className="mt-6 max-w-xl leading-7 text-slate-300 sm:text-lg sm:leading-8">
-            Display your favorite moments, photos, videos, and audio
-            from the people who matter most.
+            {offers.frameDescription}
           </p>
           <p className="mt-5 font-serif text-xl leading-relaxed text-[color:var(--nsg-accent-light)]">
-            Always connected.
+            {offers.alwaysConnected}
             <br />
-            Always close.
+            {offers.alwaysClose}
           </p>
         </div>
       </section>
@@ -76,10 +78,10 @@ export default function LegacyFramePage() {
       <section className="mx-auto max-w-6xl px-6 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-            A home for the moments you share
+            {messages.home}
           </p>
           <h2 className="mt-4 font-serif text-3xl text-white sm:text-4xl">
-            What Appears On The Frame?
+            {messages.appears}
           </h2>
         </div>
         <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -104,22 +106,22 @@ export default function LegacyFramePage() {
         <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[1fr_auto]">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-              Availability
+              {messages.availability}
             </p>
             <h2 className="mt-4 font-serif text-3xl text-white sm:text-4xl">
               Legacy Frame™
             </h2>
             <p className="mt-4 leading-7 text-slate-300">
-              Available in multiple sizes and finishes.
+              {messages.sizes}
             </p>
           </div>
-          <LegacyFrameWaitlist />
+          <LegacyFrameWaitlist language={language} />
         </div>
       </section>
 
       <footer className="border-t border-[color:var(--nsg-border)]/10 px-6 py-8 text-center sm:px-8">
         <p className="font-serif text-lg text-white"><Link href="/" className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Never Say Goodbye</Link></p>
-        <p className="mt-2 text-sm text-slate-400">Connection Beyond Goodbye</p>
+        <p className="mt-2 text-sm text-slate-400">{messages.connection}</p>
         <p className="mt-4 text-xs tracking-wide text-slate-500">
           NeverSayGoodbye.life
         </p>

@@ -13,6 +13,20 @@ const planSource = fs.readFileSync(path.join(path.dirname(path.dirname(fileURLTo
 const planExports = {};
 vm.runInNewContext(ts.transpileModule(planSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: planExports, Intl });
 
+function loadLocale(name) {
+  const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+  const source = fs.readFileSync(path.join(root, "lib", "locales", `${name}.ts`), "utf8");
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
+    exports, Intl,
+    require: (id) => {
+      if (id.startsWith("@/lib/locales/")) return loadLocale(id.slice("@/lib/locales/".length));
+      throw new Error(`Unexpected locale import: ${id}`);
+    },
+  });
+  return exports;
+}
+
 function loadPage(relativePath, user = null, overrides = {}, globals = {}) {
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   const source = fs.readFileSync(path.join(root, ...relativePath), "utf8");
@@ -26,6 +40,19 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}) {
     "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/image": { default: () => null },
     "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/request-language": { getRequestLanguage: async () => "en", getGuestLanguage: async () => "en" },
+    "@/lib/translations": { getTranslations: () => loadLocale("en").en },
+    "@/lib/locales/about": loadLocale("about"),
+    "@/lib/locales/auth": loadLocale("auth"),
+    "@/lib/locales/signup": loadLocale("signup"),
+    "@/lib/locales/searchability": loadLocale("searchability"),
+    "@/lib/locales/offers": loadLocale("offers"),
+    "@/lib/locales/pricing": loadLocale("pricing"),
+    "@/lib/locales/help": loadLocale("help"),
+    "@/lib/locales/recovery": loadLocale("recovery"),
+    "@/lib/locales/legacy-frame": loadLocale("legacy-frame"),
+    "@/lib/locales/future-example": loadLocale("future-example"),
+    "./language-navigation": { default: ({ className }) => React.createElement("a", { href: "/", className }, "Never Say Goodbye") },
     "@/lib/checkout-enabled": { isCheckoutEnabled: () => true },
     "@/app/actions/auth": { logoutAction: () => {} },
     "@/app/billing/billing-buttons": {
@@ -64,7 +91,7 @@ function renderPage(relativePath) {
 
 async function renderSuspendedActions(container) {
   const suspense = React.Children.toArray(container.props.children)
-    .find((child) => React.isValidElement(child) && child.type === React.Suspense);
+    .find((child) => React.isValidElement(child) && child.type === React.Suspense && child.props.fallback === null);
   assert.ok(suspense);
   return renderToStaticMarkup(await suspense.props.children.type());
 }
@@ -72,7 +99,8 @@ async function renderSuspendedActions(container) {
 test("homepage hero preserves guest actions and removes the signed-in duplicate", async () => {
   const renderHero = async (user) => {
     const page = loadPage(["app", "page.tsx"], user);
-    return renderSuspendedActions(page().props.children[0]);
+    const main = await page().props.children.type();
+    return renderSuspendedActions(main.props.children[0]);
   };
   const guest = await renderHero(null);
   assert.match(guest, /href="\/signup"[^>]*>Create Your Legacy<\/a>/);
@@ -82,8 +110,9 @@ test("homepage hero preserves guest actions and removes the signed-in duplicate"
   assert.match(signedIn, /href="\/search"[^>]*bg-\[color:var\(--nsg-accent\)\][^>]*>Find A Moment Maker<\/a>/);
 });
 
-test("homepage keeps its hero and footer, with matching links to mission and discovery", () => {
-  const html = renderPage(["app", "page.tsx"]);
+test("homepage keeps its hero and footer, with matching links to mission and discovery", async () => {
+  const page = loadPage(["app", "page.tsx"]);
+  const html = renderToStaticMarkup(await page().props.children.type());
   const mission = html.match(/<p class="([^"]+)">Not quite ready\?<br\/><a href="\/about" class="([^"]+)">Learn why Never Say Goodbye exists\.<\/a><\/p>/);
   const discovery = html.match(/<p class="([^"]+)">Learn How,<br\/><a href="\/what-nsg-offers" class="([^"]+)">We Keep Families Connected<\/a><\/p>/);
   assert.ok(mission);
@@ -108,7 +137,7 @@ test("signed-in primary navigation retains My Legacy and Sign Out", async () => 
 test("signed-in navigation matches the brand typography on desktop and mobile", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"], { id: "viewer" });
   const container = navigation().props.children;
-  const brandClasses = container.props.children[0].props.className.split(" ");
+  const brandClasses = container.props.children[0].props.fallback.props.className.split(" ");
   const html = await renderSuspendedActions(container);
   const controls = [...html.matchAll(/<(?:a|button)\b[^>]*class="([^"]+)"[^>]*>(?:My Legacy|Sign Out)<\/(?:a|button)>/g)];
   assert.equal(controls.length, 4);
@@ -125,7 +154,7 @@ test("signed-in navigation matches the brand typography on desktop and mobile", 
 test("guest primary navigation retains desktop and mobile account links", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"]);
   const container = navigation().props.children;
-  const brandClasses = container.props.children[0].props.className.split(" ");
+  const brandClasses = container.props.children[0].props.fallback.props.className.split(" ");
   const html = await renderSuspendedActions(container);
   assert.equal((html.match(/href="\/signup"[^>]*>Create Your Legacy<\/a>/g) ?? []).length, 2);
   assert.equal((html.match(/href="\/login"[^>]*>Sign In<\/a>/g) ?? []).length, 2);
@@ -197,7 +226,7 @@ test("mobile menu closes after selection, outside taps, route changes and browse
   assert.equal(Object.keys(handlers).length, 0);
 });
 
-test("the shared layout provides Help Center in footer navigation", () => {
+test("the shared layout provides localized footer navigation", async () => {
   const layout = loadPage(["app", "layout.tsx"], null, {
     "next/font/google": { Geist: () => ({ variable: "sans" }), Geist_Mono: () => ({ variable: "mono" }) },
     "./site-navigation": { default: () => null },
@@ -207,13 +236,21 @@ test("the shared layout provides Help Center in footer navigation", () => {
     "./current-theme": { default: () => null },
     "./global-family-feed": { default: () => null },
     "./globals.css": {},
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/translations": { getTranslations: (language) => language === "es" ? loadLocale("es").es : loadLocale("en").en },
   });
-  const html = renderToStaticMarkup(React.createElement(layout, null, React.createElement("main", null, "Page content")));
-  assert.match(html, /<main>Page content<\/main>[\s\S]*<footer[^>]*><nav aria-label="Footer navigation"[^>]*><a href="\/pricing"[^>]*>Membership plans &amp; pricing<\/a>[\s\S]*<a href="\/help"[^>]*>Help Center<\/a>/);
+  const tree = layout({ children: React.createElement("main", null, "Page content") });
+  const footer = tree.props.children.props.children.at(-1);
+  const suspense = footer.props.children;
+  const english = renderToStaticMarkup(suspense.props.fallback);
+  const spanish = renderToStaticMarkup(await suspense.props.children.type());
+  assert.match(english, /aria-label="Footer navigation".*href="\/pricing".*Membership plans &amp; pricing.*href="\/help".*Help Center/);
+  assert.match(spanish, /aria-label="Navegación del pie de página".*href="\/pricing".*Planes y precios de membresía.*href="\/help".*Centro de ayuda/);
 });
 
-test("Help Center presents current guides, limitations and support contact", () => {
-  const html = renderPage(["app", "help", "page.tsx"]);
+test("Help Center presents current guides, limitations and support contact", async () => {
+  const page = loadPage(["app", "help", "page.tsx"]);
+  const html = renderToStaticMarkup(await page().props.children.type());
   for (const id of ["getting-started", "connected-lives", "legacy-tree", "honored-lives", "creating-moments", "photos-videos", "moments-in-the-making", "membership", "support", "ideas"]) {
     assert.match(html, new RegExp(`<section id="${id}"`));
     assert.match(html, new RegExp(`href="#${id}"`));
@@ -237,6 +274,20 @@ test("Help Center presents current guides, limitations and support contact", () 
   assert.match(html, /href="\/forgot-password"/);
 });
 
+test("Spanish help preserves privacy, media and subscription guidance", async () => {
+  const page = loadPage(["app", "help", "page.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
+  });
+  const html = renderToStaticMarkup(await page().props.children.type());
+  assert.match(html, /Centro de ayuda/);
+  assert.match(html, /Los marcadores no son cuentas/);
+  assert.match(html, /100 MiB/);
+  assert.match(html, /Las compras de pago no están disponibles temporalmente/);
+  assert.match(html, /no puede volver a transferir esa membresía/);
+  assert.match(html, /No envíes tu contraseña/);
+});
+
 test("Legacy Forever members see plan information without purchase or upgrade prompts", async () => {
   const forever = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-forever" })());
   assert.match(forever, /Your account has Legacy Forever membership/);
@@ -252,6 +303,24 @@ test("Legacy Forever members see plan information without purchase or upgrade pr
   assert.match(guest, /Create a Free Account/);
 });
 
+test("Spanish pricing preserves limits and suppresses purchase prompts for Forever accounts", async () => {
+  const overrides = { "@/lib/request-language": { getRequestLanguage: async () => "es" } };
+  const free = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "free" }, overrides)());
+  assert.match(free, /Planes y precios de membresía/);
+  assert.match(free, /25 fotos/);
+  assert.match(free, /2,500 fotos/);
+  assert.match(free, /Ilimitados Future Moment Makers™/);
+  assert.match(free, /data-product="legacy-plus"/);
+  const forever = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-forever" }, overrides)());
+  assert.match(forever, /Tu cuenta tiene la membresía Legacy Forever/);
+  assert.doesNotMatch(forever, /data-product=|Inicia sesión para comprar|Mejorar membresía/);
+  const disabled = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], null, {
+    ...overrides, "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
+  })());
+  assert.match(disabled, /compras de pago no están disponibles temporalmente/i);
+  assert.doesNotMatch(disabled, /data-product=|Inicia sesión para comprar/);
+});
+
 test("stopped checkout removes purchase actions and availability promises from pricing and help", async () => {
   const overrides = { "@/lib/checkout-enabled": { isCheckoutEnabled: () => false } };
   for (const user of [null, { membership: "free" }, { membership: "legacy-plus" }, { membership: "legacy-forever" }]) {
@@ -260,7 +329,8 @@ test("stopped checkout removes purchase actions and availability promises from p
     assert.doesNotMatch(html, /data-product=|Sign in to purchase|Create a free account to purchase|renew your membership at any time/i);
     assert.match(html, /Legacy Plus/);
   }
-  const help = renderToStaticMarkup(React.createElement(loadPage(["app", "help", "page.tsx"], null, overrides)));
+  const helpPage = loadPage(["app", "help", "page.tsx"], null, overrides);
+  const help = renderToStaticMarkup(await helpPage().props.children.type());
   assert.match(help, /Paid purchases are temporarily unavailable/);
   assert.doesNotMatch(help, /Purchase after sign-in|purchase paid plans through secure checkout/i);
 });
@@ -361,13 +431,24 @@ test("pricing preserves approved plans and exposes available purchase paths", as
   ]);
 });
 
-test("Legacy Frame describes delayed opening under the Cannot Open Until brand", () => {
+test("Legacy Frame describes delayed opening under the Cannot Open Until brand", async () => {
   const page = loadPage(["app", "legacy-frame", "page.tsx"], null, {
     "./waitlist": { default: () => null },
   });
-  const html = renderToStaticMarkup(React.createElement(page));
+  const html = renderToStaticMarkup(await page().props.children.type());
   assert.match(html, /Cannot Open Until™ Moments/);
   assert.doesNotMatch(html, /Cannot Open Until™ Deliveries/);
+});
+
+test("Spanish Legacy Frame preserves availability wording", async () => {
+  const page = loadPage(["app", "legacy-frame", "page.tsx"], null, {
+    "./waitlist": { default: () => null },
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+  });
+  const html = renderToStaticMarkup(await page().props.children.type());
+  assert.match(html, /¿Qué aparece en el marco\?/);
+  assert.match(html, /Momentos Cannot Open Until™/);
+  assert.match(html, /Disponible en varios tamaños y acabados/);
 });
 
 test("signup starts with Free Legacy and explains paid plans are available after signup", () => {
@@ -380,7 +461,7 @@ test("signup starts with Free Legacy and explains paid plans are available after
     "@/app/actions/auth": { signupAction: () => {} },
     "@/app/searchability-warning": { default: () => null },
   });
-  const html = renderToStaticMarkup(React.createElement(Signup, { checkoutEnabled: true }));
+  const html = renderToStaticMarkup(React.createElement(Signup, { checkoutEnabled: true, language: "en" }));
   assert.match(html, /href="\/pricing"/);
   const inputs = [...html.matchAll(/<input\b[^>]*>/g)].map((match) => match[0]);
   const free = inputs.find((input) => input.includes('name="membership"') && input.includes('value="free"'));
@@ -395,9 +476,14 @@ test("signup starts with Free Legacy and explains paid plans are available after
   assert.match(html, /purchase a paid plan after signing in/);
   assert.match(html, /Available after signup/);
   assert.doesNotMatch(html, /Paid plans are coming soon/);
-  const stopped = renderToStaticMarkup(React.createElement(Signup, { checkoutEnabled: false }));
+  const stopped = renderToStaticMarkup(React.createElement(Signup, { checkoutEnabled: false, language: "en" }));
   assert.match(stopped, /Paid purchases are temporarily unavailable/);
   assert.doesNotMatch(stopped, /purchase a paid plan after signing in|Available after signup/);
+  const spanish = renderToStaticMarkup(React.createElement(Signup, { checkoutEnabled: false, language: "es" }));
+  assert.match(spanish, /Información de la cuenta/);
+  assert.match(spanish, /Las compras de pago no están disponibles temporalmente/);
+  assert.match(spanish, /Tu año de nacimiento permanece privado/);
+  assert.match(spanish, /Gratis para siempre/);
 });
 
 test("signup page passes the server checkout setting to the form", async () => {
@@ -411,6 +497,7 @@ test("signup page passes the server checkout setting to the form", async () => {
     const element = await page();
     assert.equal(element.type, form);
     assert.equal(element.props.checkoutEnabled, enabled);
+    assert.equal(element.props.language, "en");
   }
 });
 
@@ -466,7 +553,7 @@ test("authentication forms expose a separate visibility control for each passwor
   ];
   for (const { file, dependencies, fields } of forms) {
     const form = loadPage(file, null, { ...shared, ...dependencies });
-    const html = renderToStaticMarkup(React.createElement(form));
+    const html = renderToStaticMarkup(React.createElement(form, { language: "en" }));
     for (const [id, autocomplete, label] of fields) {
       assert.match(html, new RegExp(`<input[^>]*autoComplete="${autocomplete}"[^>]*id="${id}"[^>]*type="password"`));
       assert.match(html, new RegExp(`<button[^>]*type="button"[^>]*aria-label="Show ${label}"[^>]*aria-controls="${id}"`));
@@ -474,14 +561,19 @@ test("authentication forms expose a separate visibility control for each passwor
   }
 });
 
-test("the discovery showcase link opens John's profile without the message fragment", () => {
-  const html = renderPage(["app", "what-nsg-offers", "page.tsx"]);
+async function renderOffers(overrides = {}) {
+  const page = loadPage(["app", "what-nsg-offers", "page.tsx"], null, overrides);
+  return renderToStaticMarkup(await page().props.children.type());
+}
+
+test("the discovery showcase link opens John's profile without the message fragment", async () => {
+  const html = await renderOffers();
   assert.match(html, /<a href="\/profile-preview"[^>]*>View Profile<\/a>/);
   assert.doesNotMatch(html, /profile-preview#first-message/);
 });
 
-test("the Family Calendar spotlight appears on discovery instead of pricing", () => {
-  const html = renderPage(["app", "what-nsg-offers", "page.tsx"]);
+test("the Family Calendar spotlight appears on discovery instead of pricing", async () => {
+  const html = await renderOffers();
   const section = html.match(/<section\b[^>]*>[\s\S]*?<\/section>/g)
     ?.find((item) => item.includes("Never Forget™ Family Calendar"));
   assert.ok(section);
@@ -489,11 +581,10 @@ test("the Family Calendar spotlight appears on discovery instead of pricing", ()
   assert.match(section, /<a href="\/family-calendar"[^>]*>Explore Family Calendar™<\/a>/);
 });
 
-test("the discovery page preserves the promotional video and Moment Makers section", () => {
-  const page = loadPage(["app", "what-nsg-offers", "page.tsx"], null, {
+test("the discovery page preserves the promotional video and Moment Makers section", async () => {
+  const html = await renderOffers({
     "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) },
   });
-  const html = renderToStaticMarkup(React.createElement(page));
   assert.match(html, /<h1[^>]*>What NSG Offers<\/h1>/);
   assert.match(html, /❤️ A Message For The Future/);
   assert.match(html, /Imagine recording a message today that your child won&#x27;t open until they turn 18/);
@@ -507,12 +598,13 @@ test("the discovery page preserves the promotional video and Moment Makers secti
 });
 
 test("promotional video offers a user-initiated player with native controls and no preload", () => {
-  const html = renderPage(["app", "homepage-video.tsx"]);
-  const video = html.match(/<video\b[^>]*>/)?.[0];
-  assert.ok(video);
-  assert.match(video, /controls=""/);
-  assert.match(video, /preload="none"/);
-  assert.doesNotMatch(video, /autoplay/i);
+  const video = loadPage(["app", "homepage-video.tsx"]);
+  const html = renderToStaticMarkup(React.createElement(video, { language: "en" }));
+  const videoTag = html.match(/<video\b[^>]*>/)?.[0];
+  assert.ok(videoTag);
+  assert.match(videoTag, /controls=""/);
+  assert.match(videoTag, /preload="none"/);
+  assert.doesNotMatch(videoTag, /autoplay/i);
   assert.match(html, /src="\/videos\/never-say-goodbye-ad\.mp4"/);
   assert.match(html, /aria-label="Play A Message For The Future"/);
 });
@@ -526,7 +618,7 @@ test("promotional video reports playback failures", async () => {
       useState: (initial) => [initial, (value) => updates.push(value)],
     },
   }, { console: { error: (...args) => errors.push(args) } });
-  const container = player().props.children[0];
+  const container = player({ language: "en" }).props.children[0];
   const playButton = React.Children.toArray(container.props.children).find((child) =>
     React.isValidElement(child) && child.type === "button");
   assert.ok(playButton);
@@ -535,8 +627,8 @@ test("promotional video reports playback failures", async () => {
   assert.equal(errors.length, 1);
 });
 
-test("How It Works keeps its existing cards and adds Stop Making Notes", () => {
-  const html = renderPage(["app", "what-nsg-offers", "page.tsx"]);
+test("How It Works keeps its existing cards and adds Stop Making Notes", async () => {
+  const html = await renderOffers();
   const section = html.match(/<section\b[^>]*>[\s\S]*?<\/section>/g)
     ?.find((item) => item.includes("How It Works"));
   assert.ok(section);
@@ -555,8 +647,8 @@ test("How It Works keeps its existing cards and adds Stop Making Notes", () => {
   assert.match(cards[5], /Never Say Goodbye helps you remember the moments that matter\./);
 });
 
-test("discovery feature cards explain each feature and retain their links", () => {
-  const html = renderPage(["app", "what-nsg-offers", "page.tsx"]);
+test("discovery feature cards explain each feature and retain their links", async () => {
+  const html = await renderOffers();
   const section = html.match(/<section id="features"[\s\S]*?<\/section>/)?.[0];
   assert.ok(section);
   const cards = [...section.matchAll(/<a href="([^"]+)"[^>]*><h3[^>]*>([^<]+)<\/h3><p[^>]*>([^<]+)<\/p><\/a>/g)];
@@ -568,9 +660,21 @@ test("discovery feature cards explain each feature and retain their links", () =
   ]);
 });
 
+test("discovery content and video controls render in Spanish", async () => {
+  const html = await renderOffers({ "@/lib/request-language": { getRequestLanguage: async () => "es" } });
+  assert.match(html, /Lo que ofrece NSG/);
+  assert.match(html, /acceso está limitado a cuentas aprobadas/);
+  assert.match(html, /href="\/connected-lives"/);
+  const video = loadPage(["app", "homepage-video.tsx"]);
+  const player = renderToStaticMarkup(React.createElement(video, { language: "es" }));
+  assert.match(player, /aria-label="Reproducir Un mensaje para el futuro"/);
+});
+
 test("Cannot Open Until copy describes the feature and explains restricted access where needed", async () => {
   for (const page of [["app", "about", "page.tsx"], ["app", "what-nsg-offers", "page.tsx"], ["app", "help", "page.tsx"]]) {
-    const html = renderPage(page);
+    const component = loadPage(page);
+    const result = component();
+    const html = renderToStaticMarkup(result.type === React.Suspense ? await result.props.children.type() : result);
     assert.doesNotMatch(html, /Timed unlocking and delivery are not yet available|Cannot Open Until™ unlocks.*not yet available/);
     assert.match(html, /access is currently limited to approved accounts/i);
   }
@@ -587,6 +691,25 @@ test("Cannot Open Until copy describes the feature and explains restricted acces
   });
   const restricted = renderToStaticMarkup(await restrictedPage());
   assert.match(restricted, /Timed opening and recipient access are currently limited to approved accounts/);
+});
+
+test("About and sign-in content render in the requested language", async () => {
+  const about = loadPage(["app", "about", "page.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+  });
+  const html = renderToStaticMarkup(await about().props.children.type());
+  assert.match(html, /lang="es"/);
+  assert.match(html, /Por qué existimos/);
+  assert.match(html, /La mayoría son maravillosamente ordinaries\./);
+  assert.match(html, /Crea un momento para que un destinatario lo abra en una fecha futura elegida\./);
+  assert.doesNotMatch(html, /acceso está limitado a cuentas aprobadas/);
+  const Login = loadPage(["app", "login", "login-form.tsx"], null, {
+    react: { ...React, useActionState: () => [{}, () => {}, false] },
+    "@/app/actions/auth": { loginAction: () => {} },
+  });
+  const login = renderToStaticMarkup(React.createElement(Login, { language: "es" }));
+  assert.match(login, /Inicia sesión en tu historia/);
+  assert.match(login, /Nombre de usuario/);
 });
 
 test("Cannot Open Until creation route requires authentication and opens the correct editor", async () => {
@@ -610,9 +733,11 @@ test("Cannot Open Until creation route requires authentication and opens the cor
   await assert.rejects(guestPage(), /redirect to login/);
 });
 
-test("homepage and showcase footers link the site name to the homepage", () => {
+test("homepage and showcase footers link the site name to the homepage", async () => {
   for (const relativePath of [["app", "page.tsx"], ["app", "profile-preview", "page.tsx"]]) {
-    const html = renderPage(relativePath);
+    const component = loadPage(relativePath);
+    const result = component();
+    const html = renderToStaticMarkup(result.type === React.Suspense ? await result.props.children.type() : result);
     assert.match(html, /<footer\b[^>]*>[\s\S]*?<a href="\/"[^>]*>Never Say Goodbye<\/a>[\s\S]*?<\/footer>/);
   }
 });
@@ -646,13 +771,26 @@ test("showcase distinguishes future profiles and links only Debbie's example", (
   assert.equal((section.match(/<a\b/g) ?? []).length, 1);
 });
 
-test("Debbie's example is labeled fictional and links back to John's showcase", () => {
-  const html = renderPage(["app", "future-moment-maker", "page.tsx"]);
+test("Debbie's example is labeled fictional and links back to John's showcase", async () => {
+  const page = loadPage(["app", "future-moment-maker", "page.tsx"]);
+  const html = renderToStaticMarkup(await page().props.children.type());
   assert.match(html, /Fictional example profile/);
   assert.match(html, /href="\/profile-preview#future-makers-heading"[^>]*>Return to John&#x27;s showcase<\/a>/);
   assert.match(html, /add one to a Legacy Tree™ or create one while publishing a Future Moment Maker™ moment/);
   assert.doesNotMatch(html, /When a Moment Maker creates a Cannot Open Until/);
   assert.match(html, /href="\/james-doe"[^>]*>James Michael Doe<\/a>/);
+});
+
+test("Debbie's fictional example supports Spanish without changing its links", async () => {
+  const page = loadPage(["app", "future-moment-maker", "page.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+  });
+  const html = renderToStaticMarkup(await page().props.children.type());
+  assert.match(html, /Perfil de ejemplo ficticio/);
+  assert.match(html, /Esperando ser reclamado/);
+  assert.match(html, /12 de junio de 2041/);
+  assert.match(html, /href="\/james-doe"[^>]*>James Michael Doe<\/a>/);
+  assert.match(html, /href="\/profile-preview#future-makers-heading"/);
 });
 
 test("family traditions displays a local, described image instead of a placeholder", () => {

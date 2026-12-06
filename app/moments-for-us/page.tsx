@@ -19,5 +19,5 @@ export default async function MomentsForUsPage() {
   const memories = [...moments.map((moment) => ({ ...moment, source: "moment" as const })), ...honored]
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
       a.source.localeCompare(b.source) || a.id.localeCompare(b.id));
-  return <Scrapbook moments={memories} />;
+  return <Scrapbook moments={memories} language={user.preferredLanguage} />;
 }

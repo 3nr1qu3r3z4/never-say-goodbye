@@ -2,6 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { logoutAction } from "@/app/actions/auth";
 import { getCurrentUser } from "@/lib/auth";
+import { getRequestLanguage } from "@/lib/request-language";
+import { getTranslations } from "@/lib/translations";
+import LanguageNavigation from "./language-navigation";
 import MobileNavigationMenu from "./mobile-navigation-menu";
 
 const interactionClassName =
@@ -14,46 +17,47 @@ const menuItemClassName =
 
 async function NavigationActions() {
   const user = await getCurrentUser();
+  const messages = getTranslations(await getRequestLanguage()).navigation;
   return (
     <>
       <div className="hidden items-center gap-2 sm:flex">
         {user ? (
           <>
             <Link href="/dashboard" className={`${linkClassName} ${brandTypographyClassName}`}>
-              My Legacy
+              {messages.myLegacy}
             </Link>
             <form action={logoutAction}>
               <button type="submit" className={`${linkClassName} ${brandTypographyClassName}`}>
-                Sign Out
+                {messages.signOut}
               </button>
             </form>
           </>
         ) : (
           <>
             <Link href="/signup" className={`${linkClassName} ${brandTypographyClassName}`}>
-              Create Your Legacy
+              {messages.createLegacy}
             </Link>
             <Link href="/login" className={`${linkClassName} ${brandTypographyClassName}`}>
-              Sign In
+              {messages.signIn}
             </Link>
           </>
         )}
       </div>
-      <MobileNavigationMenu summaryClassName={`${linkClassName} cursor-pointer list-none font-medium text-sm`}>
+      <MobileNavigationMenu label={messages.menu} summaryClassName={`${linkClassName} cursor-pointer list-none font-medium text-sm`}>
           {user ? (
             <>
               <Link
                 href="/dashboard"
                 className={`${menuItemClassName} ${brandTypographyClassName}`}
               >
-                My Legacy
+                {messages.myLegacy}
               </Link>
               <form action={logoutAction}>
                 <button
                   type="submit"
                   className={`${menuItemClassName} ${brandTypographyClassName}`}
                 >
-                  Sign Out
+                  {messages.signOut}
                 </button>
               </form>
             </>
@@ -63,19 +67,25 @@ async function NavigationActions() {
                 href="/signup"
                 className={`${menuItemClassName} ${brandTypographyClassName}`}
               >
-                Create Your Legacy
+                {messages.createLegacy}
               </Link>
               <Link
                 href="/login"
                 className={`${menuItemClassName} ${brandTypographyClassName}`}
               >
-                Sign In
+                {messages.signIn}
               </Link>
             </>
           )}
       </MobileNavigationMenu>
     </>
   );
+}
+
+async function NavigationBrand() {
+  const language = await getRequestLanguage();
+  return <LanguageNavigation language={language} label={getTranslations(language).navigation.language}
+    className={`inline-flex min-h-11 items-center text-white ${brandTypographyClassName} ${interactionClassName}`} />;
 }
 
 export default function SiteNavigation() {
@@ -85,12 +95,9 @@ export default function SiteNavigation() {
       className="relative z-40 border-b border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-background)] px-4 py-3 text-slate-100 sm:px-8"
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between">
-        <Link
-          href="/"
-          className={`inline-flex min-h-11 items-center text-white ${brandTypographyClassName} ${interactionClassName}`}
-        >
-          Never Say Goodbye
-        </Link>
+        <Suspense fallback={<Link href="/" className={`inline-flex min-h-11 items-center text-white ${brandTypographyClassName} ${interactionClassName}`}>Never Say Goodbye</Link>}>
+          <NavigationBrand />
+        </Suspense>
         <Suspense fallback={null}>
           <NavigationActions />
         </Suspense>

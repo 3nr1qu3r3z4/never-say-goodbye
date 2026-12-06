@@ -10,6 +10,8 @@ import type { CalendarEvent, FamilyEventTarget, FamilyEventUpdate } from "@/lib/
 import type { FamilyFeedActivity } from "@/lib/family-activity";
 import FamilyShoutOut from "@/app/family-shout-out";
 import ViewedFamilyActivity from "@/app/viewed-family-activity";
+import type { Language } from "@/lib/language";
+import { connectionActivityMessage, familyFeedMessages } from "@/lib/locales/family-feed";
 
 type FeedData = Extract<Awaited<ReturnType<typeof loadFamilyFeed>>, { trees: unknown }>;
 type FeedTarget = { treeId: string | null; bulletinId: string | null };
@@ -25,7 +27,8 @@ export function FamilyFeedLink({ treeId, bulletinId, className }: { treeId: stri
   return <a href={href} onClick={open} className={className}>View Shout-Out</a>;
 }
 
-export default function FamilyFeed({ preferOwnedTree = false, inline = false }: { preferOwnedTree?: boolean; inline?: boolean }) {
+export default function FamilyFeed({ preferOwnedTree = false, inline = false, language }: { preferOwnedTree?: boolean; inline?: boolean; language: Language }) {
+  const messages = familyFeedMessages[language];
   const router = useRouter();
   const pathname = usePathname();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -101,7 +104,7 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false }: 
       if (request !== requestId.current) return;
       if ("error" in result) {
         setData(null);
-        setError(result.error);
+        setError(messages[result.errorCode]);
         setSignIn(result.signIn === true);
       } else {
         setData(result);
@@ -110,11 +113,11 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false }: 
       if (request !== requestId.current) return;
       console.error("Could not load Family Feed.", cause);
       setData(null);
-      setError("Family Feed could not be loaded. Please try again.");
+      setError(messages.loadFailed);
     } finally {
       if (request === requestId.current) setLoading(false);
     }
-  }, [preferOwnedTree]);
+  }, [preferOwnedTree, messages]);
 
   useEffect(() => {
     reloadCalendar.current = (treeId) => { void load(treeId); };
@@ -181,11 +184,11 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false }: 
   return (
     <>
       <button type="button" onClick={() => open(null)}
-        aria-label={unreadCount !== null && unreadCount > 0 ? `Family Feed™, ${unreadCount} unread ${unreadCount === 1 ? "item" : "items"}${activityError ? ", updates unavailable" : ""}` : undefined}
+        aria-label={unreadCount !== null && unreadCount > 0 ? messages.unread(unreadCount, activityError) : undefined}
         className={`${inline ? "relative inline-flex min-w-0 items-center justify-center" : "fixed bottom-5 right-5 z-40"} min-h-12 rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]`}>
         Family Feed™
         {unreadCount !== null && unreadCount > 0 && <span aria-hidden="true" className="absolute -top-3 left-4">{unreadCount}</span>}
-        {activityError && <span className="ml-1 text-xs text-rose-300">Updates unavailable</span>}
+        {activityError && <span className="ml-1 text-xs text-rose-300">{messages.unavailable}</span>}
       </button>
       <dialog ref={dialogRef} aria-labelledby="family-feed-heading"
         onClose={() => { requestId.current++; setTarget(null); }}
@@ -195,27 +198,27 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false }: 
         className="family-feed-panel fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md overflow-y-auto border-l border-[color:var(--nsg-accent)]/30 bg-[color:var(--nsg-background)] p-5 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 sm:p-6">
         <div className="flex items-center justify-between gap-4">
           <h2 id="family-feed-heading" className="font-serif text-2xl text-white">Family Feed™</h2>
-          <button type="button" onClick={() => dialogRef.current?.close()} aria-label="Close Family Feed"
+          <button type="button" onClick={() => dialogRef.current?.close()} aria-label={messages.close}
             className="flex h-11 w-11 items-center justify-center rounded-full text-2xl text-slate-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]">×</button>
         </div>
         <Link href="/dashboard" onClick={() => dialogRef.current?.close()}
           className="mt-4 inline-flex min-h-11 items-center rounded-full border border-[color:var(--nsg-accent)]/60 px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
-          View My Legacy™
+          {messages.viewLegacy}
         </Link>
         {unreadActivity.some((item) => item.type !== "family_calendar_event") && <section className="mt-6" aria-labelledby="family-feed-new">
-          <h3 id="family-feed-new" className="font-serif text-xl text-white">New Family Activity</h3>
+          <h3 id="family-feed-new" className="font-serif text-xl text-white">{messages.newActivity}</h3>
           <ul className="mt-3 space-y-3">
             {unreadActivity.filter((item) => item.type !== "family_calendar_event").map((item) => <li key={item.id} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-4 text-sm">
-              <p>{item.type === "cannot_open_until_received" ? "Someone left you a Cannot Open Until™ Moment"
+              <p>{item.type === "cannot_open_until_received" ? messages.capsule
                 : item.type === "personal_moment_received" ? <Link href={`/personal-moments/${encodeURIComponent(item.entityId)}`}
-                  prefetch={false} onClick={() => dialogRef.current?.close()} className="underline">Someone sent you a Personal Moment</Link>
-                : item.type === "family_shout_out" ? `New family shout-out from ${item.actorName}`
-                : item.type === "family_update" ? `New family update from ${item.actorName}`
-                : item.type === "shared_moment" ? `New Shared Moment from ${item.actorName}`
-                : item.message}</p>
-              {item.type === "family_shout_out" ? <button type="button" className="mt-3 min-h-11 underline" onClick={() => void readShoutOut(item)}>View Shout-Out</button>
+                  prefetch={false} onClick={() => dialogRef.current?.close()} className="underline">{messages.personal}</Link>
+                : item.type === "family_shout_out" ? messages.shoutOut(item.actorName)
+                : item.type === "family_update" ? messages.update(item.actorName)
+                : item.type === "shared_moment" ? messages.shared(item.actorName)
+                : connectionActivityMessage(item, language)}</p>
+              {item.type === "family_shout_out" ? <button type="button" className="mt-3 min-h-11 underline" onClick={() => void readShoutOut(item)}>{messages.viewShout}</button>
                 : item.type === "family_update" && item.treeId && item.eventId && item.eventDate
-                  ? <button type="button" className="mt-3 min-h-11 underline" onClick={() => openFamilyEvent({ treeId: item.treeId!, eventId: item.eventId!, date: item.eventDate! })}>View Update</button>
+                  ? <button type="button" className="mt-3 min-h-11 underline" onClick={() => openFamilyEvent({ treeId: item.treeId!, eventId: item.eventId!, date: item.eventDate! })}>{messages.viewUpdate}</button>
                   : <Link className="mt-3 inline-flex min-h-11 items-center underline"
                     href={item.type === "cannot_open_until_received" ? `/cannot-open-until/inbox/${encodeURIComponent(item.entityId)}`
                       : item.type === "personal_moment_received" ? `/personal-moments/${encodeURIComponent(item.entityId)}`
@@ -223,69 +226,69 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false }: 
                       : item.type === "connected_lives_request"
                         ? `/connected-lives?activity=${encodeURIComponent(item.id)}#request-${encodeURIComponent(item.entityId)}`
                         : `/connected-lives?activity=${encodeURIComponent(item.id)}#notification-${encodeURIComponent(item.id)}`}
-                    prefetch={false} onClick={() => dialogRef.current?.close()}>View Activity</Link>}
+                    prefetch={false} onClick={() => dialogRef.current?.close()}>{messages.viewActivity}</Link>}
             </li>)}
           </ul>
         </section>}
-        {loading ? <p role="status" className="mt-6 text-sm text-slate-400">Loading…</p> : error ? (
+        {loading ? <p role="status" className="mt-6 text-sm text-slate-400">{messages.loading}</p> : error ? (
           <div className="mt-6 text-sm text-rose-300" role="alert">
             <p>{error}</p>
-            {signIn ? <a href="/login" className="mt-3 inline-block text-[color:var(--nsg-accent-light)] underline">Sign In</a>
-              : <button type="button" onClick={() => void load(lastTreeId.current)} className="mt-3 text-[color:var(--nsg-accent-light)] underline">Try Again</button>}
+            {signIn ? <a href="/login" className="mt-3 inline-block text-[color:var(--nsg-accent-light)] underline">{messages.signIn}</a>
+              : <button type="button" onClick={() => void load(lastTreeId.current)} className="mt-3 text-[color:var(--nsg-accent-light)] underline">{messages.retry}</button>}
           </div>
         ) : data && (
           data.selectedTreeId ? (
             <>
               {data.todayEvents.length > 0 && <section className="mt-6" aria-labelledby="family-feed-today">
-                <h3 id="family-feed-today" className="font-serif text-xl text-white">Today&apos;s Family Calendar</h3>
-                <p className="mt-2 text-sm text-slate-400">Today has special meaning for someone in your circle.</p>
+                <h3 id="family-feed-today" className="font-serif text-xl text-white">{messages.today}</h3>
+                <p className="mt-2 text-sm text-slate-400">{messages.todayIntro}</p>
                 <ul className="mt-3 space-y-3">
                   {data.todayEvents.map((event) => <li key={event.occurrenceKey} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-4 text-sm">
                     <ViewedFamilyActivity notificationId={unreadActivity.find((item) => item.type === "family_calendar_event" && item.entityId === event.occurrenceKey)?.id ?? null}>
                       <p>{event.title}</p>
                       <button type="button" className="mt-3 min-h-11 underline"
-                        onClick={() => openFamilyEvent({ treeId: event.treeId, eventId: event.id, date: event.date })}>View Event</button>
+                        onClick={() => openFamilyEvent({ treeId: event.treeId, eventId: event.id, date: event.date })}>{messages.viewEvent}</button>
                     </ViewedFamilyActivity>
                   </li>)}
                 </ul>
               </section>}
               <section className="mt-6" aria-labelledby="family-feed-updates">
-                <h3 id="family-feed-updates" className="font-serif text-xl text-white">Family Updates</h3>
+                <h3 id="family-feed-updates" className="font-serif text-xl text-white">{messages.updates}</h3>
                 {data.updates.length ? <ol className="mt-3 space-y-3">
                   {data.updates.map((update) => <li key={update.id} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-4">
-                    <p className="font-semibold text-white">{update.authorName} updated {update.title}.</p>
+                    <p className="font-semibold text-white">{messages.updated(update.authorName, update.title)}</p>
                     <p className="mt-1 text-xs text-slate-400">{update.treeName} · <time dateTime={update.createdAt}>
-                      {new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(update.createdAt))} UTC
+                      {new Intl.DateTimeFormat(language === "es" ? "es" : "en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(update.createdAt))} UTC
                     </time></p>
                     <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-200">{update.message}</p>
                     <button type="button" onClick={() => openFamilyEvent({ treeId: update.treeId, eventId: update.eventId, date: update.date })}
-                      aria-label={`View Event: ${update.title}`}
+                      aria-label={messages.viewNamedEvent(update.title)}
                       className="mt-3 min-h-11 text-sm font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
-                      View Event
+                      {messages.viewEvent}
                     </button>
                   </li>)}
-                </ol> : <p className="mt-3 text-sm text-slate-400">No family updates yet.</p>}
+                </ol> : <p className="mt-3 text-sm text-slate-400">{messages.noUpdates}</p>}
               </section>
-              {data.trees.length > 1 && <label className="mt-6 block text-sm text-slate-300">Family tree
+              {data.trees.length > 1 && <label className="mt-6 block text-sm text-slate-300">{messages.tree}
                 <select value={data.selectedTreeId} onChange={(event) => { setTarget(null); void load(event.target.value); }}
                   className="mt-2 min-h-11 w-full rounded-xl border border-[color:var(--nsg-border)]/15 bg-slate-950 px-3 text-white">
                   {data.trees.map((tree) => <option key={tree.id} value={tree.id}>{tree.name}</option>)}
                 </select>
               </label>}
               <section className="mt-6" aria-labelledby="family-feed-create">
-                <h3 id="family-feed-create" className="font-serif text-xl text-white">Create Family Shout-Out</h3>
+                <h3 id="family-feed-create" className="font-serif text-xl text-white">{messages.createShout}</h3>
                 <div className="mt-4"><BulletinForm key={data.selectedTreeId} treeId={data.selectedTreeId} onSuccess={refresh} /></div>
               </section>
               <section className="mt-6" aria-labelledby="family-feed-recent">
-                <h3 id="family-feed-recent" className="font-serif text-xl text-white">Recent Family Shout-Outs</h3>
+                <h3 id="family-feed-recent" className="font-serif text-xl text-white">{messages.recentShouts}</h3>
                 {data.bulletins.length ? <ol className="mt-3 space-y-3">
                   {data.bulletins.map((bulletin) => <FamilyShoutOut key={bulletin.id} bulletin={bulletin}
                     notificationId={unreadActivity.find((item) => item.type === "family_shout_out" && item.entityId === bulletin.id)?.id ?? null} />)}
-                </ol> : <p className="mt-3 text-sm text-slate-400">No family shout-outs yet.</p>}
-                {target && !data.bulletins.some((bulletin) => bulletin.id === target) && <p role="status" className="mt-3 text-sm text-slate-400">This shout-out is no longer available.</p>}
+                </ol> : <p className="mt-3 text-sm text-slate-400">{messages.noShouts}</p>}
+                {target && !data.bulletins.some((bulletin) => bulletin.id === target) && <p role="status" className="mt-3 text-sm text-slate-400">{messages.shoutUnavailable}</p>}
               </section>
             </>
-          ) : <p className="mt-6 text-sm text-slate-300">Create or join a <a href="/legacy-tree" className="text-[color:var(--nsg-accent-light)] underline">Legacy Tree™</a> to share with family.</p>
+          ) : <p className="mt-6 text-sm text-slate-300">{messages.createTreeBefore} <a href="/legacy-tree" className="text-[color:var(--nsg-accent-light)] underline">Legacy Tree™</a> {messages.createTreeAfter}</p>
         )}
       </dialog>
       <FamilyEventDialog onPosted={onEventPosted} />

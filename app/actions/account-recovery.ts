@@ -5,6 +5,10 @@ import { getSql } from "@/lib/db";
 import { hashSecret } from "@/lib/password";
 import { emailPattern } from "@/lib/account-validation";
 import { getRecoveryConfig, sendRecoveryEmail } from "@/lib/recovery-email";
+import { isLanguage } from "@/lib/language";
+import { recoveryEmails } from "@/lib/locales/recovery-email";
+import { getRequestLanguage } from "@/lib/request-language";
+import { recoveryMessages } from "@/lib/locales/recovery";
 
 export type RecoveryState = { error?: string; message?: string };
 
@@ -16,16 +20,17 @@ async function requestRecovery(
   purpose: "username" | "password",
   formData: FormData,
 ): Promise<RecoveryState> {
+  const messages = recoveryMessages[await getRequestLanguage()];
   const rawEmail = formData.get("email");
   const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
   if (email.length > 254 || !emailPattern.test(email)) {
-    return { error: "Enter a valid email address." };
+    return { error: messages.emailInvalid };
   }
 
   const message =
     purpose === "username"
-      ? "Username recovery instructions have been sent."
-      : "Password reset instructions have been sent.";
+      ? messages.usernameSent
+      : messages.passwordSent;
 
   let stage = "configuration";
   try {
@@ -50,20 +55,24 @@ async function requestRecovery(
 
     stage = "account lookup";
     const [user] = (await sql`
-      SELECT id, email, username
+      SELECT id, email, username, preferred_language AS "preferredLanguage"
       FROM users
       WHERE LOWER(email) = ${email}
       LIMIT 1
-    `) as { id: string; email: string; username: string }[];
+    `) as { id: string; email: string; username: string; preferredLanguage: string }[];
     if (!user) return { message };
+    if (!isLanguage(user.preferredLanguage)) {
+      throw new Error("Invalid account language for recovery email.");
+    }
+    const emailMessages = recoveryEmails[user.preferredLanguage];
 
     if (purpose === "username") {
       stage = "username email";
       await sendRecoveryEmail(
         config,
         user.email,
-        "Your Never Say Goodbye username",
-        `Your Never Say Goodbye username is: ${user.username}\n\nIf you did not request this, you can ignore this email.`,
+        emailMessages.usernameSubject,
+        emailMessages.usernameText(user.username),
       );
     } else {
       const token = randomBytes(32).toString("base64url");
@@ -82,8 +91,8 @@ async function requestRecovery(
       await sendRecoveryEmail(
         config,
         user.email,
-        "Reset your Never Say Goodbye password",
-        `Use this link to reset your password:\n\n${resetUrl}\n\nThis link expires in 30 minutes and can be used once. If you did not request it, you can ignore this email.`,
+        emailMessages.passwordSubject,
+        emailMessages.passwordText(resetUrl),
       );
     }
     return { message };
@@ -93,7 +102,7 @@ async function requestRecovery(
       stage,
       errorType: error instanceof Error ? error.name : "unknown",
     });
-    return { error: "We could not process your request. Please try again later." };
+    return { error: messages.requestFailed };
   }
 }
 
@@ -115,21 +124,22 @@ export async function resetPassword(
   _previousState: RecoveryState,
   formData: FormData,
 ): Promise<RecoveryState> {
+  const messages = recoveryMessages[await getRequestLanguage()];
   const token = formData.get("token");
   const password = formData.get("password");
   const confirmation = formData.get("confirmPassword");
   if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
-    return { error: "This reset link is invalid or has expired." };
+    return { error: messages.invalid };
   }
   if (
     typeof password !== "string" ||
     password.length < 8 ||
     password.length > 128
   ) {
-    return { error: "Your password must be between 8 and 128 characters." };
+    return { error: messages.passwordLength };
   }
   if (password !== confirmation) {
-    return { error: "Your passwords do not match." };
+    return { error: messages.mismatch };
   }
 
   const sql = getSql();
@@ -138,7 +148,7 @@ export async function resetPassword(
     SELECT user_id FROM password_reset_tokens
     WHERE token_hash = ${tokenHash} AND expires_at > CURRENT_TIMESTAMP
   `;
-  if (!validToken) return { error: "This reset link is invalid or has expired." };
+  if (!validToken) return { error: messages.invalid };
 
   const passwordHash = await hashSecret(password);
   const [updated] = await sql`
@@ -161,6 +171,6 @@ export async function resetPassword(
     )
     SELECT id FROM changed
   `;
-  if (!updated) return { error: "This reset link is invalid or has expired." };
-  return { message: "Your password has been reset. You can now sign in." };
+  if (!updated) return { error: messages.invalid };
+  return { message: messages.resetSuccess };
 }

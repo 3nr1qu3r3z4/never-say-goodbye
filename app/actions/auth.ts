@@ -9,6 +9,8 @@ import { emailPattern, usernamePattern } from "@/lib/account-validation";
 import { attributeSignup } from "@/lib/site-analytics";
 import { getUserStartPage } from "@/lib/start-page";
 import { validCalendarDate } from "@/lib/family-calendar";
+import { getGuestLanguage } from "@/lib/request-language";
+import { authMessages } from "@/lib/locales/auth";
 
 export type AuthFormState = { error?: string };
 
@@ -25,6 +27,8 @@ export async function signupAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const preferredLanguage = await getGuestLanguage();
+  const errors = authMessages[preferredLanguage].errors;
   const firstName = value(formData, "firstName");
   const middleName = value(formData, "middleName");
   const lastName = value(formData, "lastName");
@@ -39,7 +43,7 @@ export async function signupAction(
   const birthDate = value(formData, "birthDate");
 
   if (birthDate && (!validCalendarDate(birthDate) || Number(birthDate.slice(0, 4)) < 1000)) {
-    return { error: "Enter a valid birthday or leave it blank." };
+    return { error: errors.birthday };
   }
 
   if (
@@ -49,13 +53,13 @@ export async function signupAction(
     lastName.length > 80 ||
     middleName.length > 80
   ) {
-    return { error: "Enter a valid first and last name." };
+    return { error: errors.name };
   }
   if (email.length > 254 || !emailPattern.test(email)) {
-    return { error: "Enter a valid email address." };
+    return { error: errors.email };
   }
   if (!usernamePattern.test(username)) {
-    return { error: "Choose a username of 3 to 40 letters, numbers, or underscores." };
+    return { error: errors.username };
   }
   if (
     typeof password !== "string" ||
@@ -63,26 +67,26 @@ export async function signupAction(
     password.length < 8 ||
     password.length > 128
   ) {
-    return { error: "Your password must be between 8 and 128 characters." };
+    return { error: errors.password };
   }
   if (password !== confirmPassword) {
-    return { error: "Your passwords do not match. Please try again." };
+    return { error: errors.passwordMismatch };
   }
   if (!displayStyles.includes(displayStyle as (typeof displayStyles)[number])) {
-    return { error: "Choose how your profile name should appear." };
+    return { error: errors.displayStyle };
   }
   if (!memberships.includes(membership as (typeof memberships)[number])) {
-    return { error: "Only Free Legacy membership is available for new accounts right now." };
+    return { error: errors.membership };
   }
   if (
     !discoverabilityOptions.includes(
       discoverability as (typeof discoverabilityOptions)[number],
     )
   ) {
-    return { error: "Choose a profile visibility option." };
+    return { error: errors.discoverability };
   }
   if (formData.get("terms") !== "on" || formData.get("visibilityAcknowledgment") !== "on") {
-    return { error: "Please accept both agreements to continue." };
+    return { error: errors.agreements };
   }
 
   const selectedStyle = displayStyle as (typeof displayStyles)[number];
@@ -93,14 +97,14 @@ export async function signupAction(
         ? `${firstName} ${lastName}`
         : [firstName, middleName, lastName].filter(Boolean).join(" ");
   if (!displayName || displayName.length > 120) {
-    return { error: "Enter a valid profile display name." };
+    return { error: errors.displayName };
   }
 
   const sql = getSql();
   const existingUsers =
     await sql`SELECT id FROM users WHERE LOWER(email) = ${email} LIMIT 1`;
   if (existingUsers.length > 0) {
-    return { error: "An account with that email already exists. Try signing in." };
+    return { error: errors.existingEmail };
   }
 
   const userId = randomUUID();
@@ -114,11 +118,11 @@ export async function signupAction(
         INSERT INTO users (
           id, email, username, password_hash, first_name, middle_name, last_name,
           display_name, display_style, membership, discoverability, featured,
-          birth_date, share_birthday, created_at, updated_at
+          birth_date, share_birthday, preferred_language, created_at, updated_at
         ) VALUES (
           ${userId}, ${email}, ${username}, ${passwordHash}, ${firstName}, ${middleName || null},
           ${lastName}, ${displayName}, ${selectedStyle}, ${membership},
-          ${discoverability}, ${formData.get("featured") === "on"}, ${birthDate || null}::date, ${Boolean(birthDate)},
+          ${discoverability}, ${formData.get("featured") === "on"}, ${birthDate || null}::date, ${Boolean(birthDate)}, ${preferredLanguage},
           ${now}, ${now}
         )
       `,
@@ -147,7 +151,7 @@ export async function signupAction(
       "code" in error &&
       error.code === "23505"
     ) {
-      return { error: "That email address or username is already in use." };
+      return { error: errors.duplicate };
     }
     throw error;
   }
@@ -161,6 +165,7 @@ export async function loginAction(
   _previousState: AuthFormState,
   formData: FormData,
 ): Promise<AuthFormState> {
+  const errors = authMessages[await getGuestLanguage()].errors;
   const identifier = value(formData, "identifier").toLowerCase();
   const password = formData.get("password");
   if (
@@ -169,7 +174,7 @@ export async function loginAction(
     typeof password !== "string" ||
     !password
   ) {
-    return { error: "Enter your username or email and password." };
+    return { error: errors.loginMissing };
   }
 
   const sql = getSql();
@@ -180,7 +185,7 @@ export async function loginAction(
     LIMIT 1
   `) as { id: string; passwordHash: string }[];
   if (!user || !(await verifySecret(password, user.passwordHash))) {
-    return { error: "The username, email, or password is not correct." };
+    return { error: errors.loginIncorrect };
   }
 
   const startPage = await getUserStartPage(user.id);

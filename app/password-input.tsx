@@ -6,9 +6,11 @@ type PasswordInputProps = Omit<ComponentProps<"input">, "type" | "id"> & {
   id: string;
   visibilityLabel: string;
   wrapperClassName?: string;
+  showLabel?: string;
+  hideLabel?: string;
 };
 
-export default function PasswordInput({ id, visibilityLabel, wrapperClassName, className, ...props }: PasswordInputProps) {
+export default function PasswordInput({ id, visibilityLabel, wrapperClassName, className, showLabel, hideLabel, ...props }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
 
   return (
@@ -16,7 +18,7 @@ export default function PasswordInput({ id, visibilityLabel, wrapperClassName, c
       <input {...props} id={id} type={visible ? "text" : "password"} className={`password-input ${className ?? ""} pr-14`} />
       <button
         type="button"
-        aria-label={`${visible ? "Hide" : "Show"} ${visibilityLabel}`}
+        aria-label={visible ? (hideLabel ?? `Hide ${visibilityLabel}`) : (showLabel ?? `Show ${visibilityLabel}`)}
         aria-controls={id}
         onClick={() => setVisible((current) => !current)}
         className="absolute inset-y-0 right-1 my-auto inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-300 transition hover:bg-white/5 hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]"

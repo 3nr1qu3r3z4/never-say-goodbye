@@ -3,8 +3,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
-export default function MobileNavigationMenu({ children, summaryClassName }: {
+export default function MobileNavigationMenu({ children, label = "Menu", summaryClassName }: {
   children: ReactNode;
+  label?: string;
   summaryClassName: string;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
@@ -41,7 +42,7 @@ export default function MobileNavigationMenu({ children, summaryClassName }: {
       }
     }}
     onSubmit={(event) => { event.currentTarget.open = false; }}>
-    <summary className={summaryClassName}>Menu</summary>
+    <summary className={summaryClassName}>{label}</summary>
     <div className="absolute right-0 top-full mt-2 w-max min-w-44 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-surface)] p-2 shadow-xl">
       {children}
     </div>

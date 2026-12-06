@@ -273,6 +273,7 @@ test("saved theme follows the account across sessions without leaking to another
       INSERT INTO users (id, membership) VALUES ('alice', 'free'), ('bob', 'free');
     `);
     await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "024_site_theme.sql"), "utf8"));
+    await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "060_preferred_language.sql"), "utf8"));
     for (const [token, user] of [["alice-device-1", "alice"], ["alice-device-2", "alice"], ["bob-device", "bob"]]) {
       await db.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)", [
         crypto.createHash("sha256").update(token).digest("hex"), user, "2999-01-01T00:00:00.000Z",

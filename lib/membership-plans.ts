@@ -175,10 +175,12 @@ export function videoUpgradePlan(plan: MembershipPlan["id"] | null) {
   return null;
 }
 
-export function membershipPrice(plan: MembershipPlan): string {
-  if (plan.billing === "free") return "Free Forever";
+export function membershipPrice(plan: MembershipPlan, labels = {
+  free: "Free Forever", monthly: "/month", oneTime: " One-Time",
+}): string {
+  if (plan.billing === "free") return labels.free;
   const amount = new Intl.NumberFormat("en-US", {
     style: "currency", currency: "USD", minimumFractionDigits: plan.billing === "monthly" ? 2 : 0,
   }).format(plan.priceCents / 100);
-  return plan.billing === "monthly" ? `${amount}/month` : `${amount} One-Time`;
+  return plan.billing === "monthly" ? `${amount}${labels.monthly}` : `${amount}${labels.oneTime}`;
 }

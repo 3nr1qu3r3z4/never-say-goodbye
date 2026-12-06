@@ -203,19 +203,19 @@ export async function createFamilyBulletin(
 }
 
 export async function loadFamilyFeed(treeId: string | null, preferOwnedTree = false): Promise<
-  { error: string; signIn?: boolean } |
+  { error: string; errorCode: "signInRequired" | "chooseTree" | "treeUnavailable"; signIn?: boolean } |
   { trees: CalendarTree[]; selectedTreeId: string | null; bulletins: FamilyBulletin[]; updates: FamilyEventActivity[]; todayEvents: TodayFamilyCalendarEvent[] }
 > {
   const user = await getCurrentUser();
-  if (!user) return { error: "Sign in to view Family Feed™.", signIn: true } as const;
+  if (!user) return { error: "Sign in to view Family Feed™.", errorCode: "signInRequired", signIn: true } as const;
   if (treeId !== null && (typeof treeId !== "string" || !treeId.trim())) {
-    return { error: "Choose an available family tree." } as const;
+    return { error: "Choose an available family tree.", errorCode: "chooseTree" } as const;
   }
   const { trees } = await getCalendarSettings(user.id);
   const selected = treeId === null
     ? (preferOwnedTree ? trees.find((tree) => tree.ownerId === user.id) : undefined) ?? trees[0]
     : trees.find((tree) => tree.id === treeId);
-  if (treeId !== null && !selected) return { error: "This family tree is no longer available." } as const;
+  if (treeId !== null && !selected) return { error: "This family tree is no longer available.", errorCode: "treeUnavailable" } as const;
   const [bulletins, activity, todayEvents] = await Promise.all([
     selected ? getFamilyBulletins(user.id, selected.id) : Promise.resolve([]),
     getFamilyEventUpdates(user.id),

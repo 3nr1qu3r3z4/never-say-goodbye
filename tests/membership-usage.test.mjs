@@ -27,25 +27,31 @@ function loadModule(relativePath, dependencies) {
 }
 
 const plans = loadModule("lib/membership-plans.ts", {});
+const membershipMessages = loadModule("lib/locales/membership.ts", {});
+const signupMessages = loadModule("lib/locales/signup.ts", {});
 const CheckoutButton = ({ product, label }) => React.createElement("button", { "data-product": product }, label);
 const Options = loadModule("app/more-moments-options.tsx", {
   "react/jsx-runtime": jsxRuntime,
   "@/lib/membership-plans": plans,
+  "@/lib/locales/membership": membershipMessages,
+  "@/lib/locales/signup": signupMessages,
   "@/app/billing/billing-buttons": { CheckoutButton },
   "@/lib/billing-catalog": { isBillingProductKey: (value) => [
     "legacy-plus", "family-legacy", "legacy-forever",
     "more-moments-free", "more-moments-legacy-plus",
   ].includes(value) },
 }).default;
-const Usage = loadModule("app/my-profile/membership/usage-summary.tsx", {
+const UsageComponent = loadModule("app/my-profile/membership/usage-summary.tsx", {
   "react/jsx-runtime": jsxRuntime,
   "@/lib/membership-plans": plans,
+  "@/lib/locales/membership": membershipMessages,
   "@/app/more-moments-options": { default: Options },
   "@/app/billing/billing-buttons": {
     CancelMembershipButton: ({ cancelAtPeriodEnd }) =>
       React.createElement("button", null, cancelAtPeriodEnd ? "Cancellation scheduled" : "Cancel membership"),
   },
 }).default;
+const Usage = (props) => React.createElement(UsageComponent, { language: "en", ...props });
 
 function quota(current, planLimit) {
   return { current, planLimit, planRemaining: null, effectiveLimit: planLimit, effectiveRemaining: null, wouldExceedOnAdd: false };
@@ -178,7 +184,7 @@ test("stopped checkout removes video purchase and upgrade actions without hiding
 });
 
 test("membership page requires authentication and loads only the signed-in account", async () => {
-  let user = { id: "owner" };
+  let user = { id: "owner", preferredLanguage: "en" };
   const calls = [];
   const data = report();
   const page = loadModule("app/my-profile/membership/page.tsx", {
@@ -197,6 +203,7 @@ test("membership page requires authentication and loads only the signed-in accou
     "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
     "@/lib/membership-plans": { membershipPlans: [{ id: "legacy-plus", name: "Legacy Plus" }] },
     "@/lib/site-themes": { siteThemes: [{ id: "classic", name: "Classic NSG" }] },
+    "@/lib/locales/membership": membershipMessages,
     "./usage-summary": { default: Usage },
   }).default;
   const html = renderToStaticMarkup(await page());
@@ -207,4 +214,16 @@ test("membership page requires authentication and loads only the signed-in accou
   user = null;
   await assert.rejects(page(), /Sign in required/);
   assert.equal(calls.length, 3);
+});
+
+test("Spanish usage preserves grandfathering and checkout restrictions", () => {
+  const data = report("grandfathered");
+  data.plan = "free";
+  const html = renderToStaticMarkup(React.createElement(Usage, {
+    report: data, planName: "Free Legacy", themes: [], language: "es", checkoutEnabled: false,
+  }));
+  assert.match(html, /Acceso beta adquirido/);
+  assert.match(html, /Sin límite basado en el plan/);
+  assert.match(html, /Las compras de pago no están disponibles temporalmente/);
+  assert.doesNotMatch(html, /role="progressbar"|data-product=/);
 });

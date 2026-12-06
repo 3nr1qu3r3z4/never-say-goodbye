@@ -5,6 +5,8 @@ import { getSql } from "@/lib/db";
 import { canManageSuccessor } from "@/lib/successor";
 import { getEntitlements } from "@/lib/entitlements";
 import { siteThemes } from "@/lib/site-themes";
+import { getTranslations } from "@/lib/translations";
+import LanguageSettings from "../language-settings";
 import ProfileEditor from "./profile-editor";
 import Appearance from "./appearance";
 import AccountTimeZone from "../account-time-zone";
@@ -143,6 +145,7 @@ export default async function MyProfilePage() {
         <Appearance selectedTheme={user.siteTheme}
           availableThemes={entitlements?.currentThemes ?? siteThemes.map((theme) => theme.id)}
           themeEnforced={entitlements?.plan !== null && entitlements?.betaAccess === "not-grandfathered"} />
+        <LanguageSettings key={user.preferredLanguage} language={user.preferredLanguage} messages={getTranslations(user.preferredLanguage).languageSettings} />
         <section className="mt-9 rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 sm:p-9">
           <h2 className="font-serif text-2xl text-white">Local time</h2>
           <AccountTimeZone />

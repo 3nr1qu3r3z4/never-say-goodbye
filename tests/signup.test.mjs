@@ -15,7 +15,7 @@ function loadModule(relativePath, dependencies = {}) {
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
-    exports,
+    exports, process: { env: {} },
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -35,6 +35,8 @@ test("signup requires terms and the existing visibility agreement on the server"
     "@/lib/site-analytics": { attributeSignup: async () => {} },
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
     "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
+    "@/lib/request-language": { getGuestLanguage: async () => "en" },
+    "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
     "@/lib/account-validation": loadModule("lib/account-validation.ts"),
     "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
   });
@@ -61,4 +63,57 @@ test("signup requires terms and the existing visibility agreement on the server"
   data.set("membership", "free");
   assert.match((await actions.signupAction({}, data)).error, /already exists/);
   assert.equal(queries, 1);
+});
+
+test("signup carries the visitor language into the new account", async () => {
+  const statements = [];
+  const sql = (strings, ...values) => {
+    const text = strings.join("?");
+    statements.push({ text, values });
+    return Promise.resolve([]);
+  };
+  sql.transaction = (queries) => Promise.all(queries);
+  const actions = loadModule("app/actions/auth.ts", {
+    "node:crypto": { randomUUID: () => "id" },
+    "next/navigation": { redirect: () => { throw new Error("redirect"); } },
+    "@/lib/auth": { createSession: async () => {}, deleteCurrentSession: async () => {} },
+    "@/lib/db": { getSql: () => sql },
+    "@/lib/password": { hashSecret: async () => "hash", verifySecret: async () => false },
+    "@/lib/site-analytics": { attributeSignup: async () => {} },
+    "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
+    "@/lib/account-validation": loadModule("lib/account-validation.ts"),
+    "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
+  });
+  const data = new FormData();
+  for (const [key, value] of Object.entries({
+    firstName: "Jane", lastName: "Doe", email: "jane@example.test",
+    username: "jane_doe", password: "password1", confirmPassword: "password1",
+    displayStyle: "full-name", membership: "free", discoverability: "private",
+    visibilityAcknowledgment: "on", terms: "on",
+  })) data.set(key, value);
+
+  await assert.rejects(actions.signupAction({}, data), /redirect/);
+  const insert = statements.find((statement) => /INSERT INTO users/.test(statement.text));
+  assert.match(insert.text, /preferred_language/);
+  assert.ok(insert.values.includes("es"));
+});
+
+test("signup and login validation use the visitor's language", async () => {
+  const actions = loadModule("app/actions/auth.ts", {
+    "node:crypto": { randomUUID: () => "id" },
+    "next/navigation": { redirect: () => {} },
+    "@/lib/auth": { createSession: async () => {}, deleteCurrentSession: async () => {} },
+    "@/lib/db": { getSql: () => { throw new Error("validation must precede database access"); } },
+    "@/lib/password": { hashSecret: async () => "", verifySecret: async () => false },
+    "@/lib/site-analytics": { attributeSignup: async () => {} },
+    "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
+    "@/lib/account-validation": loadModule("lib/account-validation.ts"),
+    "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
+  });
+  assert.match((await actions.signupAction({}, new FormData())).error, /nombre y un apellido/);
+  assert.match((await actions.loginAction({}, new FormData())).error, /nombre de usuario o correo/);
 });

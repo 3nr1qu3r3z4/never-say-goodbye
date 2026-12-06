@@ -25,6 +25,8 @@ function loadProfilePage(sql) {
     "@/lib/successor": { canManageSuccessor: async () => false },
     "@/lib/entitlements": { getEntitlements: async () => { throw new Error("Unexpected entitlement lookup"); } },
     "@/lib/site-themes": { siteThemes: [{ id: "classic" }] },
+    "@/lib/translations": { getTranslations: () => ({ languageSettings: {} }) },
+    "../language-settings": { default: () => null },
     "./profile-editor": { default: () => null },
     "./appearance": { default: () => null },
     "../account-time-zone": { default: () => null },

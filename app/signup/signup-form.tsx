@@ -6,17 +6,20 @@ import { signupAction } from "@/app/actions/auth";
 import SearchabilityWarning from "@/app/searchability-warning";
 import PasswordInput from "@/app/password-input";
 import { membershipPlans, membershipPrice } from "@/lib/membership-plans";
+import type { Language } from "@/lib/language";
+import { signupMessages } from "@/lib/locales/signup";
 
 const inputClassName =
   "min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
 
 const displayOptions = [
-  { value: "full-name", label: "Full Name" },
-  { value: "first-last", label: "First & Last Name" },
-  { value: "custom", label: "Custom Display Name" },
+  { value: "full-name", label: "fullName" },
+  { value: "first-last", label: "firstLast" },
+  { value: "custom", label: "customName" },
 ] as const;
 
-export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boolean }) {
+export default function SignupForm({ checkoutEnabled, language }: { checkoutEnabled: boolean; language: Language }) {
+  const messages = signupMessages[language];
   const [formState, formAction, isPending] = useActionState(signupAction, {});
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
@@ -37,13 +40,13 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
     .join(" ");
   const profileName =
     displayStyle === "custom"
-      ? customDisplayName.trim() || accountName || "Your Name"
+      ? customDisplayName.trim() || accountName || messages.yourName
       : displayStyle === "full-name"
-        ? fullName || "Your Name"
-        : accountName || "Your Name";
+        ? fullName || messages.yourName
+        : accountName || messages.yourName;
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
+    <main lang={language} className="relative min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,color-mix(in_srgb,var(--nsg-accent)_12%,transparent),transparent_58%)]"
@@ -59,14 +62,13 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
 
         <header className="mx-auto mt-12 max-w-2xl text-center sm:mt-16">
           <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-            Your story, thoughtfully preserved
+            {messages.tagline}
           </p>
           <h1 className="mt-4 font-serif text-4xl leading-tight tracking-tight text-white sm:text-5xl md:text-6xl">
-            Become A Moment Maker™
+            {messages.title}
           </h1>
           <p className="mx-auto mt-5 max-w-xl leading-7 text-slate-400 sm:text-lg sm:leading-8">
-            Start preserving the moments, stories, and connections that matter
-            most.
+            {messages.introduction}
           </p>
         </header>
 
@@ -77,13 +79,13 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
           <section aria-labelledby="account-heading">
             <div className="mb-5">
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[color:var(--nsg-accent)]">
-                Begin your story
+                {messages.begin}
               </p>
               <h2
                 id="account-heading"
                 className="mt-2 font-serif text-2xl text-white sm:text-3xl"
               >
-                Account Information
+                {messages.account}
               </h2>
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
@@ -92,7 +94,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   htmlFor="first-name"
                   className="mb-2 block text-sm text-slate-300"
                 >
-                  First Name
+                  {messages.firstName}
                 </label>
                 <input
                   id="first-name"
@@ -110,7 +112,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   htmlFor="last-name"
                   className="mb-2 block text-sm text-slate-300"
                 >
-                  Last Name
+                  {messages.lastName}
                 </label>
                 <input
                   id="last-name"
@@ -128,7 +130,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   htmlFor="username"
                   className="mb-2 block text-sm text-slate-300"
                 >
-                  Username
+                  {messages.username}
                 </label>
                 <input
                   id="username"
@@ -142,7 +144,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   className={inputClassName}
                 />
                 <p className="mt-2 text-xs text-slate-400">
-                  Use 3 to 40 letters, numbers, or underscores.
+                  {messages.usernameHint}
                 </p>
               </div>
               <div className="sm:col-span-2">
@@ -150,7 +152,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   htmlFor="email"
                   className="mb-2 block text-sm text-slate-300"
                 >
-                  Email Address
+                  {messages.email}
                 </label>
                 <input
                   id="email"
@@ -167,9 +169,9 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   htmlFor="password"
                   className="mb-2 block text-sm text-slate-300"
                 >
-                  Password
+                  {messages.password}
                 </label>
-                <PasswordInput id="password" name="password" visibilityLabel="password"
+                <PasswordInput id="password" name="password" visibilityLabel="password" showLabel={messages.showPassword} hideLabel={messages.hidePassword}
                   autoComplete="new-password" minLength={8} required className={inputClassName} />
               </div>
               <div>
@@ -177,19 +179,19 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   htmlFor="confirm-password"
                   className="mb-2 block text-sm text-slate-300"
                 >
-                  Confirm Password
+                  {messages.confirmPassword}
                 </label>
-                <PasswordInput id="confirm-password" name="confirmPassword" visibilityLabel="confirm password"
+                <PasswordInput id="confirm-password" name="confirmPassword" visibilityLabel="confirm password" showLabel={messages.showConfirm} hideLabel={messages.hideConfirm}
                   autoComplete="new-password" minLength={8} required className={inputClassName} />
               </div>
             </div>
           </section>
 
           <section aria-labelledby="birthday-heading" className="border-t border-[color:var(--nsg-border)]/10 pt-7">
-            <h2 id="birthday-heading" className="font-serif text-xl text-white sm:text-2xl">Include your birthday on the family calendar</h2>
-            <label htmlFor="birth-date" className="mt-4 mb-2 block text-sm text-slate-300">Birthday <span className="text-slate-500">(optional)</span></label>
+            <h2 id="birthday-heading" className="font-serif text-xl text-white sm:text-2xl">{messages.birthdayHeading}</h2>
+            <label htmlFor="birth-date" className="mt-4 mb-2 block text-sm text-slate-300">{messages.birthday} <span className="text-slate-500">{messages.optional}</span></label>
             <input id="birth-date" name="birthDate" type="date" min="1000-01-01" autoComplete="bday" className={inputClassName} />
-            <p className="mt-2 text-sm text-slate-400">Your birthday can be added to your Family Calendar so family members never miss the occasion. Your birth year stays private unless you choose to share it.</p>
+            <p className="mt-2 text-sm text-slate-400">{messages.birthdayHint}</p>
           </section>
 
           <section
@@ -200,10 +202,10 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
               id="display-name-heading"
               className="font-serif text-xl text-white sm:text-2xl"
             >
-              How would you like your profile displayed?
+              {messages.displayHeading}
             </h2>
             <fieldset className="mt-4 grid gap-3 sm:grid-cols-3">
-              <legend className="sr-only">Choose a profile display name</legend>
+              <legend className="sr-only">{messages.displayLegend}</legend>
               {displayOptions.map((option) => (
                 <label
                   key={option.value}
@@ -217,7 +219,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                     onChange={() => setDisplayStyle(option.value)}
                     className="h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                   />
-                  {option.label}
+                  {messages[option.label]}
                 </label>
               ))}
             </fieldset>
@@ -227,7 +229,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   htmlFor="custom-display-name"
                   className="mb-2 block text-sm text-slate-300"
                 >
-                  Custom Display Name
+                  {messages.customName}
                 </label>
                 <input
                   id="custom-display-name"
@@ -237,7 +239,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   onChange={(event) =>
                     setCustomDisplayName(event.target.value)
                   }
-                  placeholder="Enter the name you'd like to share"
+                  placeholder={messages.customPlaceholder}
                   className={inputClassName}
                 />
               </div>
@@ -248,7 +250,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   htmlFor="middle-name"
                   className="mb-2 block text-sm text-slate-300"
                 >
-                  Middle Name <span className="text-slate-500">(optional)</span>
+                  {messages.middleName} <span className="text-slate-500">{messages.optional}</span>
                 </label>
                 <input
                   id="middle-name"
@@ -256,7 +258,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   type="text"
                   value={middleName}
                   onChange={(event) => setMiddleName(event.target.value)}
-                  placeholder="Add a middle name to your full name"
+                  placeholder={messages.middlePlaceholder}
                   className={inputClassName}
                 />
               </div>
@@ -266,7 +268,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
               className="mt-4 rounded-xl border border-[color:var(--nsg-accent)]/20 bg-[color:var(--nsg-accent)]/[0.05] p-4"
             >
               <p className="text-sm text-slate-400">
-                Your profile will appear as:
+                {messages.profilePreview}
               </p>
               <p className="mt-1 font-serif text-xl text-[color:var(--nsg-accent-light)]">
                 {profileName}
@@ -282,10 +284,10 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
               id="discoverability-heading"
               className="font-serif text-xl text-white sm:text-2xl"
             >
-              Can people find your profile?
+              {messages.discoverHeading}
             </h2>
             <fieldset className="mt-4 space-y-3">
-              <legend className="sr-only">Profile discoverability</legend>
+              <legend className="sr-only">{messages.discoverLegend}</legend>
               <label className={optionClassName}>
                 <input
                   type="radio"
@@ -296,9 +298,9 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                 />
                 <span>
-                  <span className="block font-medium">Private</span>
+                  <span className="block font-medium">{messages.private}</span>
                   <span className="mt-1 block leading-6 text-slate-400">
-                    Only approved connections can find me.
+                    {messages.privateHint}
                   </span>
                 </span>
               </label>
@@ -312,10 +314,9 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                 />
                 <span>
-                  <span className="block font-medium">Searchable</span>
+                  <span className="block font-medium">{messages.searchable}</span>
                   <span className="mt-1 block leading-6 text-slate-400">
-                    People may find my profile, but access depends on my
-                    visibility settings.
+                    {messages.searchableHint}
                   </span>
                 </span>
               </label>
@@ -329,15 +330,14 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                 />
                 <span>
-                  <span className="block font-medium">Public</span>
+                  <span className="block font-medium">{messages.public}</span>
                   <span className="mt-1 block leading-6 text-slate-400">
-                    People may find my profile and view content I have chosen
-                    to make public.
+                    {messages.publicHint}
                   </span>
                 </span>
               </label>
             </fieldset>
-            <SearchabilityWarning open={showSearchWarning} onChoose={(choice) => { setDiscoverability(choice); setShowSearchWarning(false); }} />
+            <SearchabilityWarning language={language} open={showSearchWarning} onChoose={(choice) => { setDiscoverability(choice); setShowSearchWarning(false); }} />
             <div className="mt-5">
               <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[color:var(--nsg-border)]/10 bg-white/[0.02] p-4">
                 <input
@@ -348,14 +348,13 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                 />
                 <span>
                   <span className="block text-sm font-medium text-white">
-                    Feature my profile
+                    {messages.featureProfile}
                   </span>
                   <span className="mt-1 block text-sm leading-6 text-slate-400">
-                    Allow my profile to be considered for This Week&apos;s
-                    Moment Makers™.
+                    {messages.featureHint}
                   </span>
                   <span className="mt-2 block text-xs text-slate-500">
-                    You can change this later from Legacy Controls™.
+                    {messages.featureLater}
                   </span>
                 </span>
               </label>
@@ -368,21 +367,21 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
           >
             <div className="mb-5">
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[color:var(--nsg-accent)]">
-                Find the beginning that feels right
+                {messages.membershipIntro}
               </p>
               <h2
                 id="membership-heading"
                 className="mt-2 font-serif text-2xl text-white sm:text-3xl"
               >
-                Membership Options
+                {messages.membershipHeading}
               </h2>
               <p className="mt-3 text-sm leading-6 text-slate-400">
-                {checkoutEnabled ? "Start with Free Legacy, then purchase a paid plan after signing in." : "Start with Free Legacy. Paid purchases are temporarily unavailable."} Existing grandfathered beta access is unchanged.{" "}
-                <Link href="/pricing" className="font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">Compare plans and features</Link>
+                {checkoutEnabled ? messages.checkoutEnabled : messages.checkoutDisabled} {messages.grandfathered}{" "}
+                <Link href="/pricing" className="font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">{messages.compare}</Link>
               </p>
             </div>
             <fieldset className="grid gap-4 md:grid-cols-2">
-              <legend className="sr-only">Select a membership option</legend>
+              <legend className="sr-only">{messages.membershipLegend}</legend>
               {membershipPlans.map((plan) => (
                 <div
                   key={plan.id}
@@ -396,8 +395,8 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   }`}
                 >
                   <div className="mb-3 flex flex-wrap gap-2">
-                    {plan.mostPopular && <span className="rounded-full bg-[color:var(--nsg-accent)]/15 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">⭐ Most Popular</span>}
-                    {!plan.available && <span className="rounded-full border border-[color:var(--nsg-border)]/15 px-3 py-1 text-xs font-semibold text-slate-300">{checkoutEnabled ? "Available after signup" : "Purchases temporarily unavailable"}</span>}
+                    {plan.mostPopular && <span className="rounded-full bg-[color:var(--nsg-accent)]/15 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">{messages.popular}</span>}
+                    {!plan.available && <span className="rounded-full border border-[color:var(--nsg-border)]/15 px-3 py-1 text-xs font-semibold text-slate-300">{checkoutEnabled ? messages.afterSignup : messages.unavailable}</span>}
                   </div>
                   <label
                     className={`flex items-center gap-3 ${
@@ -417,8 +416,8 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                       {plan.name}
                     </span>
                   </label>
-                  <p className="mt-3 font-semibold text-[color:var(--nsg-accent-light)]">{membershipPrice(plan)}</p>
-                  <p className="mt-3 flex-1 text-sm leading-6 text-slate-300">{plan.tagline}</p>
+                  <p className="mt-3 font-semibold text-[color:var(--nsg-accent-light)]">{membershipPrice(plan, { free: messages.priceFree, monthly: messages.priceMonthly, oneTime: messages.priceOneTime })}</p>
+                  <p className="mt-3 flex-1 text-sm leading-6 text-slate-300">{messages.planTaglines[plan.id]}</p>
                   <button
                     type="button"
                     aria-pressed={selectedPlan === plan.id}
@@ -436,7 +435,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                         : "border-[color:var(--nsg-border)]/15 text-slate-300 hover:border-[color:var(--nsg-accent)]/60 hover:text-[color:var(--nsg-accent-light)]"
                     }`}
                   >
-                    {plan.available ? "Start Free" : checkoutEnabled ? "Available after signup" : "Purchases temporarily unavailable"}
+                    {plan.available ? messages.startFree : checkoutEnabled ? messages.afterSignup : messages.unavailable}
                   </button>
                 </div>
               ))}
@@ -449,7 +448,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
             className="scroll-mt-24 border-t border-[color:var(--nsg-border)]/10 pt-7"
           >
             <h2 id="agreements-heading" className="sr-only">
-              Agreements
+              {messages.agreements}
             </h2>
             <div className="space-y-3">
               <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-300">
@@ -461,7 +460,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   onChange={(event) => setTermsAccepted(event.target.checked)}
                   className="mt-1 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                 />
-                <span>I agree to the Terms and Conditions.</span>
+                <span>{messages.terms}</span>
               </label>
               <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-300">
                 <input
@@ -471,8 +470,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
                   className="mt-1 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                 />
                 <span>
-                  I understand that I control who can discover and view my
-                  profile through Legacy Controls™.
+                  {messages.visibility}
                 </span>
               </label>
             </div>
@@ -480,8 +478,8 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
 
           <p id="terms-requirement" aria-live="polite" className="text-center text-sm text-slate-400">
             {termsAccepted
-              ? "Terms and Conditions accepted."
-              : "Accept the Terms and Conditions to create your account."}
+              ? messages.termsAccepted
+              : messages.termsRequired}
           </p>
           <button
             type="submit"
@@ -489,7 +487,7 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
             aria-describedby="terms-requirement"
             className="min-h-14 w-full rounded-full bg-[color:var(--nsg-accent)] px-8 py-4 text-sm font-semibold tracking-wide text-[color:var(--nsg-background)] shadow-lg shadow-[color:var(--nsg-accent)]/10 transition hover:bg-[color:var(--nsg-accent-hover)] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-300 disabled:shadow-none disabled:hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)] sm:text-base"
           >
-            {isPending ? "Creating your account..." : "Become A Moment Maker™"}
+            {isPending ? messages.creating : messages.title}
           </button>
           {formState.error && (
             <p role="alert" className="text-center text-sm text-rose-300">
@@ -497,22 +495,22 @@ export default function SignupForm({ checkoutEnabled }: { checkoutEnabled: boole
             </p>
           )}
           <p className="text-center text-xs leading-5 text-slate-500">
-            Your memories are yours. Begin with the plan that feels right.
+            {messages.memories}
           </p>
         </form>
 
         <footer className="py-10 text-center">
           <p className="font-serif text-lg text-white"><Link href="/" className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Never Say Goodbye</Link></p>
           <p className="mt-2 text-sm text-slate-500">
-            Connection Beyond Goodbye
+            {messages.connection}
           </p>
           <p className="mt-4 text-sm text-slate-400">
-            Already a Moment Maker?{" "}
+            {messages.already}{" "}
             <Link
               href="/login"
               className="text-[color:var(--nsg-accent-light)] underline decoration-[color:var(--nsg-accent)]/40 underline-offset-4 hover:text-white"
             >
-              Sign in
+              {messages.signIn}
             </Link>
           </p>
         </footer>

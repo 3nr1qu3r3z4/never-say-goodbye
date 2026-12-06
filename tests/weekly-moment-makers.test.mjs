@@ -18,12 +18,16 @@ function loadComponent(sql) {
   }).outputText;
   const exports = {};
   const errors = [];
+  const localeSource = fs.readFileSync(path.join(root, "lib", "locales", "offers.ts"), "utf8");
+  const locale = {};
+  vm.runInNewContext(ts.transpileModule(localeSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: locale });
   const dependencies = {
     "react/jsx-runtime": jsxRuntime,
     "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) },
     "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/server": { connection: async () => {} },
     "@/lib/db": { getSql: () => sql },
+    "@/lib/locales/offers": locale,
   };
   vm.runInNewContext(compiled, {
     exports,
@@ -46,7 +50,7 @@ test("weekly cards display returned profile fields and link to the profile", asy
       profilePhoto: "data:image/png;base64,abc",
     }];
   });
-  const html = renderToStaticMarkup(await component());
+  const html = renderToStaticMarkup(await component({ language: "en" }));
   assert.match(query, /get_weekly_moment_makers\(\)/);
   assert.match(html, /Example Member/);
   assert.match(html, /Parent · Artist · Friend/);
@@ -58,9 +62,10 @@ test("weekly cards display returned profile fields and link to the profile", asy
 
 test("empty selections and database errors are distinguished", async () => {
   const empty = loadComponent(async () => []);
-  assert.match(renderToStaticMarkup(await empty.component()), /No profiles are featured this week/);
+  assert.match(renderToStaticMarkup(await empty.component({ language: "en" })), /No profiles are featured this week/);
+  assert.match(renderToStaticMarkup(await empty.component({ language: "es" })), /No hay perfiles destacados esta semana/);
 
   const failure = loadComponent(async () => { throw new Error("database unavailable"); });
-  assert.match(renderToStaticMarkup(await failure.component()), /Featured profiles are temporarily unavailable/);
+  assert.match(renderToStaticMarkup(await failure.component({ language: "en" })), /Featured profiles are temporarily unavailable/);
   assert.equal(failure.errors.length, 1);
 });
