@@ -400,6 +400,7 @@ test("existing email and new username both work as login identifiers", async () 
       "@/lib/start-page": { getUserStartPage: async () => enabled ? "/moments-for-us" : "/dashboard" },
       "@/lib/request-language": { getGuestLanguage: async () => "en" },
       "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
+      "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts"),
     });
     await assert.rejects(
       actions.loginAction({}, form({ identifier, password: "password" })),

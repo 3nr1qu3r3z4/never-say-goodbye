@@ -11,6 +11,7 @@ import { getUserStartPage } from "@/lib/start-page";
 import { validCalendarDate } from "@/lib/family-calendar";
 import { getGuestLanguage } from "@/lib/request-language";
 import { authMessages } from "@/lib/locales/auth";
+import { defaultLegacyTreeName } from "@/lib/locales/legacy-tree";
 
 export type AuthFormState = { error?: string };
 
@@ -127,7 +128,7 @@ export async function signupAction(
       `,
       sql`
         INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
-        VALUES (${treeId}, ${userId}, ${`${displayName}'s Legacy Tree™`}, ${now}, ${now})
+        VALUES (${treeId}, ${userId}, ${defaultLegacyTreeName(displayName, preferredLanguage)}, ${now}, ${now})
       `,
       sql`
         INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at)

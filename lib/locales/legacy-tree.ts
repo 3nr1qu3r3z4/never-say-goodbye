@@ -231,6 +231,16 @@ const spanishMessages: Record<string, string> = {
   "Relationship": "Relación",
 };
 
+export function defaultLegacyTreeName(
+  displayName: string | null | undefined,
+  language: Language,
+): string {
+  if (!displayName) return language === "es" ? "Mi Legacy Tree™" : "My Legacy Tree™";
+  return language === "es"
+    ? `Legacy Tree™ de ${displayName}`
+    : `${displayName}'s Legacy Tree™`;
+}
+
 export function legacyTreeText(language: Language, text: string): string {
   if (language !== "es") return text;
   const template = spanishMessages[text];

@@ -179,6 +179,7 @@ test("start pages persist per account, enforce valid values, and route sign-ins"
       "@/lib/start-page": pages,
       "@/lib/request-language": { getGuestLanguage: async () => "en" },
       "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
+      "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts", {}),
     });
     userId = "alice";
     for (const [value, expected] of [["my-legacy", "/dashboard"], ["family-tree", "/legacy-tree"], ["moments-for-us", "/moments-for-us"]]) {

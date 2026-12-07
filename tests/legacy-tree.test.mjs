@@ -89,6 +89,41 @@ test("tree page localizes its metadata and header without exposing private famil
   assert.equal(spanishMetadata.twitter.description, spanishMetadata.description);
 });
 
+test("default tree names follow the selected language", () => {
+  assert.equal(legacyTreeLocale.defaultLegacyTreeName("Jane Doe", "en"), "Jane Doe's Legacy Tree™");
+  assert.equal(legacyTreeLocale.defaultLegacyTreeName("Jane Doe", "es"), "Legacy Tree™ de Jane Doe");
+  assert.equal(legacyTreeLocale.defaultLegacyTreeName(null, "en"), "My Legacy Tree™");
+  assert.equal(legacyTreeLocale.defaultLegacyTreeName(null, "es"), "Mi Legacy Tree™");
+});
+
+test("new Legacy Trees use the account language", async () => {
+  const statements = [];
+  const sql = (strings, ...values) => {
+    const statement = { text: strings.join("?"), values };
+    statements.push(statement);
+    return statement;
+  };
+  sql.transaction = async () => [];
+  const actions = loadModule("app/actions/family-tree.ts", {
+    "node:crypto": { randomUUID: () => "new-tree" },
+    "next/cache": { revalidatePath: () => {} },
+    "next/navigation": { redirect: () => { throw new Error("redirect"); } },
+    "@/lib/auth": {
+      getCurrentUser: async () => ({ id: "owner", displayName: "Ana Ruiz", preferredLanguage: "es" }),
+    },
+    "@/lib/db": { getSql: () => sql },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
+    "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
+    "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
+  });
+
+  await actions.createLegacyTree();
+  const treeInsert = statements.find((statement) => /INSERT INTO legacy_trees/.test(statement.text));
+  assert.equal(treeInsert.values[2], "Legacy Tree™ de Ana Ruiz");
+  assert.match(treeInsert.text, /WHERE NOT EXISTS/);
+  assert.equal(statements.some((statement) => /UPDATE\s+legacy_trees/i.test(statement.text)), false);
+});
+
 test("guests and users without a tree receive the empty state", async () => {
   const sql = () => ({});
   sql.transaction = async () => [[], [], [], [], []];
@@ -687,7 +722,7 @@ test("tree creation and membership-scoped display in disposable PostgreSQL", {
       }
       return results;
     });
-    let user = { id: "owner", displayName: "Owner" };
+    let user = { id: "owner", displayName: "Owner", preferredLanguage: "en" };
     let sequence = 0;
     const actions = loadModule("app/actions/family-tree.ts", {
       "node:crypto": { randomUUID: () => `created-${++sequence}` },
@@ -696,11 +731,13 @@ test("tree creation and membership-scoped display in disposable PostgreSQL", {
       "@/lib/auth": { getCurrentUser: async () => user },
       "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
       "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
+      "@/lib/locales/legacy-tree": legacyTreeLocale,
       "@/lib/db": { getSql: () => sql },
     });
     await Promise.all([actions.createLegacyTree(), actions.createLegacyTree()]);
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM legacy_trees WHERE owner_user_id = 'owner'")).rows[0].count, 1);
     const [tree] = (await db.query("SELECT id, name FROM legacy_trees WHERE owner_user_id = 'owner'")).rows;
+    assert.equal(tree.name, "Owner's Legacy Tree™");
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM legacy_tree_members WHERE tree_id = $1 AND user_id = 'owner'", [tree.id])).rows[0].count, 1);
     await db.query(`INSERT INTO legacy_tree_members (tree_id, user_id, relationship, role, joined_at) VALUES ($1, 'relative', 'Sibling', 'member', '2026-01-01')`, [tree.id]);
     await db.query(`INSERT INTO future_moment_makers (id, owner_user_id, legacy_tree_id, name, relationship, status, created_at, updated_at)
@@ -747,6 +784,7 @@ test("tree creation and membership-scoped display in disposable PostgreSQL", {
       "@/lib/auth": { getCurrentUser: async () => user },
       "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
       "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
+      "@/lib/locales/legacy-tree": legacyTreeLocale,
       "@/lib/db": { getSql: () => directSql },
     });
     const add = async (type, extra) => {
@@ -826,9 +864,10 @@ test("tree creation and membership-scoped display in disposable PostgreSQL", {
     assert.match(denied.error, /tree you belong to/);
     assert.equal(denied.treeId, undefined);
 
-    user = { id: "orphan", displayName: "Orphan" };
+    user = { id: "orphan", displayName: "Orphan", preferredLanguage: "es" };
     await actions.createLegacyTree();
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM legacy_trees WHERE owner_user_id = 'orphan'")).rows[0].count, 1);
+    assert.equal((await db.query("SELECT name FROM legacy_trees WHERE owner_user_id = 'orphan'")).rows[0].name, "Existing Tree");
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM legacy_tree_members WHERE tree_id = 'orphan-tree' AND user_id = 'orphan'")).rows[0].count, 1);
     user = { id: "newmember", displayName: "New Member" };
     const beforeCreate = await renderFamily(familyComponent(user, sql));

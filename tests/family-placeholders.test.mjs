@@ -27,6 +27,8 @@ function loadModule(relativePath, dependencies) {
   return exports;
 }
 
+const legacyTreeLocale = loadModule("lib/locales/legacy-tree.ts", {});
+
 function form(values) {
   const data = new FormData();
   for (const [key, value] of Object.entries(values)) data.set(key, value);
@@ -40,6 +42,7 @@ function createActions(treeExists = true, existingAlreadyAdded = false) {
     "next/cache": { revalidatePath: () => {} },
     "next/navigation": { redirect: () => { throw new Error("redirect"); } },
     "@/lib/auth": { getCurrentUser: async () => ({ id: "author" }) },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
     "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
     "@/lib/db": {
       getSql: () => async (strings, ...values) => {
@@ -149,6 +152,7 @@ test("account search is authenticated and restricted to searchable profiles", as
     "next/cache": { revalidatePath: () => {} },
     "next/navigation": { redirect: () => {} },
     "@/lib/auth": { getCurrentUser: async () => null },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
     "@/lib/db": { getSql: () => { throw new Error("must not query"); } },
   });
   assert.match((await signedOut.searchFamilyMomentMakers("Jane")).error, /Sign in/);
@@ -212,6 +216,7 @@ test("linked story query stays author-only and withholds protected content", asy
     "@/app/actions/family-tree": { createLegacyTree: async () => {} },
     "@/lib/auth": { getCurrentUser: async () => ({ id: "author" }) },
     "@/lib/request-language": { getGuestLanguage: async () => "en" },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
     "@/lib/db": { getSql: () => sql },
     "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
     "./family-member-form": { default: () => null },

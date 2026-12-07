@@ -37,6 +37,7 @@ test("signup requires terms and the existing visibility agreement on the server"
     "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
     "@/lib/request-language": { getGuestLanguage: async () => "en" },
     "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
+    "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts", {}),
     "@/lib/account-validation": loadModule("lib/account-validation.ts"),
     "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
   });
@@ -83,6 +84,7 @@ test("signup carries the visitor language into the new account", async () => {
     "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
     "@/lib/request-language": { getGuestLanguage: async () => "es" },
     "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
+    "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts", {}),
     "@/lib/account-validation": loadModule("lib/account-validation.ts"),
     "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
   });
@@ -98,6 +100,8 @@ test("signup carries the visitor language into the new account", async () => {
   const insert = statements.find((statement) => /INSERT INTO users/.test(statement.text));
   assert.match(insert.text, /preferred_language/);
   assert.ok(insert.values.includes("es"));
+  const treeInsert = statements.find((statement) => /INSERT INTO legacy_trees/.test(statement.text));
+  assert.equal(treeInsert.values[2], "Legacy Tree™ de Jane Doe");
 });
 
 test("signup and login validation use the visitor's language", async () => {
@@ -111,6 +115,7 @@ test("signup and login validation use the visitor's language", async () => {
     "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
     "@/lib/request-language": { getGuestLanguage: async () => "es" },
     "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
+    "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts", {}),
     "@/lib/account-validation": loadModule("lib/account-validation.ts"),
     "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
   });
@@ -133,6 +138,7 @@ test("authentication failures use the selected language and distinguish an alrea
     "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
     "@/lib/request-language": { getGuestLanguage: async () => "es" },
     "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
+    "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts", {}),
     "@/lib/account-validation": loadModule("lib/account-validation.ts"),
     "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
   });
