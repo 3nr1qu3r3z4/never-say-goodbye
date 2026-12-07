@@ -8,11 +8,12 @@ import { isCheckoutEnabled } from "@/lib/checkout-enabled";
 import { getRequestLanguage } from "@/lib/request-language";
 import { localizedPlanFeatures, localizedPlanTagline, pricingMessages } from "@/lib/locales/pricing";
 import { signupMessages } from "@/lib/locales/signup";
+import { metadataMessages } from "@/lib/locales/metadata";
 
-export const metadata: Metadata = {
-  title: "Membership Plans & Pricing | Never Say Goodbye",
-  description: "Explore Never Say Goodbye membership options and approved pricing.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = metadataMessages[await getRequestLanguage()].pricing;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 export const instant = false;
 

@@ -54,7 +54,7 @@ export const pricingMessages: Record<Language, PricingMessages> = {
     cancel: "Cancela cuando quieras", memoriesYours: "Tus recuerdos siguen siendo tuyos.",
     cancelDetails: "Puedes cancelar Legacy Plus™ o Family Legacy™ en cualquier momento. Los beneficios permanecen activos hasta el final del período de facturación actual.",
     cancelHeading: "¿Qué sucede cuando cancelo?", accountActive: "Tu cuenta permanece activa.", memoriesPreserved: "Tus recuerdos permanecen conservados.",
-    accessible: "Tu Legacy Tree™, Connected Lives™, Family Calendar™, historias, fotos, Shared Moments™, Personal Moments™ y Audio Moments™ siguen siendo accesibles según tu nivel de membresía y permisos.",
+    accessible: "Tu Legacy Tree™, Connected Lives™, Family Calendar™, historias, fotos, momentos compartidos, momentos personales y momentos de audio siguen siendo accesibles según tu nivel de membresía y permisos.",
     renew: "Puedes renovar tu membresía en cualquier momento.", purchasesUnavailable: "Las compras de membresías de pago no están disponibles temporalmente.",
     overLimit: "Si tu contenido supera los límites de Free Legacy™",
     preserved: "El contenido existente permanece conservado y accesible. Cuando se aplican límites, las cuentas no pueden añadir contenido en una categoría que supere su límite.",
@@ -76,7 +76,7 @@ export function localizedPlanFeatures(plan: MembershipPlan, language: Language) 
   if (limits.videos.kind !== "total") throw new Error(`Unsupported video limit for ${plan.id}`);
   const photos = `${number(limits.photos)} fotos`;
   const stories = `${number(limits.stories)} historias`;
-  const audio = `${number(limits.audioMoments)} Audio Moments`;
+  const audio = `${number(limits.audioMoments)} momentos de audio`;
   const future = `${number(limits.futureMomentMakers)} Future Moment Makers™`;
   const video = limits.videos.total.toLocaleString("en-US");
   const translations: Record<MembershipPlan["id"], string[]> = {

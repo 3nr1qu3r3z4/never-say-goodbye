@@ -117,3 +117,37 @@ test("signup and login validation use the visitor's language", async () => {
   assert.match((await actions.signupAction({}, new FormData())).error, /nombre y un apellido/);
   assert.match((await actions.loginAction({}, new FormData())).error, /nombre de usuario o correo/);
 });
+
+test("authentication failures use the selected language and distinguish an already-created account", async () => {
+  let failure = "database";
+  const sql = (strings) => Promise.resolve(strings.join("?").includes("password_hash") && strings.join("?").includes("SELECT")
+    ? [{ id: "id", passwordHash: "hash" }] : []);
+  sql.transaction = (queries) => Promise.all(queries);
+  const actions = loadModule("app/actions/auth.ts", {
+    "node:crypto": { randomUUID: () => "id" },
+    "next/navigation": { redirect: () => { throw new Error("redirect"); } },
+    "@/lib/auth": { createSession: async () => { throw new Error("session unavailable"); }, deleteCurrentSession: async () => {} },
+    "@/lib/db": { getSql: () => { if (failure === "database") throw new Error("database unavailable"); return sql; } },
+    "@/lib/password": { hashSecret: async () => "hash", verifySecret: async () => true },
+    "@/lib/site-analytics": { attributeSignup: async () => {} },
+    "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
+    "@/lib/account-validation": loadModule("lib/account-validation.ts"),
+    "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
+  });
+  const signup = new FormData();
+  for (const [key, value] of Object.entries({
+    firstName: "Jane", lastName: "Doe", email: "jane@example.test", username: "jane_doe",
+    password: "password1", confirmPassword: "password1", displayStyle: "full-name",
+    membership: "free", discoverability: "private", visibilityAcknowledgment: "on", terms: "on",
+  })) signup.set(key, value);
+  const login = new FormData();
+  login.set("identifier", "jane_doe");
+  login.set("password", "password1");
+  assert.match((await actions.signupAction({}, signup)).error, /No pudimos completar tu registro/);
+  assert.match((await actions.loginAction({}, login)).error, /No pudimos iniciar tu sesión/);
+  failure = "session";
+  assert.match((await actions.signupAction({}, signup)).error, /Tu cuenta se creó.*Inicia sesión/);
+  assert.match((await actions.loginAction({}, login)).error, /No pudimos iniciar tu sesión/);
+});

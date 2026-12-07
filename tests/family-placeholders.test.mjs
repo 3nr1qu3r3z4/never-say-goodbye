@@ -211,6 +211,7 @@ test("linked story query stays author-only and withholds protected content", asy
     "next/image": { default: () => null },
     "@/app/actions/family-tree": { createLegacyTree: async () => {} },
     "@/lib/auth": { getCurrentUser: async () => ({ id: "author" }) },
+    "@/lib/request-language": { getGuestLanguage: async () => "en" },
     "@/lib/db": { getSql: () => sql },
     "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
     "./family-member-form": { default: () => null },

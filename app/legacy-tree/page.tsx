@@ -1,13 +1,16 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { getRequestLanguage } from "@/lib/request-language";
+import { legacyTreeMetadata, legacyTreeText } from "@/lib/locales/legacy-tree";
 import FamilyMembers from "./family-members";
 
-export const metadata: Metadata = {
-  title: "Legacy Tree™ | Never Say Goodbye",
-  description: "Explore your family connections and preserve their stories.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = legacyTreeMetadata[await getRequestLanguage()];
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
-export default function LegacyTreePage() {
+export default async function LegacyTreePage() {
+  const language = await getRequestLanguage();
   return (
     <main className="min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
       <header className="relative px-6 pb-12 pt-16 text-center sm:px-8 sm:pb-16 sm:pt-24">
@@ -22,11 +25,11 @@ export default function LegacyTreePage() {
           Legacy Tree™
         </h1>
         <p className="mx-auto mt-4 max-w-xl font-serif text-lg leading-relaxed text-slate-300 sm:text-xl">
-          The people who shaped a life of moments
+          {legacyTreeText(language, "The people who shaped a life of moments")}
         </p>
       </header>
 
-      <Suspense fallback={<p className="pb-16 text-center text-sm text-slate-400">Loading your Legacy Tree™…</p>}>
+      <Suspense fallback={<p className="pb-16 text-center text-sm text-slate-400">{legacyTreeText(language, "Loading your Legacy Tree™…")}</p>}>
         <FamilyMembers />
       </Suspense>
     </main>

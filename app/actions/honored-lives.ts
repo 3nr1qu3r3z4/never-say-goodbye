@@ -6,6 +6,10 @@ import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { validCalendarDate } from "@/lib/family-calendar";
 import { validatePhoto } from "@/lib/profile-photo";
+import { getGuestLanguage } from "@/lib/request-language";
+import { honoredLifeCreateMessages } from "@/lib/locales/honored-life-create";
+import { profileEditorMessages } from "@/lib/locales/profile-editor";
+import { honoredLifeDetailMessages } from "@/lib/locales/honored-life-detail";
 
 export type HonoredLifeState = { error?: string; success?: string; treeId?: string };
 
@@ -19,7 +23,9 @@ export async function createHonoredLife(
   form: FormData,
 ): Promise<HonoredLifeState> {
   const user = await getCurrentUser();
-  if (!user) return { error: "Sign in to honor a life." };
+  const language = user ? user.preferredLanguage : await getGuestLanguage();
+  const text = honoredLifeCreateMessages[language];
+  if (!user) return { error: text.signIn };
 
   const treeId = field(form, "treeId");
   const placeholderId = field(form, "placeholderId");
@@ -31,17 +37,18 @@ export async function createHonoredLife(
   const photo = field(form, "photoData");
 
   if (!treeId || !name || name.length > 120 || !relationship || relationship.length > 80 || story.length > 1000) {
-    return { error: "Choose a tree and enter a name, relationship, and story of at most 1,000 characters." };
+    return { error: text.invalidFields };
   }
   if (
     (birthDate && (!validCalendarDate(birthDate) || Number(birthDate.slice(0, 4)) < 1000)) ||
     (passingDate && (!validCalendarDate(passingDate) || Number(passingDate.slice(0, 4)) < 1000)) ||
     (birthDate && passingDate && birthDate > passingDate)
   ) {
-    return { error: "Enter valid dates, with the passing date on or after the birth date." };
+    return { error: text.invalidDates };
   }
   if (photo) {
-    const validated = validatePhoto(photo);
+    const photoText = profileEditorMessages[language];
+    const validated = validatePhoto(photo, { tooLarge: photoText.photoTooLarge, wrongType: photoText.photoType, invalid: photoText.photoInvalid });
     if (typeof validated !== "string") return validated;
   }
 
@@ -95,19 +102,19 @@ export async function createHonoredLife(
         `;
   } catch (error) {
     if (placeholderId && error && typeof error === "object" && "code" in error && error.code === "23505") {
-      return { error: "This Family Placeholder already has an Honored Life." };
+      return { error: text.duplicate };
     }
     throw error;
   }
   if (!rows.length) {
-    return { error: "Unable to save. Check your tree administrator access and that dates match existing placeholder years and memorial date." };
+    return { error: text.saveFailure };
   }
   revalidatePath("/legacy-tree");
   revalidatePath("/honored-lives");
   revalidatePath("/family-calendar");
   revalidatePath("/dashboard");
   revalidatePath("/moments-for-us");
-  return { success: "Honored Life added to your Legacy Tree™.", treeId };
+  return { success: text.saved, treeId };
 }
 
 export async function updateHonoredLife(
@@ -115,7 +122,9 @@ export async function updateHonoredLife(
   form: FormData,
 ): Promise<HonoredLifeState> {
   const user = await getCurrentUser();
-  if (!user) return { error: "Sign in to manage an Honored Life." };
+  const language = user ? user.preferredLanguage : await getGuestLanguage();
+  const text = honoredLifeDetailMessages[language];
+  if (!user) return { error: text.signIn };
   const id = field(form, "id");
   const name = field(form, "name");
   const relationship = field(form, "relationship");
@@ -135,15 +144,15 @@ export async function updateHonoredLife(
   const referenceType = reference && reference !== "owner" ? reference.slice(0, separator) : null;
   const referenceId = referenceType ? reference.slice(separator + 1) : null;
   if (!id || !name || name.length > 120 || !relationship || relationship.length > 80 || story.length > 1000 || notes.length > 2000) {
-    return { error: "Enter a name and relationship, a story of at most 1,000 characters, and notes of at most 2,000 characters." };
+    return { error: text.invalidFields };
   }
   if (reference && reference !== "owner" && (separator < 0 || !referenceType || !["member", "placeholder", "future"].includes(referenceType) || !referenceId || (referenceType === "placeholder" && referenceId === id))) {
-    return { error: "Choose an available person for the relationship." };
+    return { error: text.invalidRelationship };
   }
   const validYear = (value: string) => !value || (/^\d{4}$/.test(value) && Number(value) >= 1000);
   if (!validYear(birthYearText) || !validYear(deathYearText) ||
       [birthDate, passingDate, memorialDate].some((date) => date && (!validCalendarDate(date) || Number(date.slice(0, 4)) < 1000))) {
-    return { error: "Enter valid dates and years." };
+    return { error: text.invalidDates };
   }
   const birthYear = birthYearText ? Number(birthYearText) : birthDate ? Number(birthDate.slice(0, 4)) : null;
   const deathYear = deathYearText ? Number(deathYearText) : passingDate ? Number(passingDate.slice(0, 4)) : null;
@@ -153,10 +162,11 @@ export async function updateHonoredLife(
       (birthDate && passingDate && birthDate > passingDate) ||
       (birthDate && memorialDate && birthDate > memorialDate) ||
       (memorialDate && deathYear && Number(memorialDate.slice(0, 4)) !== deathYear)) {
-    return { error: "Make sure the dates and years agree and the passing and memorial dates follow the birth date." };
+    return { error: text.inconsistentDates };
   }
   if (photo) {
-    const validated = validatePhoto(photo);
+    const photoText = profileEditorMessages[language];
+    const validated = validatePhoto(photo, { tooLarge: photoText.photoTooLarge, wrongType: photoText.photoType, invalid: photoText.photoInvalid });
     if (typeof validated !== "string") return validated;
   }
   const sql = getSql();
@@ -248,9 +258,9 @@ export async function updateHonoredLife(
          AND (NOT ${changeNotes} OR h.detached_notes_visible)))
     RETURNING h.id
   ` as { id: string }[];
-  if (!rows.length) return { error: "Unable to save. Only the contributor can edit this record. Tree positioning and family notes require current tree membership. Choose a valid relationship without cycles; a person cannot be hidden while others are positioned relative to them." };
+  if (!rows.length) return { error: text.saveFailure };
   for (const path of ["/honored-lives", `/honored-lives/${encodeURIComponent(id)}`, "/legacy-tree", "/family-calendar", "/dashboard", "/moments-for-us"]) {
     revalidatePath(path);
   }
-  return { success: "Honored Life™ saved." };
+  return { success: text.saved };
 }

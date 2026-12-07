@@ -7,11 +7,14 @@ import { getSql } from "@/lib/db";
 import { getPublicProfileSharedMoments } from "@/lib/moment-access";
 import ProfileLocations from "@/app/profile-locations";
 import MomentCard from "@/app/moments/moment-card";
+import { getRequestLanguage } from "@/lib/request-language";
+import { profilePreviewMessages } from "@/lib/locales/profile-preview";
 
-export const metadata: Metadata = {
-  title: "Profile Preview | Never Say Goodbye",
-  description: "Preview your Moment Maker profile as visitors will see it.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const m = profilePreviewMessages[await getRequestLanguage()];
+  const title = `${m.title} | Never Say Goodbye`;
+  return { title, description: m.description, openGraph: { title, description: m.description }, twitter: { title, description: m.description } };
+}
 
 export const instant = false;
 
@@ -64,6 +67,7 @@ type FutureMomentMaker = {
 
 export default async function MyProfilePreviewPage() {
   const user = await requireUser();
+  const m = profilePreviewMessages[user.preferredLanguage];
   const sql = getSql();
   const [profileRows, moments, connections, legacyTrees, futureMomentMakers, publicSharedMoments] =
     await Promise.all([
@@ -186,23 +190,23 @@ export default async function MyProfilePreviewPage() {
       : [];
   const discoverabilityLabel =
     profile.discoverability === "public"
-      ? "Public"
+      ? m.public
       : profile.discoverability === "searchable"
-        ? "Searchable Only"
-        : "Private";
+        ? m.searchable
+        : m.private;
 
   return (
     <main className="min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
       <div className="px-4 pt-4 sm:px-8 sm:pt-8">
         <figure
-          aria-label={`Moment Maker profile for ${displayName}`}
+          aria-label={m.portraitArea(displayName)}
           className="relative mx-auto flex aspect-square w-full max-w-[42rem] items-end overflow-hidden rounded-[1.75rem] border border-[color:var(--nsg-accent)]/25 bg-gradient-to-br from-[#344255] via-[#172437] to-[#101827] shadow-2xl shadow-black/30 sm:rounded-[2rem]"
         >
           {isPubliclyVisible && profile.publicProfilePhoto && (
             profile.profilePhoto ? (
               <Image
                 src={profile.profilePhoto}
-                alt={`${displayName} profile`}
+                alt={m.portrait(displayName)}
                 fill
                 unoptimized
                 sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 736px) calc(100vw - 4rem), 672px"
@@ -232,7 +236,7 @@ export default async function MyProfilePreviewPage() {
             className="absolute inset-0 bg-gradient-to-t from-[color:var(--nsg-background)] via-transparent to-[color:var(--nsg-background)]/10"
           />
           <span className="relative p-5 text-[0.65rem] font-medium uppercase tracking-[0.24em] text-[color:var(--nsg-accent-light)]/80 sm:p-8">
-            My Moments
+            {m.moments}
           </span>
         </figure>
 
@@ -243,7 +247,7 @@ export default async function MyProfilePreviewPage() {
                 Moment Maker
               </p>
               <p className="mt-3 inline-flex rounded-full border border-[color:var(--nsg-accent)]/30 bg-[color:var(--nsg-accent)]/[0.08] px-3 py-1 text-xs font-medium text-[color:var(--nsg-accent-light)]">
-                Profile visibility: {discoverabilityLabel}
+                {m.visibility}: {discoverabilityLabel}
               </p>
               <h1 className="mt-3 font-serif text-4xl tracking-tight text-white sm:text-5xl md:text-6xl">
                 {displayName}
@@ -268,6 +272,8 @@ export default async function MyProfilePreviewPage() {
               <ProfileLocations
                 birthplace={profile.publicBirthplace ? profile.birthplace : null}
                 location={profile.publicLocation ? profile.location : null}
+                bornLabel={m.born}
+                livesLabel={m.lives}
               />
               {profile.personalMotto && (
                 <p className="mt-4 font-serif text-lg italic text-[color:var(--nsg-accent-light)]">
@@ -282,7 +288,7 @@ export default async function MyProfilePreviewPage() {
             </>
           ) : (
             <p className="mx-auto max-w-xl rounded-2xl border border-[color:var(--nsg-accent)]/25 bg-white/[0.03] p-6 leading-7 text-slate-300">
-              Your profile is private. Only approved connections can find it.
+              {m.privateNotice}
             </p>
           )}
         </div>
@@ -292,13 +298,13 @@ export default async function MyProfilePreviewPage() {
         <section className="border-y border-[color:var(--nsg-border)]/10 bg-slate-950/30 px-6 py-16 sm:px-8 sm:py-20">
           <div className="mx-auto max-w-6xl">
             <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-              Stories in your own words
+              {m.stories}
             </p>
             <h2 className="mt-3 font-serif text-3xl text-white sm:text-4xl">
-              Shared Moments
+              {m.shared}
             </h2>
             <ul className="mt-8 grid gap-3 lg:grid-cols-2">
-              {sharedMoments.map((moment) => <MomentCard key={moment.id} moment={moment} />)}
+              {sharedMoments.map((moment) => <MomentCard key={moment.id} moment={moment} language={user.preferredLanguage} />)}
             </ul>
           </div>
         </section>
@@ -308,10 +314,10 @@ export default async function MyProfilePreviewPage() {
         <section className="px-6 py-16 sm:px-8 sm:py-20">
           <div className="mx-auto max-w-6xl">
             <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-              Saved for the right moment
+              {m.saved}
             </p>
             <h2 className="mt-3 font-serif text-3xl text-white sm:text-4xl">
-              Personal Moments
+              {m.personal}
             </h2>
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {personalMoments.map((moment) => (
@@ -333,7 +339,7 @@ export default async function MyProfilePreviewPage() {
         <section className="border-y border-[color:var(--nsg-border)]/10 bg-slate-950/30 px-6 py-16 sm:px-8 sm:py-20">
           <div className="mx-auto max-w-6xl">
             <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-              Always connected
+              {m.connected}
             </p>
             <h2 className="mt-3 font-serif text-3xl text-white sm:text-4xl">
               Connected Lives™

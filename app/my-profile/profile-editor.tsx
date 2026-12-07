@@ -13,6 +13,8 @@ import { saveProfile, saveProfilePhoto } from "@/app/actions/profile";
 import { isHeicFile, toSupportedImage } from "@/lib/convert-image";
 import ProfileLocations from "@/app/profile-locations";
 import { constrainOffset, createCroppedPhoto, type CropOffset, type ImageDimensions } from "@/lib/photo-crop";
+import type { Language } from "@/lib/language";
+import { profileEditorMessages, profilePhotoError } from "@/lib/locales/profile-editor";
 
 const acceptedTypes = [
   "image/jpeg",
@@ -124,6 +126,7 @@ function withPhotoTimeout<T>(operation: Promise<T>): Promise<T> {
 }
 
 type ProfileEditorProps = {
+  language: Language;
   displayName: string;
   descriptorOne: string;
   descriptorTwo: string;
@@ -139,6 +142,7 @@ const inputClassName =
   "mt-2 min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
 
 export default function ProfileEditor({
+  language,
   displayName,
   descriptorOne,
   descriptorTwo,
@@ -149,6 +153,7 @@ export default function ProfileEditor({
   personalMotto,
   profilePhoto,
 }: ProfileEditorProps) {
+  const messages = profileEditorMessages[language];
   const fileInput = useRef<HTMLInputElement>(null);
   const cropFrame = useRef<HTMLDivElement>(null);
   const sourceImage = useRef<HTMLImageElement>(null);
@@ -325,9 +330,7 @@ export default function ProfileEditor({
       });
       if (attempt === photoAttempt.current) {
         setPhotoPreparationError(
-          cause instanceof Error
-            ? cause.message
-            : "This photo could not be prepared. Please try another image.",
+          profilePhotoError(cause, language, messages.preparationFailure),
         );
       }
     } finally {
@@ -381,7 +384,7 @@ export default function ProfileEditor({
       console.error("[profile-photo] crop editor not ready", {
         attempt: photoAttempt.current,
       });
-      setError("The photo is not ready to save. Please try again.");
+      setError(messages.notReady);
       return;
     }
     setError(null);
@@ -426,7 +429,7 @@ export default function ProfileEditor({
         }
         logStage("upload succeeded");
         setPreview(crop);
-        showMessage(result.success ?? "Your profile photo has been saved.");
+        showMessage(result.success ?? messages.photoSaved);
         releaseSource();
       } catch (cause) {
         console.error(stage === "upload started"
@@ -437,9 +440,7 @@ export default function ProfileEditor({
           errorType: cause instanceof Error ? cause.name : "unknown",
         });
         setError(
-          cause instanceof Error
-            ? cause.message
-            : "The cropped profile photo could not be saved.",
+          profilePhotoError(cause, language, messages.cropSaveFailure),
         );
       }
     });
@@ -460,9 +461,9 @@ export default function ProfileEditor({
           setError(result.error);
           return;
         }
-        showMessage(result.success ?? "Your profile has been saved.");
+        showMessage(result.success ?? messages.profileSaved);
       } catch {
-        setError("Your profile could not be saved. Please try again.");
+        setError(messages.profileSaveFailure);
       }
     });
   }
@@ -482,16 +483,16 @@ export default function ProfileEditor({
           id="profile-photo-heading"
           className="font-serif text-xl text-white sm:text-2xl"
         >
-          Profile Photo
+          {messages.photo}
         </h2>
         <p className="mt-2 text-sm leading-6 text-slate-400">
-          Choose a photo that helps your family recognize you.
+          {messages.photoIntro}
         </p>
         <div className="group relative mx-auto mt-5 aspect-square w-full max-w-[32rem] overflow-hidden rounded-2xl border border-[color:var(--nsg-accent)]/30 bg-gradient-to-br from-[#344255] via-[#172437] to-[#101827]">
           {preview ? (
             <NextImage
               src={preview}
-              alt={`${displayName} profile preview`}
+              alt={messages.photoPreview(displayName)}
               fill
               unoptimized
               sizes="(max-width: 640px) calc(100vw - 3rem), 512px"
@@ -518,8 +519,8 @@ export default function ProfileEditor({
           <button
             type="button"
             onClick={() => fileInput.current?.click()}
-            aria-label="Upload Profile Photo"
-            title="Upload Profile Photo"
+            aria-label={messages.upload}
+            title={messages.upload}
             disabled={isPhotoPreparing || isPhotoSaving}
             className="absolute bottom-4 left-1/2 z-10 flex h-12 w-12 -translate-x-1/2 items-center justify-center rounded-full border border-[color:var(--nsg-accent)] bg-[color:var(--nsg-background)]/90 text-[color:var(--nsg-accent-light)] shadow-lg shadow-black/40 backdrop-blur transition hover:scale-105 hover:bg-[color:var(--nsg-accent)] hover:text-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)] disabled:cursor-wait disabled:opacity-70 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
           >
@@ -539,7 +540,7 @@ export default function ProfileEditor({
               <circle cx="12" cy="13.5" r="3.25" />
             </svg>
             <span className="pointer-events-none absolute bottom-full mb-3 whitespace-nowrap rounded-lg border border-[color:var(--nsg-accent)]/30 bg-[color:var(--nsg-background)] px-3 py-2 text-xs font-medium text-white opacity-0 shadow-xl transition group-hover:opacity-100 group-focus-visible:opacity-100">
-              {isPhotoPreparing ? "Preparing Photo…" : "Upload Profile Photo"}
+              {isPhotoPreparing ? messages.preparing : messages.upload}
             </span>
           </button>
           {isPhotoPreparing && (
@@ -547,7 +548,7 @@ export default function ProfileEditor({
               role="status"
               className="absolute inset-x-0 bottom-20 z-10 text-center text-sm text-white"
             >
-              Preparing your photo…
+              {messages.preparingPhoto}
             </p>
           )}
           <input
@@ -557,7 +558,7 @@ export default function ProfileEditor({
             className="hidden"
             onChange={handleFileChange}
             disabled={isPhotoPreparing || isPhotoSaving}
-            aria-label="Choose a JPG, JPEG, PNG, WEBP, HEIC, or HEIF profile photo"
+            aria-label={messages.chooseFile}
           />
         </div>
         {photoPreparationError && (
@@ -569,11 +570,13 @@ export default function ProfileEditor({
 
       <div className="space-y-6">
         <label className="block text-sm font-medium text-slate-200">
-          Display Name
+          {messages.displayName}
           <input
             name="displayName"
             defaultValue={displayName}
             required
+            onInvalid={(event) => event.currentTarget.setCustomValidity(messages.nameRequired)}
+            onInput={(event) => event.currentTarget.setCustomValidity("")}
             maxLength={120}
             autoComplete="name"
             className={inputClassName}
@@ -582,10 +585,10 @@ export default function ProfileEditor({
 
         <fieldset>
           <legend className="text-sm font-medium text-slate-200">
-            Three Words That Describe You
+            {messages.words}
           </legend>
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            Share a few words that reflect who you are.
+            {messages.wordsIntro}
           </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             {[
@@ -618,12 +621,12 @@ export default function ProfileEditor({
           </div>
         </fieldset>
 
-        <ProfileLocations birthplace={birthplace} location={currentLocation} />
+        <ProfileLocations birthplace={birthplace} location={currentLocation} bornLabel={messages.bornIn} livesLabel={messages.livesIn} />
 
         <label className="block text-sm font-medium text-slate-200">
-          Bio
+          {messages.bio}
           <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">
-            Share a brief introduction, background, story, or personal philosophy.
+            {messages.bioIntro}
           </span>
           <textarea
             name="bio"
@@ -636,7 +639,7 @@ export default function ProfileEditor({
 
         <div className="grid gap-5 sm:grid-cols-2">
           <label className="text-sm font-medium text-slate-200">
-            Current Location <span className="text-slate-500">(Optional)</span>
+            {messages.currentLocation} <span className="text-slate-500">{messages.optional}</span>
             <input
               name="location"
               value={currentLocation}
@@ -644,7 +647,7 @@ export default function ProfileEditor({
               maxLength={120}
               autoComplete="address-level2"
             list="profile-location-suggestions"
-            placeholder="City, State"
+            placeholder={messages.city}
             className={inputClassName}
           />
           <datalist id="profile-location-suggestions">
@@ -654,7 +657,7 @@ export default function ProfileEditor({
           </datalist>
         </label>
         <label className="text-sm font-medium text-slate-200">
-          Personal Motto <span className="text-slate-500">(Optional)</span>
+          {messages.motto} <span className="text-slate-500">{messages.optional}</span>
           <input
             name="personalMotto"
             value={motto}
@@ -691,13 +694,13 @@ export default function ProfileEditor({
           disabled={isSaving}
           className="inline-flex min-h-12 flex-1 items-center justify-center rounded-full bg-[color:var(--nsg-accent)] px-7 py-3 text-sm font-semibold text-[color:var(--nsg-background)] shadow-lg shadow-[color:var(--nsg-accent)]/10 transition hover:bg-[color:var(--nsg-accent-hover)] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
         >
-          {isSaving ? "Saving…" : "Save Profile"}
+          {isSaving ? messages.saving : messages.saveProfile}
         </button>
         <Link
           href="/my-profile/preview"
           className="inline-flex min-h-12 flex-1 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 px-7 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:border-[color:var(--nsg-accent)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
         >
-          Preview My Profile
+          {messages.previewProfile}
         </Link>
       </div>
 
@@ -718,22 +721,22 @@ export default function ProfileEditor({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--nsg-accent)]">
-                  Profile Photo
+                  {messages.photo}
                 </p>
                 <h2
                   id="photo-editor-title"
                   className="mt-2 font-serif text-2xl text-white sm:text-3xl"
                 >
-                  Adjust Your Photo
+                  {messages.adjust}
                 </h2>
                 <p className="mt-2 text-sm text-slate-400">
-                  Drag to position, then adjust the zoom for a square crop.
+                  {messages.adjustIntro}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={cancelPhotoEdit}
-                aria-label="Cancel photo editing"
+                aria-label={messages.cancelEditing}
                 className="rounded-full border border-[color:var(--nsg-border)]/10 px-3 py-2 text-slate-300 transition hover:border-[color:var(--nsg-accent)]/50 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
               >
                 ✕
@@ -743,7 +746,7 @@ export default function ProfileEditor({
             <div className="mt-6 grid items-center gap-6 sm:grid-cols-[minmax(0,1fr)_8rem]">
               <div>
                 <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">
-                  Crop Preview
+                  {messages.cropPreview}
                 </p>
                 <div
                   ref={cropFrame}
@@ -760,7 +763,7 @@ export default function ProfileEditor({
                   <NextImage
                     ref={sourceImage}
                     src={sourceUrl}
-                    alt="Drag to reposition your profile photo"
+                    alt={messages.reposition}
                     width={Math.ceil(dimensions.width * displayScale)}
                     height={Math.ceil(dimensions.height * displayScale)}
                     unoptimized
@@ -779,7 +782,7 @@ export default function ProfileEditor({
                 <div className="h-28 w-28 shrink-0 overflow-hidden rounded-xl border border-[color:var(--nsg-accent)]/40">
                   <div
                     className="relative aspect-square touch-none overflow-hidden"
-                    aria-label="Square crop result preview"
+                    aria-label={messages.squarePreview}
                   >
                     <NextImage
                       src={sourceUrl}
@@ -809,7 +812,7 @@ export default function ProfileEditor({
                   </div>
                 </div>
                 <label className="flex-1 text-sm text-slate-300 sm:w-full">
-                  Zoom
+                  {messages.zoom}
                   <input
                     type="range"
                     min="1"
@@ -820,12 +823,12 @@ export default function ProfileEditor({
                       handleZoomChange(Number(event.currentTarget.value))
                     }
                     className="mt-3 w-full accent-[color:var(--nsg-accent)]"
-                    aria-label="Zoom profile photo"
+                    aria-label={messages.zoomPhoto}
                   />
                   <span className="mt-1 flex justify-between text-xs text-slate-500">
-                    <span>Fit</span>
-                    <span>{zoom.toFixed(1)}×</span>
-                    <span>Zoom</span>
+                    <span>{messages.fit}</span>
+                    <span>{language === "es" ? zoom.toLocaleString("es", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : zoom.toFixed(1)}×</span>
+                    <span>{messages.zoom}</span>
                   </span>
                 </label>
               </div>
@@ -847,7 +850,7 @@ export default function ProfileEditor({
                 disabled={isPhotoSaving}
                 className="min-h-11 rounded-full border border-[color:var(--nsg-border)]/15 px-5 py-2.5 text-sm font-semibold text-slate-300 transition hover:border-[color:var(--nsg-accent)]/50 hover:text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
               >
-                Reset
+                {messages.reset}
               </button>
               <div className="flex flex-col-reverse gap-3 sm:flex-row">
                 <button
@@ -856,7 +859,7 @@ export default function ProfileEditor({
                   disabled={isPhotoSaving}
                   className="min-h-11 rounded-full border border-[color:var(--nsg-accent)]/50 px-5 py-2.5 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:bg-[color:var(--nsg-accent)]/10 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
                 >
-                  Cancel
+                  {messages.cancel}
                 </button>
                 <button
                   type="button"
@@ -864,7 +867,7 @@ export default function ProfileEditor({
                   disabled={isPhotoSaving}
                   className="min-h-11 rounded-full bg-[color:var(--nsg-accent)] px-6 py-2.5 text-sm font-semibold text-[color:var(--nsg-background)] transition hover:bg-[color:var(--nsg-accent-hover)] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
                 >
-                  {isPhotoSaving ? "Saving…" : "Save Photo"}
+                  {isPhotoSaving ? messages.saving : messages.savePhoto}
                 </button>
               </div>
             </div>

@@ -6,11 +6,12 @@ import { isCheckoutEnabled } from "@/lib/checkout-enabled";
 import { getRequestLanguage } from "@/lib/request-language";
 import { getHelpGuides, helpMessages } from "@/lib/locales/help";
 import { signupMessages } from "@/lib/locales/signup";
+import { metadataMessages } from "@/lib/locales/metadata";
 
-export const metadata: Metadata = {
-  title: "Help Center | Never Say Goodbye",
-  description: "Guides, frequently asked questions, and support for Never Say Goodbye.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = metadataMessages[await getRequestLanguage()].help;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 const sectionClassName = "scroll-mt-6 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 sm:p-7";
 const linkClassName = "inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline decoration-[color:var(--nsg-accent)]/40 underline-offset-4 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]";

@@ -1,9 +1,16 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { getRequestLanguage } from "@/lib/request-language";
 import { getTranslations } from "@/lib/translations";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, motto, preserve, share } = getTranslations(await getRequestLanguage()).homepage;
+  const description = `${motto} ${preserve} ${share}`;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 async function HomepageAccountActions() {
   const user = await getCurrentUser();

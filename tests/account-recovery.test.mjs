@@ -5,6 +5,9 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -12,7 +15,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 function loadModule(relativePath, dependencies = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), "utf8");
   const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
@@ -27,7 +30,7 @@ function loadModule(relativePath, dependencies = {}) {
   return exports;
 }
 
-function createHarness(language = "en", visitorLanguage = "en") {
+function createHarness(language = "en", visitorLanguage = "en", failConfig = false) {
   const state = {
     attempts: new Set(),
     tokenHash: null,
@@ -36,6 +39,7 @@ function createHarness(language = "en", visitorLanguage = "en") {
     sessions: 1,
     emails: [],
     queries: [],
+    failReset: "",
   };
   const sql = async (strings, ...values) => {
     const query = strings.join("?");
@@ -57,11 +61,13 @@ function createHarness(language = "en", visitorLanguage = "en") {
       return [];
     }
     if (query.includes("SELECT user_id FROM password_reset_tokens")) {
+      if (state.failReset === "lookup") throw new Error("Database unavailable");
       return values[0] === state.tokenHash && !state.expired
         ? [{ user_id: "user-1" }]
         : [];
     }
     if (query.includes("WITH consumed AS")) {
+      if (state.failReset === "update") throw new Error("Database unavailable");
       assert.match(query, /DELETE FROM password_reset_tokens/);
       assert.match(query, /expires_at > CURRENT_TIMESTAMP/);
       assert.match(query, /DELETE FROM sessions/);
@@ -84,10 +90,10 @@ function createHarness(language = "en", visitorLanguage = "en") {
     "@/lib/locales/recovery": loadModule("lib/locales/recovery.ts"),
     "@/lib/request-language": { getRequestLanguage: async () => visitorLanguage },
     "@/lib/recovery-email": {
-      getRecoveryConfig: () => ({
-        origin: "https://example.test",
-        rateLimitSecret: "a".repeat(32),
-      }),
+      getRecoveryConfig: () => {
+        if (failConfig) throw new Error("Missing configuration");
+        return { origin: "https://example.test", rateLimitSecret: "a".repeat(32) };
+      },
       sendRecoveryEmail: async (_config, to, subject, text) => {
         state.emails.push({ to, subject, text });
       },
@@ -124,6 +130,168 @@ test("Spanish recovery responses do not reveal account existence", async () => {
   assert.match(known.message, /instrucciones para recuperar/);
   assert.match((await actions.recoverPassword({}, form({ email: "invalid" }))).error, /correo electrónico válida/);
   assert.match((await actions.resetPassword({}, form({ token: "invalid" }))).error, /no es válido o ha vencido/);
+  const token = "a".repeat(43);
+  assert.match((await actions.resetPassword({}, form({ token, password: "short", confirmPassword: "short" }))).error, /entre 8 y 128 caracteres/);
+  assert.match((await actions.resetPassword({}, form({ token, password: "long-password", confirmPassword: "different" }))).error, /no coinciden/);
+});
+
+test("recovery request failures are localized without revealing account existence", async () => {
+  for (const [language, expected] of [["en", /could not process your request/], ["es", /No pudimos procesar tu solicitud/]]) {
+    const { actions } = createHarness("en", language, true);
+    for (const action of [actions.recoverPassword, actions.recoverUsername]) {
+      const result = await action({}, form({ email: "person@example.test" }));
+      assert.match(result.error, expected);
+      assert.equal(result.message, undefined);
+    }
+  }
+});
+
+test("recovery pages provide localized metadata and preserve reset referrer policy", async () => {
+  const locales = loadModule("lib/locales/recovery.ts");
+  for (const [route, spanishTitle, englishTitle, referrer] of [
+    ["forgot-password", "Recuperar contraseña", "Forgot Password", undefined],
+    ["forgot-username", "Recuperar nombre de usuario", "Forgot Username", undefined],
+    ["reset-password", "Restablecer contraseña", "Reset Password", "no-referrer"],
+  ]) {
+    let language = "es";
+    const page = loadModule(`app/${route}/page.tsx`, {
+      react: React, "react/jsx-runtime": jsxRuntime,
+      "@/app/account-recovery/recovery-form": { default: () => null },
+      "./reset-form": { default: () => null },
+      "@/lib/request-language": { getRequestLanguage: async () => language },
+      "@/lib/locales/recovery": locales,
+    });
+    const spanish = await page.generateMetadata();
+    assert.match(spanish.title, new RegExp(spanishTitle));
+    assert.match(spanish.description, /contraseña|nombre de usuario/);
+    assert.equal(spanish.openGraph.title, spanish.title);
+    assert.equal(spanish.openGraph.description, spanish.description);
+    assert.equal(spanish.twitter.title, spanish.title);
+    assert.equal(spanish.twitter.description, spanish.description);
+    assert.equal(spanish.referrer, referrer);
+    const content = await page.default().props.children.type();
+    assert.equal(content.props.language, "es");
+    language = "en";
+    assert.match((await page.generateMetadata()).title, new RegExp(englishTitle));
+  }
+});
+
+test("recovery forms render Spanish success, error and reset states", () => {
+  const locale = loadModule("lib/locales/recovery.ts");
+  let state = {}, token = "token";
+  const shell = loadModule("app/account-recovery/recovery-shell.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
+    "@/lib/locales/recovery": locale,
+  }).default;
+  const fakeReact = { ...React, useActionState: () => [state, () => {}, false], useEffect: () => {},
+    useRef: () => ({ current: false }), useState: () => [token, () => {}] };
+  const dependencies = {
+    react: fakeReact, "react/jsx-runtime": jsxRuntime,
+    "@/app/actions/account-recovery": {},
+    "@/app/account-recovery/recovery-shell": { default: shell },
+    "./recovery-shell": { default: shell },
+    "@/lib/locales/recovery": locale,
+    "@/app/password-input": { default: ({ showLabel }) => React.createElement("button", { "aria-label": showLabel }) },
+  };
+  const recovery = loadModule("app/account-recovery/recovery-form.tsx", dependencies).default;
+  state = { error: "Introduce una dirección de correo electrónico válida." };
+  let html = renderToStaticMarkup(recovery({ purpose: "username", language: "es" }));
+  assert.match(html, /¿Olvidaste tu nombre de usuario\?/);
+  assert.match(html, /correo electrónico válida/);
+  state = { message: "Se han enviado las instrucciones." };
+  html = renderToStaticMarkup(recovery({ purpose: "password", language: "es" }));
+  assert.match(html, /Si existe una cuenta/);
+  assert.match(html, /Volver a iniciar sesión/);
+  state = { error: "Las contraseñas no coinciden." };
+  const reset = loadModule("app/reset-password/reset-form.tsx", dependencies).default;
+  html = renderToStaticMarkup(reset({ language: "es" }));
+  assert.match(html, /Mostrar nueva contraseña/);
+  assert.match(html, /Las contraseñas no coinciden/);
+  token = "";
+  html = renderToStaticMarkup(reset({ language: "es" }));
+  assert.match(html, /Este enlace de restablecimiento no es válido/);
+  token = null;
+  state = {};
+  html = renderToStaticMarkup(reset({ language: "es" }));
+  assert.match(html, /Comprobando tu enlace de restablecimiento/);
+  state = { message: "Tu contraseña se ha restablecido. Ahora puedes iniciar sesión." };
+  html = renderToStaticMarkup(reset({ language: "es" }));
+  assert.match(html, /Tu contraseña se ha restablecido/);
+});
+
+test("recovery email browser validation follows the selected language and clears after correction", () => {
+  const recovery = loadModule("app/account-recovery/recovery-form.tsx", {
+    react: { ...React, useActionState: () => [{}, () => {}, false] },
+    "react/jsx-runtime": jsxRuntime,
+    "@/app/actions/account-recovery": {},
+    "./recovery-shell": { default: () => null },
+    "@/lib/locales/recovery": loadModule("lib/locales/recovery.ts"),
+  }).default;
+  for (const purpose of ["username", "password"]) {
+    for (const [language, expected] of [["en", "Enter a valid email address."], ["es", "Introduce una dirección de correo electrónico válida."]]) {
+      const formElement = recovery({ purpose, language }).props.children;
+      const field = React.Children.toArray(formElement.props.children)[0];
+      const input = React.Children.toArray(field.props.children)[1];
+      let validationMessage;
+      const event = { currentTarget: { setCustomValidity: (value) => { validationMessage = value; } } };
+      input.props.onInvalid(event);
+      assert.equal(validationMessage, expected);
+      input.props.onInput(event);
+      assert.equal(validationMessage, "");
+    }
+  }
+});
+
+test("reset password browser validation follows the selected language for both fields", () => {
+  const reset = loadModule("app/reset-password/reset-form.tsx", {
+    react: { ...React, useActionState: () => [{}, () => {}, false], useEffect: () => {},
+      useRef: () => ({ current: false }), useState: () => ["token", () => {}] },
+    "react/jsx-runtime": jsxRuntime, "@/app/actions/account-recovery": {},
+    "@/app/account-recovery/recovery-shell": { default: () => null },
+    "@/app/password-input": { default: () => null },
+    "@/lib/locales/recovery": loadModule("lib/locales/recovery.ts"),
+  }).default;
+  for (const [language, expected] of [["en", "Your password must be between 8 and 128 characters."], ["es", "Tu contraseña debe tener entre 8 y 128 caracteres."]]) {
+    const formElement = reset({ language }).props.children;
+    const fields = React.Children.toArray(formElement.props.children).slice(1, 3);
+    for (const field of fields) {
+      const input = React.Children.toArray(field.props.children)[1];
+      let validationMessage;
+      const event = { currentTarget: { setCustomValidity: (value) => { validationMessage = value; } } };
+      input.props.onInvalid(event);
+      assert.equal(validationMessage, expected);
+      input.props.onInput(event);
+      assert.equal(validationMessage, "");
+    }
+  }
+});
+
+test("reset database failures return a localized error instead of success", async () => {
+  for (const [language, expected] of [["en", /could not process your request/], ["es", /No pudimos procesar tu solicitud/]]) {
+    for (const stage of ["lookup", "update"]) {
+      const { actions, state } = createHarness("en", language);
+      await actions.recoverPassword({}, form({ email: "person@example.test" }));
+      const token = state.emails[0].text.match(/#token=([A-Za-z0-9_-]+)/)[1];
+      state.failReset = stage;
+      const result = await actions.resetPassword({}, form({ token, password: "new-password", confirmPassword: "new-password" }));
+      assert.match(result.error, expected);
+      assert.equal(result.message, undefined);
+      assert.equal(state.passwordHash, "old");
+      assert.equal(state.sessions, 1);
+    }
+  }
+});
+
+test("a successful Spanish password reset retains token and session protections", async () => {
+  const { actions, state } = createHarness("es", "es");
+  await actions.recoverPassword({}, form({ email: "person@example.test" }));
+  const token = state.emails[0].text.match(/#token=([A-Za-z0-9_-]+)/)[1];
+  const values = { token, password: "new-password", confirmPassword: "new-password" };
+  assert.match((await actions.resetPassword({}, form(values))).message, /Tu contraseña se ha restablecido/);
+  assert.equal(state.tokenHash, null);
+  assert.equal(state.sessions, 0);
+  assert.match((await actions.resetPassword({}, form(values))).error, /no es válido o ha vencido/);
 });
 
 test("username recovery sends the username without revealing unknown accounts", async () => {

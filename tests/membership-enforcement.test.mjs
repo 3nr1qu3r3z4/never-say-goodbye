@@ -18,6 +18,10 @@ function load(file, dependencies, env = {}) {
   vm.runInNewContext(code, {
     exports, process: { env },
     require: (name) => {
+      if (name === "@/lib/locales/quota") return load("lib\\locales\\quota.ts", {});
+      if (name === "@/lib/locales/content-management") return load("lib\\locales\\content-management.ts", {});
+      if (name === "@/lib/locales/cannot-open-until") return load("lib\\locales\\cannot-open-until.ts", {});
+      if (name === "@/lib/request-language") return { getGuestLanguage: async () => "en" };
       if (name === "@/lib/membership-quota" && !(name in dependencies)) {
         return load("lib\\membership-quota.ts", {
           "server-only": {}, "@/lib/membership-plans": load("lib\\membership-plans.ts", {}),
@@ -29,6 +33,16 @@ function load(file, dependencies, env = {}) {
   });
   return exports;
 }
+
+test("quota errors use the account language without changing recognition", () => {
+  const { membershipQuotaError } = load("lib\\membership-quota.ts", {
+    "server-only": {}, "@/lib/membership-plans": load("lib\\membership-plans.ts", {}),
+  });
+  const error = { code: "P0001", message: "NSG_MEMBERSHIP_QUOTA:photos" };
+  assert.equal(membershipQuotaError(error), "This would exceed your plan's photo limit. Manage content or choose an eligible plan.");
+  assert.equal(membershipQuotaError(error, "es"), "Esto superaría el límite de fotos de tu plan. Administra tu contenido o elige un plan disponible.");
+  assert.equal(membershipQuotaError({ code: "P0001", message: "NSG_MEMBERSHIP_QUOTA:unknown" }, "es"), null);
+});
 
 test("family-only publication is gated and preserves beta access and saved drafts", {
   skip: process.env.MEMBERSHIP_TEST_PGLITE ? false : "Set MEMBERSHIP_TEST_PGLITE to an installed PGlite package path.",
@@ -70,7 +84,7 @@ test("family-only publication is gated and preserves beta access and saved draft
     const env = { MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED: "true" };
     const actions = load("lib\\moment-actions.ts", {
       "node:crypto": { randomUUID },
-      "@/lib/auth": { getCurrentUser: async () => ({ id: viewer }) },
+      "@/lib/auth": { getCurrentUser: async () => ({ id: viewer, preferredLanguage: "en" }) },
       "@/lib/db": { getSql: () => sql },
       "@/lib/password": { hashSecret: async () => "hash" },
       "@/lib/profile-photo": { validatePhoto: (photo) => photo },
@@ -141,7 +155,7 @@ test("family-only publication is gated and preserves beta access and saved draft
     assert.equal((await actions.publishMoment("shared", overLimit.draftId, draft)).success, true);
     const archive = load("app\\actions\\content-archive.ts", {
       "next/cache": { revalidatePath() {} },
-      "@/lib/auth": { getCurrentUser: async () => ({ id: viewer }) },
+      "@/lib/auth": { getCurrentUser: async () => ({ id: viewer, preferredLanguage: "en" }) },
       "@/lib/db": { getSql: () => sql },
     }, env);
     const restore = new FormData();
@@ -359,7 +373,7 @@ test("Future Moment Maker limits cover tree creation, publishing, restoration an
     });
     const env = { MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED: "true" };
     let viewer = "owner";
-    const common = { "@/lib/auth": { getCurrentUser: async () => ({ id: viewer }) }, "@/lib/db": { getSql: () => sql } };
+    const common = { "@/lib/auth": { getCurrentUser: async () => ({ id: viewer, preferredLanguage: "en" }) }, "@/lib/db": { getSql: () => sql } };
     const tree = load("app\\actions\\family-tree.ts", {
       ...common, "node:crypto": { randomUUID }, "next/cache": { revalidatePath() {} },
       "next/navigation": { redirect() { throw new Error("unexpected redirect"); } },

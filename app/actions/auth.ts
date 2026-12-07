@@ -100,19 +100,18 @@ export async function signupAction(
     return { error: errors.displayName };
   }
 
-  const sql = getSql();
-  const existingUsers =
-    await sql`SELECT id FROM users WHERE LOWER(email) = ${email} LIMIT 1`;
-  if (existingUsers.length > 0) {
-    return { error: errors.existingEmail };
-  }
-
   const userId = randomUUID();
   const treeId = randomUUID();
   const now = new Date().toISOString();
-  const passwordHash = await hashSecret(password);
 
   try {
+    const sql = getSql();
+    const existingUsers =
+      await sql`SELECT id FROM users WHERE LOWER(email) = ${email} LIMIT 1`;
+    if (existingUsers.length > 0) {
+      return { error: errors.existingEmail };
+    }
+    const passwordHash = await hashSecret(password);
     const statements = [
       sql`
         INSERT INTO users (
@@ -153,11 +152,17 @@ export async function signupAction(
     ) {
       return { error: errors.duplicate };
     }
-    throw error;
+    console.error("[auth] Registration failed.", { errorType: error instanceof Error ? error.name : "unknown" });
+    return { error: errors.signupFailed };
   }
 
-  await attributeSignup();
-  await createSession(userId);
+  try {
+    await attributeSignup();
+    await createSession(userId);
+  } catch (error) {
+    console.error("[auth] Registration session failed.", { errorType: error instanceof Error ? error.name : "unknown" });
+    return { error: errors.signupSessionFailed };
+  }
   redirect("/dashboard?welcome=1");
 }
 
@@ -177,19 +182,24 @@ export async function loginAction(
     return { error: errors.loginMissing };
   }
 
-  const sql = getSql();
-  const [user] = (await sql`
-    SELECT id, password_hash AS "passwordHash"
-    FROM users
-    WHERE LOWER(email) = ${identifier} OR LOWER(username) = ${identifier}
-    LIMIT 1
-  `) as { id: string; passwordHash: string }[];
-  if (!user || !(await verifySecret(password, user.passwordHash))) {
-    return { error: errors.loginIncorrect };
+  let startPage: string;
+  try {
+    const sql = getSql();
+    const [user] = (await sql`
+      SELECT id, password_hash AS "passwordHash"
+      FROM users
+      WHERE LOWER(email) = ${identifier} OR LOWER(username) = ${identifier}
+      LIMIT 1
+    `) as { id: string; passwordHash: string }[];
+    if (!user || !(await verifySecret(password, user.passwordHash))) {
+      return { error: errors.loginIncorrect };
+    }
+    startPage = await getUserStartPage(user.id);
+    await createSession(user.id);
+  } catch (error) {
+    console.error("[auth] Sign-in failed.", { errorType: error instanceof Error ? error.name : "unknown" });
+    return { error: errors.loginFailed };
   }
-
-  const startPage = await getUserStartPage(user.id);
-  await createSession(user.id);
   redirect(startPage);
 }
 

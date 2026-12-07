@@ -8,6 +8,9 @@ import { datedCalendarMilestones, occurrences, validCalendarDate, type CalendarE
 import { getCalendarEvents, getCalendarSettings, getFamilyBulletins, getFamilyEventUpdates, type CalendarTree, type FamilyBulletin } from "@/lib/family-calendar-data";
 import { getTreeMilestones } from "@/lib/tree-milestones-data";
 import { getTodayFamilyCalendarEvents, getUnreadFamilyFeedActivity, type TodayFamilyCalendarEvent } from "@/lib/family-activity";
+import { familyFeedMessages } from "@/lib/locales/family-feed";
+import { getGuestLanguage } from "@/lib/request-language";
+import { familyCalendarMessages } from "@/lib/locales/family-calendar";
 
 export type CalendarActionState = { error?: string; success?: string };
 
@@ -69,6 +72,7 @@ export async function saveCalendarReminders(
   _state: CalendarActionState, form: FormData,
 ): Promise<CalendarActionState> {
   const user = await requireUser();
+  const text = familyCalendarMessages[user.preferredLanguage];
   const sql = getSql();
   await sql`
     INSERT INTO family_calendar_reminders (user_id, day_of, one_day_before, one_week_before, one_month_before)
@@ -79,18 +83,19 @@ export async function saveCalendarReminders(
       one_month_before = EXCLUDED.one_month_before
   `;
   revalidatePath("/family-calendar");
-  return { success: "Reminder preferences saved. Notifications are not available yet." };
+  return { success: text.remindersSaved };
 }
 
 export async function createCalendarEvent(
   _state: CalendarActionState, form: FormData,
 ): Promise<CalendarActionState> {
   const user = await requireUser();
+  const text = familyCalendarMessages[user.preferredLanguage];
   const treeId = field(form, "treeId");
   const title = field(form, "title");
   const date = optionalDate(form, "date");
   if (!treeId || !title || title.length > 120 || !date) {
-    return { error: "Choose a tree and enter a title and valid date." };
+    return { error: text.invalidEvent };
   }
   const sql = getSql();
   const rows = await sql`
@@ -101,10 +106,10 @@ export async function createCalendarEvent(
     WHERE ltm.tree_id = ${treeId} AND ltm.user_id = ${user.id}
     RETURNING id
   `;
-  if (rows.length === 0) return { error: "You must belong to the selected tree." };
+  if (rows.length === 0) return { error: text.treeRequired };
   revalidatePath("/family-calendar");
   revalidatePath("/dashboard");
-  return { success: "Family event added." };
+  return { success: text.eventSaved };
 }
 
 function validEventTarget(target: FamilyEventTarget): boolean {
@@ -130,9 +135,10 @@ export async function loadFamilyEvent(target: FamilyEventTarget): Promise<
   { error: string } | { event: CalendarEvent; updates: FamilyEventUpdate[] }
 > {
   const user = await getCurrentUser();
-  if (!user || !validEventTarget(target)) return { error: "This family event is unavailable." };
+  const messages = familyFeedMessages[user ? user.preferredLanguage : await getGuestLanguage()];
+  if (!user || !validEventTarget(target)) return { error: messages.eventUnavailable };
   const event = await availableEvent(user.id, target);
-  if (!event) return { error: "This family event is unavailable." };
+  if (!event) return { error: messages.eventUnavailable };
   const updates = await getFamilyEventUpdates(user.id, target);
   const unread = await getUnreadFamilyFeedActivity(user.id);
   const visibleUpdates = new Set(updates.map((update) => update.id));
@@ -152,10 +158,11 @@ export async function postFamilyEventUpdate(target: FamilyEventTarget, message: 
   { error: string } | { update: FamilyEventUpdate }
 > {
   const user = await requireUser();
+  const messages = familyFeedMessages[user.preferredLanguage];
   if (!validEventTarget(target) || typeof message !== "string" || !message.trim() || message.length > 1000) {
-    return { error: "Enter an update of up to 1,000 characters." };
+    return { error: messages.invalidUpdate };
   }
-  if (!await availableEvent(user.id, target)) return { error: "This family event is unavailable." };
+  if (!await availableEvent(user.id, target)) return { error: messages.eventUnavailable };
   const sql = getSql();
   const rows = await sql`
     WITH inserted AS (
@@ -169,7 +176,7 @@ export async function postFamilyEventUpdate(target: FamilyEventTarget, message: 
            COALESCE(NULLIF(BTRIM(author.display_name), ''), 'Moment Maker') AS "authorName"
     FROM inserted JOIN users author ON author.id = inserted.author_user_id
   ` as FamilyEventUpdate[];
-  if (!rows.length) return { error: "This family event is unavailable." };
+  if (!rows.length) return { error: messages.eventUnavailable };
   revalidatePath("/family-calendar");
   revalidatePath("/dashboard");
   revalidatePath("/legacy-tree");
@@ -181,10 +188,11 @@ export async function createFamilyBulletin(
   _state: CalendarActionState, form: FormData,
 ): Promise<CalendarActionState> {
   const user = await requireUser();
+  const messages = familyFeedMessages[user.preferredLanguage];
   const treeId = field(form, "treeId");
   const message = field(form, "message");
   if (!treeId || !message || Array.from(message).length > 300) {
-    return { error: "Enter a shout-out of up to 300 characters and choose a family tree." };
+    return { error: messages.invalidShout };
   }
   const sql = getSql();
   const rows = await sql`
@@ -194,12 +202,12 @@ export async function createFamilyBulletin(
     WHERE tree_id = ${treeId} AND user_id = ${user.id}
     RETURNING id
   `;
-  if (!rows.length) return { error: "You must belong to the selected tree." };
+  if (!rows.length) return { error: messages.notTreeMember };
   revalidatePath("/family-calendar");
   revalidatePath("/dashboard");
   revalidatePath("/legacy-tree");
   revalidatePath("/connected-lives");
-  return { success: "Family Shout-Out shared!" };
+  return { success: messages.shoutShared };
 }
 
 export async function loadFamilyFeed(treeId: string | null, preferOwnedTree = false): Promise<

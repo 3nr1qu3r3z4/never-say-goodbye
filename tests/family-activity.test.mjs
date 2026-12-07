@@ -79,6 +79,57 @@ test("calendar occurrences use existing unread activity and remain scoped, dedup
     assert.equal(first.count, 5);
     assert.deepEqual(first.activity.map((item) => item.message).sort(),
       ["Enrique Reza Sr. Passing Anniversary", "Family Reunion", "First Day We Met", "Owner Birthday", "Recovery Day"]);
+    await db.exec(`
+      UPDATE users SET preferred_language = 'es', memorial_date = '2020-04-04',
+        share_memorial_date = true, share_anniversary = true WHERE id = 'owner';
+      UPDATE users SET share_anniversary = true WHERE id = 'member';
+      INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, birth_date, memorial_date, created_at, updated_at)
+        VALUES ('relative', 'tree', 'owner', 'Relative', 'Family', '1980-04-04', '2020-04-04', '2026', '2026'),
+               ('remembered', 'tree', 'owner', 'Remembered', 'Family', NULL, NULL, '2026', '2026');
+      INSERT INTO honored_lives (id, family_placeholder_id, passing_date) VALUES ('honored', 'remembered', '2020-04-04');
+      INSERT INTO future_moment_makers (id, owner_user_id, legacy_tree_id, name, relationship, expected_birth_date, created_at, updated_at)
+        VALUES ('future', 'owner', 'tree', 'Future', 'Family', '2027-04-04', '2026', '2026');
+      INSERT INTO connected_lives (id, owner_user_id, connected_user_id, display_name, relationship, status, anniversary_date, created_at, updated_at)
+        VALUES ('pair', 'owner', 'member', 'Member', 'Family', 'accepted', '2000-04-04', '2026', '2026');
+    `);
+    const spanishCalendar = await data.getCalendarEvents("owner", "tree");
+    const title = (id) => spanishCalendar.find((event) => event.id === id)?.title;
+    assert.equal(title("birthday:owner"), "Cumpleaños de Owner");
+    assert.equal(title("memorial:owner"), "Fecha conmemorativa de Owner");
+    assert.equal(title("placeholder-birthday:relative"), "Cumpleaños de Relative");
+    assert.equal(title("placeholder-memorial:relative"), "Fecha conmemorativa de Relative");
+    assert.equal(title("honored-passing:remembered"), "Fecha de fallecimiento de Remembered");
+    assert.equal(title("future:future"), "Nacimiento previsto de Future");
+    assert.equal(title("anniversary:pair"), "Aniversario de Owner y Member");
+    assert.equal(title("event:reunion"), "Family Reunion");
+    const spanishFeed = await activity.getTodayFamilyCalendarEvents("owner");
+    assert.equal(spanishFeed.find((event) => event.id === "birthday:owner").title, title("birthday:owner"));
+    const spanishUnread = await activity.getUnreadFamilyFeedActivity("owner");
+    assert.equal(spanishUnread.find((item) => item.eventId === "birthday:owner").message, title("birthday:owner"));
+    assert.equal(spanishUnread.find((item) => item.eventId === "event:reunion").message, "Family Reunion");
+    assert.equal(spanishUnread.length, first.count);
+    await db.exec(`INSERT INTO family_tree_milestones
+      (id, tree_id, user_id, kind, title, month, day, repeats_yearly)
+      VALUES ('stored-milestone', 'tree', 'member', 'birthday', 'Birthday', 3, 10, true)`);
+    const storedRows = await treeData.getTreeMilestones("owner", "tree");
+    const stored = calendar.datedCalendarMilestones(storedRows)
+      .find((event) => event.id === "tree-birthday:stored-milestone");
+    const storedFeed = (await activity.getTodayFamilyCalendarEvents("owner"))
+      .find((event) => event.id === stored.id);
+    assert.equal(storedRows.find((item) => item.id === "stored-milestone").title, "Birthday");
+    assert.equal(stored.title, "Cumpleaños de Member");
+    assert.equal(storedFeed.title, stored.title);
+    const storedUnread = (await activity.getUnreadFamilyFeedActivity("owner"))
+      .find((item) => item.eventId === stored.id);
+    assert.equal(storedUnread.message, stored.title);
+    const englishStored = calendar.datedCalendarMilestones(await treeData.getTreeMilestones("member", "tree"))
+      .find((event) => event.id === "tree-birthday:stored-milestone");
+    assert.equal(englishStored.title, "Member Birthday");
+    await db.query("DELETE FROM notifications WHERE id = $1", [storedUnread.id]);
+    await db.exec("DELETE FROM family_tree_milestones WHERE id = 'stored-milestone'");
+    const memberCalendar = await data.getCalendarEvents("member", "tree");
+    assert.equal(memberCalendar.find((event) => event.id === "birthday:owner").title, "Owner Birthday");
+    await db.exec("UPDATE users SET preferred_language = 'en' WHERE id = 'owner'");
     assert.equal((await activity.getUnreadFamilyFeedActivity("member")).length, 0);
     assert.deepEqual(Array.from((await activity.getUnreadFamilyFeedActivity("other")), (item) => item.message).sort(),
       ["Other family", "Owner Birthday"]);
@@ -167,6 +218,7 @@ test("delivery activity is atomic, recipient-only, read at its native location, 
     const lives = load("app/actions/connected-lives.ts", {
       "node:crypto": crypto, "next/cache": { revalidatePath() {} }, "@/lib/auth": auth,
       "@/lib/db": { getSql: () => sql }, "@/lib/connected-lives": {},
+      "@/lib/locales/connected-lives-links": load("lib/locales/connected-lives-links.ts", {}),
     });
     await lives.markLivesNotificationViewed("connection");
     assert.equal((await db.query("SELECT read_at FROM notifications WHERE id = 'connection'")).rows[0].read_at, null);
@@ -280,6 +332,18 @@ test("family activity is per viewer, rechecks access, and clears only the viewed
     assert.equal((await activity.getUnreadFamilyFeedActivity("outsider")).length, 0);
     assert.doesNotMatch(JSON.stringify(unread), /secret|Family moment|Hello|Update/);
     const shoutout = unread.find((item) => item.type === "family_shout_out");
+    assert.equal(shoutout.actorName, "owner");
+    assert.equal(shoutout.actorNameIsFallback, false);
+    await db.query("UPDATE notifications SET actor_user_id = NULL WHERE id = $1", [shoutout.id]);
+    const unknownActor = (await activity.getUnreadFamilyFeedActivity("member")).find((item) => item.id === shoutout.id);
+    assert.equal(unknownActor.actorName, "Someone");
+    assert.equal(unknownActor.actorNameIsFallback, true);
+    await db.query("UPDATE users SET display_name = 'Someone' WHERE id = 'owner'");
+    await db.query("UPDATE notifications SET actor_user_id = 'owner' WHERE id = $1", [shoutout.id]);
+    const namedSomeone = (await activity.getUnreadFamilyFeedActivity("member")).find((item) => item.id === shoutout.id);
+    assert.equal(namedSomeone.actorName, "Someone");
+    assert.equal(namedSomeone.actorNameIsFallback, false);
+    await db.query("UPDATE users SET display_name = 'owner' WHERE id = 'owner'");
     user = { id: "outsider" };
     await actions.markFamilyFeedActivityRead(shoutout.id);
     assert.equal((await activity.getUnreadFamilyFeedActivity("member")).length, 3);
@@ -301,8 +365,9 @@ test("family activity is per viewer, rechecks access, and clears only the viewed
     assert.equal((await activity.getUnreadFamilyFeedActivity("member")).length, 1);
     const lives = load("app/actions/connected-lives.ts", {
       "node:crypto": crypto, "next/cache": { revalidatePath() {} },
-      "@/lib/auth": { requireUser: async () => ({ ...user, displayName: user.id }) },
+      "@/lib/auth": { requireUser: async () => ({ ...user, displayName: user.id, preferredLanguage: "en" }) },
       "@/lib/db": { getSql: () => sql }, "@/lib/connected-lives": { isRelationshipType: () => true },
+      "@/lib/locales/connected-lives-links": load("lib/locales/connected-lives-links.ts", {}),
     });
     user = { id: "owner" };
     assert.equal((await lives.sendConnectedLivesRequest("member")).status, "sent");

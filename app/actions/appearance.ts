@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { membershipPlans } from "@/lib/membership-plans";
 import { isSiteTheme, type SiteTheme } from "@/lib/site-themes";
+import { appearanceMessages } from "@/lib/locales/appearance";
 
 export type AppearanceResult = { error?: string; success?: string; savedTheme?: SiteTheme };
 
@@ -13,8 +14,9 @@ export async function saveSiteTheme(
   formData: FormData,
 ): Promise<AppearanceResult> {
   const user = await requireUser();
+  const messages = appearanceMessages[user.preferredLanguage];
   const theme = formData.get("theme");
-  if (!isSiteTheme(theme)) return { error: "Choose a valid site theme." };
+  if (!isSiteTheme(theme)) return { error: messages.invalid };
 
   const sql = getSql();
   const updatedAt = new Date().toISOString();
@@ -37,9 +39,9 @@ export async function saveSiteTheme(
         RETURNING id
       `;
   if (!updated && process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true") {
-    return { error: "This theme is not available for your membership, or your profile could not be found." };
+    return { error: messages.unavailable };
   }
-  if (!updated) return { error: "Your profile could not be found. Please sign in again." };
+  if (!updated) return { error: messages.missing };
   revalidatePath("/", "layout");
-  return { success: "Your site theme has been saved.", savedTheme: theme };
+  return { success: messages.saved, savedTheme: theme };
 }

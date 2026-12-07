@@ -21,11 +21,13 @@ function loadModule(relativePath, dependencies = {}, globals = {}) {
   vm.runInNewContext(compiled, {
     exports, Date, ...globals,
     require: (name) => {
+      if (name === "@/lib/locales/connected-lives-links") return loadModule("lib/locales/connected-lives-links.ts");
+      if (name === "@/lib/request-language") return dependencies[name] ?? { getRequestLanguage: async () => "en" };
       if (name === "@/app/family-feed" && !(name in dependencies)) return {
         default: () => React.createElement("button", null, "Family Feed™"),
-        FamilyFeedLink: ({ treeId, bulletinId, className }) => React.createElement("a", {
+        FamilyFeedLink: ({ treeId, bulletinId, className, label }) => React.createElement("a", {
           href: `/family-calendar?tree=${encodeURIComponent(treeId)}#bulletin-${encodeURIComponent(bulletinId)}`, className,
-        }, "View Shout-Out"),
+        }, label),
       };
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -61,6 +63,52 @@ test("relationship editor requires confirmation before removing a connection", (
   assert.match(html, /Edit relationship[\s\S]*Remove Connection[\s\S]*<dialog/);
   assert.match(html, /Existing memories and accounts will remain preserved\. Only the Connected Lives™ relationship will be removed\./);
   assert.match(html, /<dialog[\s\S]*name="connectionId" value="connection"[\s\S]*Cancel[\s\S]*Remove Connection/);
+});
+
+test("Connected Lives request, relationship, and tag controls localize in Spanish", () => {
+  const options = loadModule("app/connected-lives/relationship-options.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "@/lib/connected-lives": relationships,
+  }).default;
+  const optionHtml = renderToStaticMarkup(React.createElement(options, { language: "es" }));
+  assert.match(optionHtml, /¿Qué relación tienes con esta persona\?/);
+  assert.match(optionHtml, /Madre o padre/);
+  assert.match(optionHtml, /Ambas personas pueden editar esta relación/);
+
+  const actions = {
+    updateConnectedLivesRelationship: async () => ({}), removeConnectedLife: async () => ({}),
+    respondToConnectedLivesRequest: async () => ({}), addConnectedLifeTag: async () => ({}),
+    removeConnectedLifeTag: async () => ({}),
+  };
+  const response = loadModule("app/connected-lives/connection-response.tsx", {
+    react: React, "react/jsx-runtime": jsxRuntime, "@/app/actions/connected-lives": actions,
+    "./relationship-options": { default: () => null },
+  }).default;
+  const responseHtml = renderToStaticMarkup(React.createElement(response, { requestId: "request", language: "es" }));
+  assert.match(responseHtml, /Aceptar/);
+  assert.match(responseHtml, /Rechazar/);
+
+  const editor = loadModule("app/connected-lives/relationship-editor.tsx", {
+    react: React, "react/jsx-runtime": jsxRuntime, "@/app/actions/connected-lives": actions,
+    "./relationship-options": { default: () => null },
+  }).default;
+  const editorHtml = renderToStaticMarkup(React.createElement(editor, {
+    connectionId: "connection", relationshipType: "family", language: "es",
+  }));
+  assert.match(editorHtml, /Editar relación/);
+  assert.match(editorHtml, /¿Eliminar conexión\?/);
+  assert.match(editorHtml, /Los recuerdos y las cuentas existentes se conservarán/);
+
+  const tags = loadModule("app/connected-lives/shared-tags.tsx", {
+    react: React, "react/jsx-runtime": jsxRuntime, "@/app/actions/connected-lives": actions,
+  }).default;
+  const tagsHtml = renderToStaticMarkup(React.createElement(tags, {
+    connectionId: "connection", personId: "person", viewerId: "viewer", name: "Ana",
+    personTags: [], ownTags: [], language: "es",
+  }));
+  assert.match(tagsHtml, /Administrar etiquetas compartidas/);
+  assert.match(tagsHtml, /Etiquetas sobre Ana/);
+  assert.match(tagsHtml, /Añadir etiqueta/);
 });
 
 test("removal dialog opens and cancels without submitting, and cannot close while pending", () => {
@@ -184,7 +232,7 @@ test(`removing a connection preserves delivered memories and rejects outsiders (
     const actions = loadModule("app/actions/connected-lives.ts", {
       "node:crypto": { randomUUID: () => crypto.randomUUID() },
       "next/cache": { revalidatePath: () => {} },
-      "@/lib/auth": { requireUser: async () => ({ id: userId, displayName: userId }) },
+      "@/lib/auth": { requireUser: async () => ({ id: userId, displayName: userId, preferredLanguage: "en" }) },
       "@/lib/db": { getSql: () => sql },
       "@/lib/connected-lives": relationships,
     });
@@ -297,10 +345,10 @@ test("directory toggles between grid and compact list without losing filters or 
     { id: "a", personId: "hidden", displayName: "Amy", relationshipType: "close_friend",
       acceptedAt: null, profilePhoto: null, profileVisible: false, birthYear: null, personTags: [], ownTags: [] },
   ];
-  const render = () => {
+  const render = (language = "en") => {
     stateIndex = 0;
     controls = [];
-    return renderToStaticMarkup(React.createElement(component, { connections, viewerId: "viewer" }));
+    return renderToStaticMarkup(React.createElement(component, { connections, viewerId: "viewer", language }));
   };
   const toggle = (name) => controls.find((control) => control.elementType === "button" && control.children === name);
   let html = render();
@@ -337,6 +385,14 @@ test("directory toggles between grid and compact list without losing filters or 
   assert.match(html, /Zoe/);
   assert.doesNotMatch(html, /Amy/);
   assert.match(html, /Edit relationship/);
+  states[0] = "";
+  const spanish = render("es");
+  assert.match(spanish, /Directorio de Connected Lives/);
+  assert.match(spanish, /Buscar conexiones/);
+  assert.match(spanish, /Madre o padre/);
+  assert.match(spanish, /Conectados desde el 2 de enero de 2025/);
+  states[0] = "no match";
+  assert.match(render("es"), /Ninguna conexión coincide con estos filtros/);
 });
 
 function loadDashboard(data, founder = false, familyActivity = [], bulletins = [], preview = {}) {
@@ -347,9 +403,12 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
     "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) },
     "@/lib/auth": { requireUser: async () => {
       if (preview.unauthenticated) throw new Error("Not authenticated");
-      return { id: "owner", firstName: "Owner" };
+      return { id: "owner", firstName: "Owner", preferredLanguage: preview.language ?? "en" };
     } },
     "@/lib/admin": { isFounder: () => founder },
+    "@/lib/locales/dashboard-links": loadModule("lib/locales/dashboard-links.ts"),
+    "@/lib/locales/dashboard": loadModule("lib/locales/dashboard.ts"),
+    "@/lib/request-language": { getRequestLanguage: async () => preview.language ?? "en" },
     "@/lib/account-data": { getDashboardData: async () => data },
     "@/lib/birthday-reminder": { shouldRemindAboutBirthday: async () => Boolean(preview.birthdayReminder) },
     "@/app/actions/birthday-reminder": { dismissBirthdayReminder: async () => {} },
@@ -385,11 +444,14 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
       react: React, "react/jsx-runtime": jsxRuntime,
       "next/navigation": { useRouter: () => ({ refresh() {} }) },
       "@/app/actions/recent-activity": { clearRecentActivity: async () => {} },
+      "@/lib/locales/dashboard": loadModule("lib/locales/dashboard.ts"),
     }),
     "./signup-welcome": { default: () => null },
     "./frequent-visits": { default: () => null },
-  }).default;
-  return () => page({ searchParams: Promise.resolve({}) });
+  });
+  const render = () => page.default({ searchParams: Promise.resolve({}) });
+  render.generateMetadata = page.generateMetadata;
+  return render;
 }
 
 test("birthday reminder is optional and provides a dismissal and profile link", async () => {
@@ -400,6 +462,29 @@ test("birthday reminder is optional and provides a dismissal and profile link", 
   assert.match(html, /Help everyone celebrate your special day/);
   assert.match(html, /href="\/my-profile\/setup"[^>]*>Add Birthday/);
   assert.match(html, /Remind Me Later/);
+});
+
+test("dashboard localizes Spanish activity, reminders and owner controls", async () => {
+  const data = { counts: { sharedMoments: 0, personalMoments: 0, connectedLives: 0, newLivesRequests: 2,
+    futureMomentMakers: 0, drafts: 0 }, recentActivity: [] };
+  const moments = [{ id: "m", authorName: "Jane", createdAt: "invalid", relativeTime: "Date unavailable",
+    hasVideo: false, hasPhoto: true, hasAudio: false, hasMessage: true }];
+  const bulletins = [{ id: "b", treeId: "tree", authorName: "Luis", createdAt: "2026-01-06T00:00:00Z" }];
+  const page = loadDashboard(data, false, moments, bulletins, {
+    language: "es", birthdayReminder: true, successorEnabled: true, successor: { name: "Alex", valid: false },
+    profile: { displayName: "Owner", bio: "My authored bio", profilePhoto: null, discoverability: "private" },
+  });
+  const html = renderToStaticMarkup(await page());
+  for (const value of ["Mi legado", "Recordatorio de cumpleaños", "Añadir cumpleaños", "Visibilidad del perfil: Oculto",
+    "Nuevo contenido compartido (foto y mensaje) por", "Jane", "Fecha no disponible", "Nuevo mensaje familiar de",
+    "2 solicitudes nuevas", "Acciones rápidas", "Tus momentos", "Resumen de mi legado", "Actividad reciente",
+    "Elige otro sucesor", "Administrar sucesor", "My authored bio"]) assert.ok(html.includes(value), value);
+  assert.match(html, /aria-label="Ver Momentos personales, 0"/);
+  assert.match(html, /href="\/my-profile\/successor"/);
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.title, /Mi legado/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
 });
 
 test("dashboard omits Legacy Reflection while keeping the welcome and profile links", async () => {
@@ -667,8 +752,10 @@ test("signup welcome links directly to moment creation", () => {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
     "next/navigation": { useSearchParams: () => ({ get: () => "1" }) },
+    "@/lib/locales/dashboard": loadModule("lib/locales/dashboard.ts"),
   }).default;
-  assert.match(renderToStaticMarkup(React.createElement(welcome)), /href="\/create-moment"[^>]*>[\s\S]*?Create A Moment<\/a>/);
+  assert.match(renderToStaticMarkup(React.createElement(welcome, { language: "en" })), /href="\/create-moment"[^>]*>[\s\S]*?Create A Moment<\/a>/);
+  assert.match(renderToStaticMarkup(React.createElement(welcome, { language: "es" })), /Crear un momento/);
 });
 
 test("dashboard places My Profile alongside the other preview cards", async () => {
@@ -685,6 +772,20 @@ test("dashboard places My Profile alongside the other preview cards", async () =
   assert.ok(section);
   assert.match(section, /<h2 id="profile-preview-heading"[^>]*>My Profile<\/h2>/);
   assert.match(section, /href="\/my-profile"[^>]*>View Profile<\/a>/);
+});
+
+test("dashboard links referenced by Spanish Help match their destinations", async () => {
+  const data = { counts: { sharedMoments: 1, personalMoments: 0, connectedLives: 0, newLivesRequests: 0,
+    unreadLivesNotifications: 0, futureMomentMakers: 0, drafts: 0 }, recentActivity: [] };
+  const moments = [{ id: "moment", authorName: "Ana", createdAt: "2026-01-05T00:00:00Z",
+    relativeTime: "Recently", hasVideo: false, hasPhoto: false, hasMessage: true }];
+  const bulletins = [{ id: "note", treeId: "tree", authorName: "Luis", createdAt: "2026-01-06T00:00:00Z", message: "Hola" }];
+  const html = renderToStaticMarkup(await loadDashboard(data, false, moments, bulletins, { language: "es" })());
+  assert.match(html, /href="\/create-moment"[^>]*>Crear momento<\/a>/);
+  assert.match(html, /href="\/my-profile"[^>]*>Ver perfil<\/a>/);
+  assert.match(html, /href="\/moments"[^>]*>Momentos compartidos<\/a>/);
+  assert.match(html, /aria-label="Ver el momento de Ana"[^>]*>Ver momento<\/a>/);
+  assert.match(html, /href="\/family-calendar\?tree=tree#bulletin-note"[^>]*>Ver mensaje familiar<\/a>/);
 });
 
 test("dashboard omits the future-maker section while retaining its count and link", async () => {
@@ -754,21 +855,25 @@ test("pending incoming requests are highlighted above the directory with visible
     { id: "sent", status: "pending", requesterId: "owner", recipientId: "other", displayName: "Other" },
     { id: "accepted", status: "accepted", requesterId: "owner", recipientId: "friend", displayName: "Friend" },
   ];
-  const page = loadModule("app/connected-lives/page.tsx", {
+  let language = "en";
+  const pageModule = loadModule("app/connected-lives/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: language }) },
+    "@/lib/request-language": { getRequestLanguage: async () => language },
     "@/lib/db": { getSql: () => async (strings) => {
       const query = strings.join("?");
       if (query.includes("FROM connected_lives AS cl")) return rows;
-      if (query.includes("FROM notifications")) return [{ id: "notification", message: "New update", type: "request", readAt: null }];
+      if (query.includes("FROM notifications")) return [{ id: "notification", actorName: "Sender", type: "connected_lives_request", readAt: null }];
       return [];
     } },
     "@/lib/connected-lives": relationships,
     "@/app/viewed-family-activity": { default: ({ children }) => children },
     "./connection-response": { default: response },
-    "./directory": { default: ({ connections }) => React.createElement("section", { id: "directory" }, `Directory: ${connections.length} existing connections`) },
-  }).default;
+    "./directory": { default: ({ connections, language }) => React.createElement("section", { id: "directory" },
+      language === "es" ? "Directorio de Connected Lives" : `Directory: ${connections.length} existing connections`) },
+  });
+  const page = pageModule.default;
   const html = renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) }));
   const section = html.match(/<section[^>]*aria-labelledby="requests-heading"[\s\S]*?<\/section>/)?.[0];
   assert.ok(section);
@@ -783,11 +888,63 @@ test("pending incoming requests are highlighted above the directory with visible
   assert.ok(html.indexOf('id="directory"') < html.indexOf("Lives Notifications"));
   assert.doesNotMatch(html, /Mark Notifications Read/);
 
+  language = "es";
+  const spanish = renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) }));
+  assert.match(spanish, /Solicitudes de conexión pendientes/);
+  assert.match(spanish, /Encontrar un Moment Maker/);
+  assert.match(spanish, /Directorio de Connected Lives/);
+  assert.match(spanish, /Sender quiere conectar contigo/);
+  assert.match((await pageModule.generateMetadata()).description, /Administra tus conexiones/);
+
   rows.splice(0, 2);
+  language = "en";
   const withoutIncoming = renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) }));
   assert.doesNotMatch(withoutIncoming, /requests-heading|Pending Connection Requests|You do not have any requests to review/);
   assert.match(withoutIncoming, /Directory: 1 existing connections/);
   assert.match(withoutIncoming, /Requests Sent/);
+});
+
+test("connection request control and action use the account language", async () => {
+  const component = loadModule("app/moment-maker/[id]/connection-request-button.tsx", {
+    react: React,
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
+    "@/app/actions/connected-lives": { sendConnectedLivesRequest: async () => ({}) },
+  }).default;
+  for (const [status, expected] of [
+    ["none", /Añadir a Connected Lives™/], ["sent", /Solicitud enviada/],
+    ["received", /Solicitud recibida · Revisar/], ["connected", /Conectados/],
+  ]) {
+    assert.match(renderToStaticMarkup(React.createElement(component, {
+      profileUserId: "other", initialStatus: status, language: "es",
+    })), expected);
+  }
+  assert.match(renderToStaticMarkup(React.createElement(component, {
+    profileUserId: "other", initialStatus: "none", language: "en",
+  })), /Add To Connected Lives™/);
+
+  let status = "sent";
+  let exists = true;
+  const actions = loadModule("app/actions/connected-lives.ts", {
+    "node:crypto": { randomUUID: () => "id" },
+    "next/cache": { revalidatePath: () => {} },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", displayName: "Owner", preferredLanguage: "es" }) },
+    "@/lib/db": { getSql: () => async (strings) => strings.join("?").includes("FROM users")
+      ? (exists ? [{ displayName: "Other" }] : []) : [{ status }] },
+    "@/lib/connected-lives": relationships,
+  });
+  assert.equal((await actions.sendConnectedLivesRequest("")).error, "No se encontró este perfil de Moment Maker.");
+  assert.equal((await actions.sendConnectedLivesRequest("owner")).error, "No puedes añadir tu propio perfil a Connected Lives™.");
+  exists = false;
+  assert.match((await actions.sendConnectedLivesRequest("other")).error, /no está disponible/);
+  exists = true;
+  assert.equal((await actions.sendConnectedLivesRequest("other")).message, "Se envió la solicitud de Connected Lives™.");
+  status = "connected";
+  assert.equal((await actions.sendConnectedLivesRequest("other")).message, "Ya están conectados.");
+  status = "received";
+  assert.match((await actions.sendConnectedLivesRequest("other")).message, /ya te ha enviado/);
+  status = "none";
+  assert.match((await actions.sendConnectedLivesRequest("other")).error, /No se pudo enviar/);
 });
 
 test("connected lives lists owned future-maker records with distinct routes", async () => {
@@ -807,7 +964,7 @@ test("connected lives lists owned future-maker records with distinct routes", as
   const page = loadModule("app/connected-lives/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
     "@/lib/db": { getSql: () => sql },
     "@/lib/connected-lives": relationships,
     "@/app/viewed-family-activity": { default: ({ children }) => children },
@@ -886,7 +1043,7 @@ test("migration, shared tags, privacy and future-record authorization in disposa
     const deps = {
       "node:crypto": { randomUUID: () => `generated-${++sequence}` },
       "next/cache": { revalidatePath: () => {} },
-      "@/lib/auth": { requireUser: async () => ({ id: currentUser, displayName: currentUser }) },
+      "@/lib/auth": { requireUser: async () => ({ id: currentUser, displayName: currentUser, preferredLanguage: "en" }) },
       "@/lib/db": { getSql: () => sql },
       "@/lib/connected-lives": relationships,
     };
@@ -960,6 +1117,8 @@ test("migration, shared tags, privacy and future-record authorization in disposa
       "next/navigation": { notFound: () => { throw new Error("not found"); } },
       "@/lib/auth": deps["@/lib/auth"], "@/lib/db": deps["@/lib/db"],
       "@/lib/moment-card-style": loadModule("lib/moment-card-style.ts", {}),
+      "@/lib/request-language": { getRequestLanguage: async () => "en" },
+      "@/lib/locales/future-record": loadModule("lib/locales/future-record.ts"),
     };
     const futurePage = loadModule("app/future-moment-maker/[id]/page.tsx", futureDeps).default;
     assert.match(renderToStaticMarkup(await futurePage({ params: Promise.resolve({ id: "future" }) })), /Future Person/);

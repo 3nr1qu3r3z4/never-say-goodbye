@@ -6,14 +6,16 @@ import { getSql } from "@/lib/db";
 import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 import { startPages, type StartPage } from "@/lib/start-page";
 import { getTranslations } from "@/lib/translations";
+import { getRequestLanguage } from "@/lib/request-language";
+import { legacyControlsMessages } from "@/lib/locales/legacy-controls";
+import { metadataMessages } from "@/lib/locales/metadata";
 import LanguageSettings from "../language-settings";
 import LegacyControlsSaveNotice from "./save-notice";
 
-export const metadata: Metadata = {
-  title: "Legacy Controls™ | Never Say Goodbye",
-  description:
-    "Choose who can find your Moment Maker profile, what they can see, and who can contribute to your story.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = metadataMessages[await getRequestLanguage()].legacyControls;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 export const instant = false;
 
@@ -89,6 +91,7 @@ export default async function LegacyControlsPage({
   searchParams: Promise<{ saved?: string }>;
 }) {
   const user = await requireUser();
+  const messages = legacyControlsMessages[user.preferredLanguage];
   const sql = getSql();
   const [settings] = (await sql`
     SELECT
@@ -126,42 +129,43 @@ export default async function LegacyControlsPage({
         action={saveLegacyControls}
         className="relative mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-12"
       >
+        <input type="hidden" name="messageLanguage" value={user.preferredLanguage} />
         <Link
           href="/dashboard"
           className="text-xs font-medium uppercase tracking-[0.2em] text-slate-400 transition hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
         >
-          My Legacy
+          {messages.myLegacy}
         </Link>
 
         <header className="mx-auto mt-12 max-w-2xl text-center sm:mt-16">
           <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-            Your story, your choices
+            {messages.eyebrow}
           </p>
           <h1 className="mt-4 font-serif text-4xl leading-tight tracking-tight text-white sm:text-5xl">
             Legacy Controls™
           </h1>
           <p className="mx-auto mt-5 max-w-xl leading-7 text-slate-400 sm:text-lg sm:leading-8">
-            Shape what you share and who helps your family story grow.
+            {messages.intro}
           </p>
         </header>
 
         <div className="mx-auto mt-10 max-w-3xl space-y-5 sm:mt-12">
           <p className="rounded-xl border border-[color:var(--nsg-accent)]/20 bg-[color:var(--nsg-accent)]/[0.05] px-4 py-3 text-sm leading-6 text-slate-400">
-            Your visibility and contribution choices are saved to your Moment Maker account.
+            {messages.savedToAccount}
           </p>
           {saved === "1" && (
-            <LegacyControlsSaveNotice />
+            <LegacyControlsSaveNotice message={messages.saved} />
           )}
 
           <section aria-labelledby="start-page-heading" className={cardClassName}>
             <h2 id="start-page-heading" className="font-serif text-xl text-white sm:text-2xl">
-              Default Start Page
+              {messages.startHeading}
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-400">
-              Choose where you go after signing in. This does not change who can see your content.
+              {messages.startIntro}
             </p>
             <label htmlFor="default-start-page" className="mt-5 block text-sm font-semibold text-[color:var(--nsg-accent-light)]">
-              Start page
+              {messages.startLabel}
             </label>
             <select
               id="default-start-page"
@@ -173,28 +177,28 @@ export default async function LegacyControlsPage({
             </select>
             {!momentsForUsEnabled() && (
               <p className="mt-2 text-sm leading-6 text-slate-400">
-                Moments for Us™ is not available yet. Until it is available, that choice opens My Legacy™.
+                {messages.startUnavailable}
               </p>
             )}
           </section>
 
           <section aria-labelledby="discoverability-heading" className={cardClassName}>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--nsg-accent)]">
-              Can people find me?
+              {messages.discoverQuestion}
             </p>
             <h2
               id="discoverability-heading"
               className="mt-2 font-serif text-xl text-white sm:text-2xl"
             >
-              👁 Discoverability
+              {messages.discoverHeading}
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-400">
-              Control whether other people can find your Moment Maker profile.
+              {messages.discoverIntro}
             </p>
 
             <fieldset className="mt-5 space-y-3">
               <legend className="mb-3 text-sm font-semibold text-[color:var(--nsg-accent-light)]">
-                Profile Visibility
+                {messages.visibility}
               </legend>
               <label className={optionClassName}>
                 <input
@@ -205,9 +209,9 @@ export default async function LegacyControlsPage({
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                 />
                 <span>
-                  <span className="block font-medium">Private</span>
+                  <span className="block font-medium">{messages.privateLabel}</span>
                   <span className="mt-1 block leading-6 text-slate-400">
-                    Only approved connections can find me.
+                    {messages.privateDescription}
                   </span>
                 </span>
               </label>
@@ -220,10 +224,9 @@ export default async function LegacyControlsPage({
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                 />
                 <span>
-                  <span className="block font-medium">Searchable Only</span>
+                  <span className="block font-medium">{messages.searchableLabel}</span>
                   <span className="mt-1 block leading-6 text-slate-400">
-                    People may find my profile, but access to my content depends
-                    on my visibility settings.
+                    {messages.searchableDescription}
                   </span>
                 </span>
               </label>
@@ -236,10 +239,9 @@ export default async function LegacyControlsPage({
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                 />
                 <span>
-                  <span className="block font-medium">Public</span>
+                  <span className="block font-medium">{messages.publicLabel}</span>
                   <span className="mt-1 block leading-6 text-slate-400">
-                    People may find my profile and view content I have chosen
-                    to make public.
+                    {messages.publicDescription}
                   </span>
                 </span>
               </label>
@@ -249,8 +251,8 @@ export default async function LegacyControlsPage({
               <ToggleSetting
                 id="feature-profile"
                 name="featured"
-                title="Feature my profile in This Week's Moment Makers™"
-                description="Allow my profile to appear in featured Moment Maker listings throughout the platform."
+                title={messages.featureTitle}
+                description={messages.featureDescription}
                 defaultChecked={settings?.featured ?? false}
               />
             </div>
@@ -258,47 +260,47 @@ export default async function LegacyControlsPage({
 
           <section aria-labelledby="public-access-heading" className={cardClassName}>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--nsg-accent)]">
-              What can people see?
+              {messages.accessQuestion}
             </p>
             <h2
               id="public-access-heading"
               className="mt-2 font-serif text-xl text-white sm:text-2xl"
             >
-              🔓 Public Access
+              {messages.accessHeading}
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-400">
-              Choose what visitors can see after finding your profile.
+              {messages.accessIntro}
             </p>
 
             <div className="mt-5 space-y-3">
               <ToggleSetting
                 id="public-profile-photo"
                 name="publicProfilePhoto"
-                title="Profile Photo"
+                title={messages.photo}
                 defaultChecked={settings?.publicProfilePhoto ?? true}
               />
               <ToggleSetting
                 id="public-profile-bio"
                 name="publicProfileBio"
-                title="Bio"
+                title={messages.bio}
                 defaultChecked={settings?.publicProfileBio ?? true}
               />
               <ToggleSetting
                 id="public-birthplace"
                 name="publicBirthplace"
-                title="Show Birthplace"
+                title={messages.birthplace}
                 defaultChecked={settings?.publicBirthplace ?? false}
               />
               <ToggleSetting
                 id="public-location"
                 name="publicLocation"
-                title="Show Current Location"
+                title={messages.location}
                 defaultChecked={settings?.publicLocation ?? true}
               />
               <ToggleSetting
                 id="public-shared-moments"
                 name="publicSharedMoments"
-                title="Shared Moments"
+                title={messages.sharedMoments}
                 defaultChecked={settings?.publicSharedMoments ?? true}
               />
               <ToggleSetting
@@ -322,14 +324,14 @@ export default async function LegacyControlsPage({
               <ToggleSetting
                 id="public-personal-moments"
                 name="publicPersonalMoments"
-                title="Personal Moments"
+                title={messages.personalMoments}
                 defaultChecked={settings?.publicPersonalMoments ?? false}
               />
               <ToggleSetting
                 id="private-moment-access-requests"
                 name="privateMomentAccessRequests"
-                title="Allow visitors to request access to private moments"
-                description="Visitors may request permission to view moments that are not publicly visible."
+                title={messages.accessRequest}
+                description={messages.accessRequestDescription}
                 defaultChecked={settings?.privateMomentAccessRequests ?? true}
               />
             </div>
@@ -340,21 +342,21 @@ export default async function LegacyControlsPage({
             className={cardClassName}
           >
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--nsg-accent)]">
-              Who can contribute?
+              {messages.contributeQuestion}
             </p>
             <h2
               id="family-contributors-heading"
               className="mt-2 font-serif text-xl text-white sm:text-2xl"
             >
-              🌳 Family &amp; Contributors
+              {messages.contributeHeading}
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-400">
-              Control who helps build and manage your story.
+              {messages.contributeIntro}
             </p>
 
             <fieldset className="mt-5 space-y-3">
               <legend className="mb-3 text-sm font-semibold text-[color:var(--nsg-accent-light)]">
-                Who can make changes to my Legacy Tree™?
+                {messages.treeQuestion}
               </legend>
               <label className={optionClassName}>
                 <input
@@ -365,13 +367,9 @@ export default async function LegacyControlsPage({
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                 />
                 <span>
-                  <span className="block font-medium">Only Me</span>
+                  <span className="block font-medium">{messages.onlyMe}</span>
                   <span className="mt-1 block leading-6 text-slate-400">
-                    Only you may modify your Legacy Tree™. Family members and
-                    Connected Lives™ may still submit relationship requests and
-                    explain how they are related, but those requests will remain
-                    pending until you approve them. No one will be added to your
-                    Legacy Tree™ automatically.
+                    {messages.onlyMeDescription}
                   </span>
                 </span>
               </label>
@@ -384,10 +382,9 @@ export default async function LegacyControlsPage({
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                 />
                 <span>
-                  <span className="block font-medium">Approved Contributors</span>
+                  <span className="block font-medium">{messages.approved}</span>
                   <span className="mt-1 block leading-6 text-slate-400">
-                    Approved contributors may help manage and update your
-                    Legacy Tree™.
+                    {messages.approvedDescription}
                   </span>
                 </span>
               </label>
@@ -402,8 +399,7 @@ export default async function LegacyControlsPage({
                 <span>
                   <span className="block font-medium">Connected Lives™</span>
                   <span className="mt-1 block leading-6 text-slate-400">
-                    Connected Lives™ may help manage and update your Legacy
-                    Tree™.
+                    {messages.connectedDescription}
                   </span>
                 </span>
               </label>
@@ -417,19 +413,19 @@ export default async function LegacyControlsPage({
                 <ToggleSetting
                   id="family-contributions"
                   name="familyContributions"
-                  title="Allow family members to contribute moments"
+                  title={messages.familyContributions}
                   defaultChecked={settings?.familyContributions ?? true}
                 />
                 <ToggleSetting
                   id="connected-life-contributions"
                   name="connectedLifeContributions"
-                  title="Allow Connected Lives™ to contribute moments"
+                  title={messages.connectedContributions}
                   defaultChecked={settings?.connectedLifeContributions ?? true}
                 />
                 <ToggleSetting
                   id="require-moment-approval"
                   name="requireMomentApproval"
-                  title="Require approval before moments are added"
+                  title={messages.requireApproval}
                   defaultChecked={settings?.requireMomentApproval ?? true}
                 />
               </div>
@@ -437,17 +433,16 @@ export default async function LegacyControlsPage({
 
             <div className="mt-7 rounded-xl border border-[color:var(--nsg-accent)]/25 bg-white/[0.02] p-4 sm:p-5">
               <h3 className="font-serif text-lg text-white">
-                🤝 Merge Moment Makers™
+                {messages.mergeHeading}
               </h3>
               <p className="mt-2 text-sm leading-6 text-slate-400">
-                A future option to combine two Moment Makers into a shared Legacy Tree™.
-                This feature is not available yet.
+                {messages.mergeDescription}
               </p>
               <button
                 type="button"
                 className="mt-4 inline-flex min-h-11 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 px-5 py-2.5 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:border-[color:var(--nsg-accent)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
               >
-                Merge Legacy Trees
+                {messages.mergeButton}
               </button>
             </div>
           </section>
@@ -456,7 +451,7 @@ export default async function LegacyControlsPage({
             type="submit"
             className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-[color:var(--nsg-accent)] px-7 py-3 text-sm font-semibold text-[color:var(--nsg-background)] shadow-lg shadow-[color:var(--nsg-accent)]/10 transition hover:bg-[color:var(--nsg-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
           >
-            Save Legacy Controls™
+            {messages.saveButton}
           </button>
 
           <section
@@ -467,16 +462,16 @@ export default async function LegacyControlsPage({
               id="profile-preview-heading"
               className="font-serif text-xl text-white sm:text-2xl"
             >
-              👁 Preview My Public Profile
+              {messages.previewHeading}
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-400">
-              See your profile exactly as visitors will see it.
+              {messages.previewDescription}
             </p>
             <Link
               href="/my-profile/preview"
               className="mt-5 inline-flex min-h-12 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:border-[color:var(--nsg-accent)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
             >
-              Preview My Profile
+              {messages.previewButton}
             </Link>
           </section>
         </div>

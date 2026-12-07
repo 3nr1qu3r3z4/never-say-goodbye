@@ -8,6 +8,7 @@ import PasswordInput from "@/app/password-input";
 import { membershipPlans, membershipPrice } from "@/lib/membership-plans";
 import type { Language } from "@/lib/language";
 import { signupMessages } from "@/lib/locales/signup";
+import { authMessages } from "@/lib/locales/auth";
 
 const inputClassName =
   "min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
@@ -20,6 +21,7 @@ const displayOptions = [
 
 export default function SignupForm({ checkoutEnabled, language }: { checkoutEnabled: boolean; language: Language }) {
   const messages = signupMessages[language];
+  const errors = authMessages[language].errors;
   const [formState, formAction, isPending] = useActionState(signupAction, {});
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
@@ -102,6 +104,8 @@ export default function SignupForm({ checkoutEnabled, language }: { checkoutEnab
                   type="text"
                   autoComplete="given-name"
                   required
+                  onInvalid={(event) => event.currentTarget.setCustomValidity(errors.name)}
+                  onInput={(event) => event.currentTarget.setCustomValidity("")}
                   value={firstName}
                   onChange={(event) => setFirstName(event.target.value)}
                   className={inputClassName}
@@ -120,6 +124,8 @@ export default function SignupForm({ checkoutEnabled, language }: { checkoutEnab
                   type="text"
                   autoComplete="family-name"
                   required
+                  onInvalid={(event) => event.currentTarget.setCustomValidity(errors.name)}
+                  onInput={(event) => event.currentTarget.setCustomValidity("")}
                   value={lastName}
                   onChange={(event) => setLastName(event.target.value)}
                   className={inputClassName}
@@ -141,6 +147,8 @@ export default function SignupForm({ checkoutEnabled, language }: { checkoutEnab
                   maxLength={40}
                   pattern="[A-Za-z0-9_]{3,40}"
                   required
+                  onInvalid={(event) => event.currentTarget.setCustomValidity(errors.username)}
+                  onInput={(event) => event.currentTarget.setCustomValidity("")}
                   className={inputClassName}
                 />
                 <p className="mt-2 text-xs text-slate-400">
@@ -159,8 +167,10 @@ export default function SignupForm({ checkoutEnabled, language }: { checkoutEnab
                   name="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="you@example.com"
+                  placeholder={messages.emailPlaceholder}
                   required
+                  onInvalid={(event) => event.currentTarget.setCustomValidity(errors.email)}
+                  onInput={(event) => event.currentTarget.setCustomValidity("")}
                   className={inputClassName}
                 />
               </div>
@@ -172,7 +182,7 @@ export default function SignupForm({ checkoutEnabled, language }: { checkoutEnab
                   {messages.password}
                 </label>
                 <PasswordInput id="password" name="password" visibilityLabel="password" showLabel={messages.showPassword} hideLabel={messages.hidePassword}
-                  autoComplete="new-password" minLength={8} required className={inputClassName} />
+                  autoComplete="new-password" minLength={8} required onInvalid={(event) => event.currentTarget.setCustomValidity(errors.password)} onInput={(event) => event.currentTarget.setCustomValidity("")} className={inputClassName} />
               </div>
               <div>
                 <label
@@ -182,7 +192,7 @@ export default function SignupForm({ checkoutEnabled, language }: { checkoutEnab
                   {messages.confirmPassword}
                 </label>
                 <PasswordInput id="confirm-password" name="confirmPassword" visibilityLabel="confirm password" showLabel={messages.showConfirm} hideLabel={messages.hideConfirm}
-                  autoComplete="new-password" minLength={8} required className={inputClassName} />
+                  autoComplete="new-password" minLength={8} required onInvalid={(event) => event.currentTarget.setCustomValidity(errors.password)} onInput={(event) => event.currentTarget.setCustomValidity("")} className={inputClassName} />
               </div>
             </div>
           </section>
@@ -190,7 +200,7 @@ export default function SignupForm({ checkoutEnabled, language }: { checkoutEnab
           <section aria-labelledby="birthday-heading" className="border-t border-[color:var(--nsg-border)]/10 pt-7">
             <h2 id="birthday-heading" className="font-serif text-xl text-white sm:text-2xl">{messages.birthdayHeading}</h2>
             <label htmlFor="birth-date" className="mt-4 mb-2 block text-sm text-slate-300">{messages.birthday} <span className="text-slate-500">{messages.optional}</span></label>
-            <input id="birth-date" name="birthDate" type="date" min="1000-01-01" autoComplete="bday" className={inputClassName} />
+            <input id="birth-date" name="birthDate" type="date" min="1000-01-01" autoComplete="bday" onInvalid={(event) => event.currentTarget.setCustomValidity(errors.birthday)} onInput={(event) => event.currentTarget.setCustomValidity("")} className={inputClassName} />
             <p className="mt-2 text-sm text-slate-400">{messages.birthdayHint}</p>
           </section>
 
@@ -456,6 +466,8 @@ export default function SignupForm({ checkoutEnabled, language }: { checkoutEnab
                   type="checkbox"
                   name="terms"
                   required
+                  onInvalid={(event) => event.currentTarget.setCustomValidity(errors.agreements)}
+                  onInput={(event) => event.currentTarget.setCustomValidity("")}
                   checked={termsAccepted}
                   onChange={(event) => setTermsAccepted(event.target.checked)}
                   className="mt-1 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
@@ -467,6 +479,8 @@ export default function SignupForm({ checkoutEnabled, language }: { checkoutEnab
                   type="checkbox"
                   name="visibilityAcknowledgment"
                   required
+                  onInvalid={(event) => event.currentTarget.setCustomValidity(errors.agreements)}
+                  onInput={(event) => event.currentTarget.setCustomValidity("")}
                   className="mt-1 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
                 />
                 <span>

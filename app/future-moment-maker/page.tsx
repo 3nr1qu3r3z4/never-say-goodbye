@@ -4,11 +4,10 @@ import { Suspense } from "react";
 import { getRequestLanguage } from "@/lib/request-language";
 import { futureExampleMessages } from "@/lib/locales/future-example";
 
-export const metadata: Metadata = {
-  title: "Future Moment Maker™ | Never Say Goodbye",
-  description:
-    "Explore Debbie Doe's fictional Future Moment Maker™ example.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { metadataTitle: title, metadataDescription: description } = futureExampleMessages[await getRequestLanguage()];
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 export default function FutureMomentMakerPage() {
   return <Suspense fallback={null}><FutureExampleContent /></Suspense>;

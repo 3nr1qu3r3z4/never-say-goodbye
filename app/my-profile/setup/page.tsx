@@ -3,16 +3,20 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import ProfileSetupForm, { type ProfileSetup } from "./profile-setup-form";
+import { getRequestLanguage } from "@/lib/request-language";
+import { profileSetupMessages } from "@/lib/locales/profile-setup";
 
-export const metadata: Metadata = {
-  title: "Edit Profile Setup | Never Say Goodbye",
-  description: "Review and update your profile setup.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const m = profileSetupMessages[await getRequestLanguage()];
+  const title = `${m.title} | Never Say Goodbye`;
+  return { title, description: m.description, openGraph: { title, description: m.description }, twitter: { title, description: m.description } };
+}
 
 export const instant = false;
 
 export default async function ProfileSetupPage() {
   const user = await requireUser();
+  const m = profileSetupMessages[user.preferredLanguage];
   const sql = getSql();
   const [profile] = (await sql`
     SELECT display_name AS "displayName", discoverability,
@@ -36,21 +40,21 @@ export default async function ProfileSetupPage() {
           href="/my-profile"
           className="text-xs font-medium uppercase tracking-[0.2em] text-slate-400 transition hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
         >
-          My Profile
+          {m.profile}
         </Link>
         <header className="mt-10 text-center sm:mt-14">
           <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-            Your story, thoughtfully preserved
+            {m.tagline}
           </p>
           <h1 className="mt-4 font-serif text-4xl text-white sm:text-5xl">
-            Edit Profile Setup
+            {m.title}
           </h1>
           <p className="mx-auto mt-4 max-w-xl leading-7 text-slate-400">
-            Review how you introduce yourself and how others can find you.
+            {m.intro}
           </p>
         </header>
         <section className="mt-9 rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 shadow-2xl shadow-black/20 sm:mt-11 sm:p-9">
-          <ProfileSetupForm profile={profile} />
+          <ProfileSetupForm profile={profile} language={user.preferredLanguage} />
         </section>
       </div>
     </main>

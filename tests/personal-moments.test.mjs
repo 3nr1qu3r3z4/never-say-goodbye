@@ -19,6 +19,9 @@ function load(file, dependencies, env = {}) {
   }).outputText;
   const exports = {};
   vm.runInNewContext(code, { exports, process: { env }, Buffer, Error, Request, Response, Headers, console, require: (name) => {
+    if (name === "@/lib/locales/personal-list" && !(name in dependencies)) return load("lib\\locales\\personal-list.ts", {});
+    if (name === "@/lib/locales/cannot-open-until" && !(name in dependencies)) return load("lib\\locales\\cannot-open-until.ts", {});
+    if (name === "@/lib/request-language" && !(name in dependencies)) return { getRequestLanguage: async () => "en" };
     if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
     return dependencies[name];
   } });
@@ -26,18 +29,69 @@ function load(file, dependencies, env = {}) {
 }
 
 test("Personal Moments list links the whole accessible sent or received card", async () => {
+  let language = "en";
+  let moments = [
+    { id: "sent", title: "Sent", isAuthor: true, recipientName: "Recipient" },
+    { id: "received", title: "Received", isAuthor: false, authorName: "Author" },
+  ];
   const page = load("app\\personal-moments\\page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href, className }) => React.createElement("a", { href, className }, children) },
-    "@/lib/auth": { requireUser: async () => ({ id: "viewer" }) },
-    "@/lib/personal-moments": { getPersonalMoments: async () => [
-      { id: "sent", title: "Sent", isAuthor: true, recipientName: "Recipient" },
-      { id: "received", title: "Received", isAuthor: false, authorName: "Author" },
-    ] },
+    "@/lib/auth": { requireUser: async () => ({ id: "viewer", preferredLanguage: language }) },
+    "@/lib/personal-moments": { getPersonalMoments: async () => moments },
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+    "@/lib/locales/personal-list": load("lib\\locales\\personal-list.ts", {}),
   });
   const html = renderToStaticMarkup(await page.default());
   assert.match(html, /<a href="\/personal-moments\/sent"[^>]*>[\s\S]*?Sent[\s\S]*?For Recipient<\/span><\/a>/);
   assert.match(html, /<a href="\/personal-moments\/received"[^>]*>[\s\S]*?Received[\s\S]*?From Author<\/span><\/a>/);
+  language = "es";
+  const spanish = renderToStaticMarkup(await page.default());
+  assert.match(spanish, /Momentos personales/);
+  assert.match(spanish, /Para Recipient/);
+  assert.match(spanish, /De Author/);
+  const metadata = await page.generateMetadata();
+  assert.equal(metadata.openGraph.title, metadata.title);
+  assert.equal(metadata.twitter.description, metadata.description);
+  assert.match(metadata.title, /Momentos personales/);
+  moments = [];
+  assert.match(renderToStaticMarkup(await page.default()), /Aún no hay momentos personales/);
+});
+
+test("personal detail localizes media and metadata while preserving private content and access", async () => {
+  let allowed = true;
+  let isAuthor = false;
+  let markedIds;
+  const moment = { id: "m", title: "Original title", authorName: "Alex", recipientName: "Sam",
+    story: "Original story", writtenMessage: "Original message", tags: "family",
+    hasPhoto: true, hasVideo: true, hasAudio: true };
+  const page = load("app\\personal-moments\\[id]\\page.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) },
+    "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
+    "next/navigation": { notFound: () => { throw new Error("not found"); } },
+    "@/lib/auth": { requireUser: async () => ({ id: "viewer", preferredLanguage: "es" }) },
+    "@/lib/personal-moments": { getPersonalMoments: async () => allowed ? [{ ...moment, isAuthor }] : [] },
+    "@/lib/family-activity": { getUnreadFamilyFeedActivity: async () => [{ id: "read", type: "personal_moment_received", entityId: "m" }] },
+    "@/app/mark-family-activity-read": { default: ({ notificationIds }) => { markedIds = notificationIds; return null; } },
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+  });
+  const props = { params: Promise.resolve({ id: "m" }) };
+  const html = renderToStaticMarkup(await page.default(props));
+  for (const text of ["Momentos personales", "De Alex", "Original story", "Original message", "Etiquetas: family",
+    "Foto de Original title", "Video de Original title", "Audio de Original title",
+    "Tu navegador no admite la reproducción de video."]) assert.ok(html.includes(text), text);
+  assert.equal(markedIds[0], "read");
+  isAuthor = true;
+  assert.match(renderToStaticMarkup(await page.default(props)), /Para Sam/);
+  assert.equal(markedIds.length, 0);
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.title, /Momento personal/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
+  assert.doesNotMatch(JSON.stringify(metadata), /Original/);
+  allowed = false;
+  await assert.rejects(page.default(props), /not found/);
 });
 
 test("the person selector preserves eligible saved recipients and shows a placeholder for unavailable selections", () => {
@@ -232,13 +286,13 @@ test("personal delivery enforces eligibility, privacy, atomicity and native read
       "@/lib/family-activity": activity,
       "@/app/mark-family-activity-read": { default: ({ notificationIds }) => { markedIds = notificationIds; return null; } },
     });
-    user = { id: "connected" };
+    user = { id: "connected", preferredLanguage: "en" };
     assert.equal((await (await feedRoute.GET()).json()).count, 1);
     const params = Promise.resolve({ id: recipientMoments[0].id });
     const html = renderToStaticMarkup(await page.default({ params }));
     assert.match(html, /PRIVATE STORY/);
     assert.equal(markedIds[0], unread[0].id);
-    user = { id: "outsider" };
+    user = { id: "outsider", preferredLanguage: "en" };
     await assert.rejects(page.default({ params }), /not found/);
     await actions.markFamilyFeedActivityRead(unread[0].id);
     assert.equal((await activity.getUnreadFamilyFeedActivity("connected")).length, 1);
@@ -417,7 +471,7 @@ test("private media delivery, playback, draft preservation and revocation", {
       "@/lib/auth": { requireUser: async () => user }, "@/lib/personal-moments": access,
       "@/lib/family-activity": activity, "@/app/mark-family-activity-read": { default: ({ notificationIds }) => { markedIds = notificationIds; return null; } },
     });
-    user = { id: "recipient" };
+    user = { id: "recipient", preferredLanguage: "en" };
     const html = renderToStaticMarkup(await page.default({ params: Promise.resolve({ id: moment.id }) }));
     for (const kind of ["photo", "audio", "video"]) assert.match(html, new RegExp(`/api/moments/${moment.id}/${kind}`));
     assert.equal(markedIds.length, 1);
@@ -466,7 +520,7 @@ test("private media delivery, playback, draft preservation and revocation", {
     user = { id: "owner" };
     for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind)).status, 200);
     await db.exec("UPDATE connected_lives SET status = 'accepted' WHERE id = 'connection'");
-    user = { id: "recipient" };
+    user = { id: "recipient", preferredLanguage: "en" };
     env.PERSONAL_MOMENT_MEDIA_ENABLED = "false";
     for (const kind of ["photo", "audio", "video"]) assert.equal((await fetch(kind)).status, 200);
     assert.match(renderToStaticMarkup(await page.default({ params: Promise.resolve({ id: moment.id }) })), /Private media/);

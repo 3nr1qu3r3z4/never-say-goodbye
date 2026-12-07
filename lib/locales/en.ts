@@ -6,6 +6,7 @@ export const en = {
     createLegacy: "Create Your Legacy",
     signIn: "Sign In",
     language: "Language",
+    mainNavigation: "Main navigation",
     footerNavigation: "Footer navigation",
     pricing: "Membership plans & pricing",
     help: "Help Center",

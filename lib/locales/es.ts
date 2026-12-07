@@ -8,6 +8,7 @@ export const es: Translation = {
     createLegacy: "Crea tu legado",
     signIn: "Iniciar sesión",
     language: "Idioma",
+    mainNavigation: "Navegación principal",
     footerNavigation: "Navegación del pie de página",
     pricing: "Planes y precios de membresía",
     help: "Centro de ayuda",

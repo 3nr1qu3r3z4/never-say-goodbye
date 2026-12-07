@@ -4,9 +4,14 @@ import { requireUser } from "@/lib/auth";
 import { getMomentsForUs } from "@/lib/moment-access";
 import { getHonoredMemoriesForUs } from "@/lib/moments-for-us";
 import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
+import { getRequestLanguage } from "@/lib/request-language";
+import { scrapbookMessages } from "@/lib/locales/scrapbook";
 import Scrapbook from "./scrapbook";
 
-export const metadata: Metadata = { title: "Moments for Us | Never Say Goodbye" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { metadataTitle: title, metadataDescription: description } = scrapbookMessages[await getRequestLanguage()];
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 export const instant = false;
 
 export default async function MomentsForUsPage() {

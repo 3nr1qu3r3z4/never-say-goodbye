@@ -5,11 +5,12 @@ import WeeklyMomentMakers from "../weekly-moment-makers";
 import HomepageVideo from "../homepage-video";
 import { getRequestLanguage } from "@/lib/request-language";
 import { offersMessages } from "@/lib/locales/offers";
+import { metadataMessages } from "@/lib/locales/metadata";
 
-export const metadata = {
-  title: "What NSG Offers | Never Say Goodbye",
-  description: "Explore the features and examples that help families preserve and share their stories.",
-};
+export async function generateMetadata() {
+  const { title, description } = metadataMessages[await getRequestLanguage()].offers;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 export default function Page() {
   return <Suspense fallback={null}><OffersContent /></Suspense>;

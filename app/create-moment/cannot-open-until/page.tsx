@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
 import { cannotOpenUntilEnabled } from "@/lib/cannot-open-until";
+import { getRequestLanguage } from "@/lib/request-language";
+import { momentEditorMetadata } from "@/lib/locales/moment-editor";
 import MomentEditor from "../moment-editor";
 
-export const metadata: Metadata = {
-  title: "Create A Cannot Open Until™ Moment | Never Say Goodbye",
-  description: "Save a moment for a future date or meaningful milestone.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = momentEditorMetadata[await getRequestLanguage()]["cannot-open-until"];
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 export const instant = false;
 
 export default async function CannotOpenUntilPage() {
   const user = await requireUser();
-  return <MomentEditor kind="cannot-open-until" timeCapsuleEnabled={cannotOpenUntilEnabled(user.id)} accountTimeZone={user.timeZone} />;
+  return <MomentEditor kind="cannot-open-until" timeCapsuleEnabled={cannotOpenUntilEnabled(user.id)} accountTimeZone={user.timeZone} language={user.preferredLanguage} />;
 }

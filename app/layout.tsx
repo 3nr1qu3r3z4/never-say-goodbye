@@ -8,9 +8,11 @@ import AccountActivityTracker from "./account-activity-tracker";
 import CurrentTheme from "./current-theme";
 import GlobalFamilyFeed from "./global-family-feed";
 import AccountTimeZone from "./account-time-zone";
+import { ErrorLanguageProvider } from "./error-language";
 import { getCurrentUser } from "@/lib/auth";
 import { getRequestLanguage } from "@/lib/request-language";
 import { getTranslations, type Translation } from "@/lib/translations";
+import type { Language } from "@/lib/language";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -23,11 +25,12 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Never Say Goodbye",
-  description:
-    "Build it today. Leave it forever. Preserve your presence. Share your moments.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, motto, preserve, share } = getTranslations(await getRequestLanguage()).homepage;
+  return { title, description: `${motto} ${preserve} ${share}` };
+}
+
+export const instant = false;
 
 async function AuthenticatedFamilyFeed() {
   const user = await getCurrentUser();
@@ -36,12 +39,12 @@ async function AuthenticatedFamilyFeed() {
 
 async function InitializeAccountTimeZone() {
   const user = await getCurrentUser();
-  return user && !user.timeZone ? <AccountTimeZone initialize /> : null;
+  return user && !user.timeZone ? <AccountTimeZone initialize language={user.preferredLanguage} /> : null;
 }
 
-function FooterLinks({ messages }: { messages: Translation["navigation"] }) {
+function FooterLinks({ messages, language }: { messages: Translation["navigation"]; language: Language }) {
   return (
-    <nav aria-label={messages.footerNavigation} className="flex flex-wrap justify-center gap-x-6">
+    <nav lang={language} aria-label={messages.footerNavigation} className="flex flex-wrap justify-center gap-x-6">
       <Link href="/pricing" className="inline-flex min-h-11 items-center text-sm text-slate-400 transition hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
         {messages.pricing}
       </Link>
@@ -54,13 +57,14 @@ function FooterLinks({ messages }: { messages: Translation["navigation"] }) {
 
 async function LocalizedFooter() {
   const language = await getRequestLanguage();
-  return <FooterLinks messages={getTranslations(language).navigation} />;
+  return <FooterLinks messages={getTranslations(language).navigation} language={language} />;
 }
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const language = await getRequestLanguage();
   return (
     <html
-      lang="en"
+      lang={language}
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
@@ -69,10 +73,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}><AccountActivityTracker /></Suspense>
         <Suspense fallback={null}><InitializeAccountTimeZone /></Suspense>
         <SiteNavigation />
-        {children}
+        <ErrorLanguageProvider language={language}>{children}</ErrorLanguageProvider>
         <Suspense fallback={null}><AuthenticatedFamilyFeed /></Suspense>
         <footer className="mt-auto bg-[color:var(--nsg-background)] px-6 py-4 text-center">
-          <Suspense fallback={<FooterLinks messages={getTranslations("en").navigation} />}>
+          <Suspense fallback={<div aria-hidden="true" className="min-h-11" />}>
             <LocalizedFooter />
           </Suspense>
         </footer>

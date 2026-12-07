@@ -29,24 +29,28 @@ function loadModule(relativePath, dependencies) {
 
 test("Legacy Controls offers three distinct destinations and explains the disabled Preview", async () => {
     let enabled = false;
+    let language = "en";
     const pages = loadModule("lib/start-page.ts", {
       "server-only": {},
       "@/lib/db": { getSql: () => async () => [] },
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
     });
-    const Page = loadModule("app/legacy-controls/page.tsx", {
+    const pageModule = loadModule("app/legacy-controls/page.tsx", {
       "react/jsx-runtime": jsxRuntime,
       "next/link": { default: ({ children }) => React.createElement("a", null, children) },
       "@/app/actions/legacy-controls": { saveLegacyControls: async () => {} },
-      "@/lib/auth": { requireUser: async () => ({ id: "alice" }) },
+      "@/lib/auth": { requireUser: async () => ({ id: "alice", preferredLanguage: language }) },
       "@/lib/db": { getSql: () => async () => [{ defaultStartPage: "family-tree" }] },
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
       "@/lib/start-page": pages,
       "@/lib/translations": { getTranslations: () => ({ languageSettings: {} }) },
+      "@/lib/locales/legacy-controls": loadModule("lib/locales/legacy-controls.ts", {}),
+      "@/lib/locales/metadata": loadModule("lib/locales/metadata.ts", {}),
+      "@/lib/request-language": { getRequestLanguage: async () => language },
       "../language-settings": { default: () => null },
-      "./save-notice": { default: () => null },
-    }).default;
-    const render = async () => renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
+      "./save-notice": { default: ({ message }) => React.createElement("p", { role: "status" }, message) },
+    });
+    const render = async (saved) => renderToStaticMarkup(await pageModule.default({ searchParams: Promise.resolve({ saved }) }));
     const html = await render();
     const select = html.match(/<select[^>]*name="defaultStartPage"[\s\S]*?<\/select>/)?.[0];
     assert.ok(select);
@@ -58,6 +62,28 @@ test("Legacy Controls offers three distinct destinations and explains the disabl
     assert.match(html, /Until it is available, that choice opens My Legacy/);
     enabled = true;
     assert.doesNotMatch(await render(), /Until it is available/);
+    language = "es";
+    enabled = false;
+    const spanish = await render("1");
+    assert.match(spanish, /Página de inicio predeterminada/);
+    assert.match(spanish, /Esto no cambia quién puede ver tu contenido/);
+    assert.match(spanish, /Legacy Controls™ se guardó correctamente/);
+    assert.match(spanish, /Moments for Us™ aún no está disponible/);
+    assert.match(spanish, /value="family-tree" selected=""/);
+    assert.match(spanish, /Solo visible en búsquedas/);
+    assert.match(spanish, /Solo las conexiones aprobadas pueden encontrarme/);
+    assert.match(spanish, /Nadie se añadirá automáticamente a tu Legacy Tree™/);
+    assert.match(spanish, /Permitir que los visitantes soliciten acceso a momentos privados/);
+    assert.match(spanish, /Esta función aún no está disponible/);
+    assert.match(spanish, /Guardar Legacy Controls™/);
+    assert.match(spanish, /name="messageLanguage" value="es"/);
+    for (const value of ["private", "searchable", "public", "owner", "approved-contributors", "connected-lives"]) {
+      assert.match(spanish, new RegExp(`value="${value}"`));
+    }
+    const metadata = await pageModule.generateMetadata();
+    assert.match(metadata.description, /Elige quién puede encontrar tu perfil/);
+    assert.equal(metadata.openGraph.description, metadata.description);
+    assert.equal(metadata.twitter.description, metadata.description);
 });
 
 test("start pages persist per account, enforce valid values, and route sign-ins", {
@@ -104,6 +130,7 @@ test("start pages persist per account, enforce valid values, and route sign-ins"
       } },
       "@/lib/db": { getSql: () => sql },
       "@/lib/start-page": pages,
+      "@/lib/locales/legacy-controls": loadModule("lib/locales/legacy-controls.ts", {}),
     });
     const form = (value) => {
       const data = new FormData();
@@ -122,6 +149,12 @@ test("start pages persist per account, enforce valid values, and route sign-ins"
     for (const invalid of [null, "", "/legacy-tree", "dashboard", "family-feed"]) {
       await assert.rejects(controls.saveLegacyControls(form(invalid)), /valid Legacy Controls/);
     }
+    const invalidSpanish = form("invalid");
+    invalidSpanish.set("messageLanguage", "es");
+    await assert.rejects(controls.saveLegacyControls(invalidSpanish), /Elige opciones válidas para Legacy Controls/);
+    userId = null;
+    await assert.rejects(controls.saveLegacyControls(invalidSpanish), /Elige opciones válidas para Legacy Controls/);
+    userId = "alice";
     await assert.rejects(db.query("UPDATE users SET default_start_page = 'invalid' WHERE id = 'alice'"), /check constraint/i);
     userId = null;
     await assert.rejects(controls.saveLegacyControls(form("family-tree")), /Not authenticated/);

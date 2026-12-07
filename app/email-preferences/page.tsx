@@ -5,11 +5,12 @@ import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { emailPreferenceOptions, type EmailPreferences } from "@/lib/email-preferences";
 import { emailPreferenceMessages } from "@/lib/locales/email-preferences";
+import { getRequestLanguage } from "@/lib/request-language";
 
-export const metadata: Metadata = {
-  title: "Email Preferences | Never Say Goodbye",
-  description: "Choose which activity notifications you would like to receive.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { metadataTitle: title, metadataDescription: description } = emailPreferenceMessages[await getRequestLanguage()];
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 export const instant = false;
 

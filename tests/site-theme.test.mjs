@@ -22,6 +22,7 @@ function loadModule(relativePath, dependencies = {}, env = {}) {
   vm.runInNewContext(output, {
     exports,
     require: (name) => {
+      if (name === "@/lib/locales/appearance") return loadModule("lib/locales/appearance.ts");
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },
@@ -41,7 +42,7 @@ function actionFixture(user = { id: "alice" }, exists = true) {
     "next/cache": { revalidatePath: (...args) => revalidated.push(args) },
     "@/lib/auth": { requireUser: async () => {
       if (!user) throw new Error("Not authenticated");
-      return user;
+      return { preferredLanguage: "en", ...user };
     } },
     "@/lib/db": { getSql: () => async (strings, ...values) => {
       queries.push({ text: strings.join("?"), values });
@@ -100,7 +101,7 @@ test("theme enforcement respects plans and preserves grandfathered and unreviewe
     };
     const actions = loadModule("app/actions/appearance.ts", {
       "next/cache": { revalidatePath: () => {} },
-      "@/lib/auth": { requireUser: async () => ({ id: viewer }) },
+      "@/lib/auth": { requireUser: async () => ({ id: viewer, preferredLanguage: "en" }) },
       "@/lib/db": { getSql: () => sql },
       "@/lib/site-themes": themes,
       "@/lib/membership-plans": loadModule("lib/membership-plans.ts"),
@@ -149,7 +150,7 @@ test("appearance presents accessible selections and explains beta and future pla
     "@/lib/site-themes": themes,
   }).default;
   const html = renderToStaticMarkup(React.createElement(Appearance, {
-    selectedTheme: "ocean", availableThemes: themes.siteThemes.map((theme) => theme.id), themeEnforced: false,
+    selectedTheme: "ocean", availableThemes: themes.siteThemes.map((theme) => theme.id), themeEnforced: false, language: "en",
   }));
   assert.match(html, /All themes are available during beta/);
   assert.match(html, /Available with Legacy Plus/);
@@ -169,11 +170,27 @@ test("appearance presents accessible selections and explains beta and future pla
   assert.match(ocean, /checked=""/);
   assert.doesNotMatch(html, /disabled=""/);
   const restricted = renderToStaticMarkup(React.createElement(Appearance, {
-    selectedTheme: "sunset", availableThemes: ["classic"], themeEnforced: true,
+    selectedTheme: "sunset", availableThemes: ["classic"], themeEnforced: true, language: "en",
   }));
   assert.match(restricted, /current theme remains in place/);
   assert.match(restricted, /<input(?=[^>]*disabled="")(?=[^>]*value="sunset")[^>]*>/);
   assert.match(restricted, /<input(?![^>]*disabled="")(?=[^>]*value="classic")[^>]*>/);
+  const spanish = renderToStaticMarkup(React.createElement(Appearance, {
+    selectedTheme: "sunset", availableThemes: ["classic"], themeEnforced: true, language: "es",
+  }));
+  assert.match(spanish, /Apariencia/);
+  assert.match(spanish, /Sunset Memories/);
+  assert.match(spanish, /Disponible con Family Legacy y planes superiores/);
+  assert.match(spanish, /Guardar tema del sitio/);
+  assert.match(spanish, /<input(?=[^>]*disabled="")(?=[^>]*value="sunset")[^>]*>/);
+});
+
+test("theme action localizes account-specific validation and success", async () => {
+  const { actions, queries } = actionFixture({ id: "alice", preferredLanguage: "es" });
+  assert.match((await actions.saveSiteTheme({}, themeForm("invalid"))).error, /Elige un tema válido/);
+  assert.equal(queries.length, 0);
+  assert.match((await actions.saveSiteTheme({}, themeForm("classic"))).success, /Se guardó el tema/);
+  assert.equal(queries[0].values[0], "classic");
 });
 
 test("theme sync uses the signed-in account and defaults guests to classic", async () => {

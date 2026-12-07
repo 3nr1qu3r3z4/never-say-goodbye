@@ -2,48 +2,28 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { cannotOpenUntilEnabled } from "@/lib/cannot-open-until";
+import { momentStartMessages } from "@/lib/locales/moment-start";
+import { metadataMessages } from "@/lib/locales/metadata";
+import { getRequestLanguage } from "@/lib/request-language";
 
-export const metadata: Metadata = {
-  title: "Create A Moment | Never Say Goodbye",
-  description: "Choose how you would like to preserve this moment.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = metadataMessages[await getRequestLanguage()].createMoment;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 export const instant = false;
-
-const momentTypes = [
-  {
-    href: "/create-moment/shared",
-    icon: "❤️",
-    title: "Shared Moment",
-    description:
-      "Keep a story close and share it with the people you choose.",
-  },
-  {
-    href: "/create-moment/personal",
-    icon: "🔒",
-    title: "Personal Moment",
-    description:
-      "Create a private message, protected by your access preferences.",
-  },
-  {
-    href: "/create-moment/cannot-open-until",
-    icon: "⏳",
-    title: "Cannot Open Until™",
-    description: "Create a Moment for a recipient to open at a chosen future time.",
-  },
-  {
-    href: "/create-moment/future-moment-maker",
-    icon: "✨",
-    title: "Future Moment Maker™",
-    description:
-      "Begin a collection for someone whose story is still unfolding.",
-  },
-];
 
 export default async function CreateMomentPage() {
   const user = await requireUser();
+  const messages = momentStartMessages[user.preferredLanguage];
   const timeCapsuleEnabled = cannotOpenUntilEnabled(user.id);
+  const momentTypes = [
+    { href: "/create-moment/shared", icon: "❤️", title: messages.shared, description: messages.sharedDescription },
+    { href: "/create-moment/personal", icon: "🔒", title: messages.personal, description: messages.personalDescription },
+    { href: "/create-moment/cannot-open-until", icon: "⏳", title: "Cannot Open Until™", description: messages.capsuleDescription },
+    { href: "/create-moment/future-moment-maker", icon: "✨", title: "Future Moment Maker™", description: messages.futureDescription },
+  ];
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
+    <main lang={user.preferredLanguage} className="relative min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,color-mix(in_srgb,var(--nsg-accent)_12%,transparent),transparent_58%)]"
@@ -53,26 +33,26 @@ export default async function CreateMomentPage() {
           href="/dashboard"
           className="text-xs font-medium uppercase tracking-[0.2em] text-slate-400 transition hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
         >
-          My Legacy
+          {messages.myLegacy}
         </Link>
 
         <header className="mx-auto mt-10 max-w-2xl text-center sm:mt-14">
           <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-            A story worth keeping
+            {messages.eyebrow}
           </p>
           <h1 className="mt-4 font-serif text-4xl leading-tight tracking-tight text-white sm:text-5xl">
-            Create A Moment
+            {messages.heading}
           </h1>
           <p className="mx-auto mt-4 max-w-xl font-serif text-lg leading-7 text-slate-300 sm:text-xl">
-            Every story begins with a moment.
+            {messages.subtitle}
           </p>
           <p className="mt-6 text-sm text-slate-400">
-            Choose the kind of story you would like to create.
+            {messages.choose}
           </p>
         </header>
 
         <section
-          aria-label="Choose a moment type"
+          aria-label={messages.chooseLabel}
           className="mx-auto mt-8 grid max-w-3xl gap-4 sm:grid-cols-2"
         >
           {momentTypes.map((type) => (
@@ -89,7 +69,7 @@ export default async function CreateMomentPage() {
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-400">
                 {type.href === "/create-moment/cannot-open-until" && !timeCapsuleEnabled
-                  ? "Save a Moment with a future date or milestone. Timed opening and recipient access are currently limited to approved accounts."
+                  ? messages.capsuleRestricted
                   : type.description}
               </p>
             </Link>
@@ -98,9 +78,9 @@ export default async function CreateMomentPage() {
 
         <footer className="py-12 text-center">
           <p className="font-serif text-xl leading-relaxed text-white">
-            Build it today.
+            {messages.build}
             <br />
-            Leave it forever.
+            {messages.leave}
           </p>
         </footer>
       </div>

@@ -1,5 +1,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
+import { getGuestLanguage } from "@/lib/request-language";
+import { legacyTreeText } from "@/lib/locales/legacy-tree";
 import type { ExportPerson } from "@/lib/legacy-tree-export";
 import { createLegacyTreePdf, UnsupportedTreeCharacterError } from "@/lib/legacy-tree-pdf";
 
@@ -7,16 +9,18 @@ const privateHeaders = { "Cache-Control": "private, no-store", "X-Content-Type-O
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
-  if (!user) return new Response("Sign in to export a family tree.", { status: 401, headers: privateHeaders });
+  const language = user?.preferredLanguage ?? await getGuestLanguage();
+  const text = (value: string) => legacyTreeText(language, value);
+  if (!user) return new Response(text("Sign in to export a family tree."), { status: 401, headers: privateHeaders });
   const { id } = await params;
   const form = await request.formData();
   const rawFamilyName = form.get("familyName");
   if (typeof rawFamilyName !== "string" || rawFamilyName.length > 80 || /[\u0000-\u001f\u007f]/.test(rawFamilyName)) {
-    return new Response("Enter a family name of 80 characters or fewer.", { status: 400, headers: privateHeaders });
+    return new Response(text("Enter a family name of 80 characters or fewer."), { status: 400, headers: privateHeaders });
   }
   const labelOptions = form.getAll("includeRelationshipLabels");
   if (labelOptions.length > 1 || (labelOptions.length === 1 && labelOptions[0] !== "yes" && labelOptions[0] !== "no")) {
-    return new Response("Choose whether to include relationship labels.", { status: 400, headers: privateHeaders });
+    return new Response(text("Choose whether to include relationship labels."), { status: 400, headers: privateHeaders });
   }
   const sql = getSql();
   const [trees, members, placeholders, futureMakers] = await sql.transaction([
@@ -54,7 +58,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     `,
   ]);
   const tree = trees[0] as { ownerId: string; ownerName: string; ownerSurname: string | null } | undefined;
-  if (!tree) return new Response("Tree not found.", { status: 404, headers: privateHeaders });
+  if (!tree) return new Response(text("Tree not found."), { status: 404, headers: privateHeaders });
   type PersonRow = {
     kind: ExportPerson["kind"]; id: string; name: string; relationship: string;
     linePartnerType: string | null; linePartnerId: string | null;
@@ -81,6 +85,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const familyName = rawFamilyName.trim() || (visibleSurname ? surname : "");
     const pdf = await createLegacyTreePdf(tree.ownerName, familyName, people, new Date(), {
       includeRelationshipLabels: labelOptions[0] === "yes",
+      language,
     });
     return new Response(new Uint8Array(pdf), {
       headers: { ...privateHeaders, "Content-Type": "application/pdf", "Content-Disposition": "attachment; filename=\"family-tree.pdf\"" },
@@ -88,7 +93,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   } catch (error) {
     if (error instanceof UnsupportedTreeCharacterError) {
       console.error("[legacy-tree-pdf] A tree contains a character unsupported by the PDF fonts.");
-      return new Response("This tree contains characters not yet supported in PDF exports.", { status: 422, headers: privateHeaders });
+      return new Response(text("This tree contains characters not yet supported in PDF exports."), { status: 422, headers: privateHeaders });
     }
     throw error;
   }

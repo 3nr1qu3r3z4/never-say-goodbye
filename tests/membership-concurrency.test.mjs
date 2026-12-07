@@ -21,6 +21,10 @@ function load(file, dependencies) {
       MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED: "true", MEMBERSHIP_THEME_ENFORCEMENT_ENABLED: "true",
     } },
     require: (name) => {
+      if (name === "@/lib/locales/quota") return load("lib\\locales\\quota.ts", {});
+      if (name === "@/lib/locales/content-management") return load("lib\\locales\\content-management.ts", {});
+      if (name === "@/lib/locales/cannot-open-until") return load("lib\\locales\\cannot-open-until.ts", {});
+      if (name === "@/lib/request-language") return { getGuestLanguage: async () => "en" };
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },
@@ -133,7 +137,7 @@ test("membership writes serialize against competing publication, restoration, ed
     const sqlA = database(a), sqlB = database(b);
     function actions(sql, userId) {
       const common = {
-        "@/lib/auth": { getCurrentUser: async () => ({ id: userId }) },
+        "@/lib/auth": { getCurrentUser: async () => ({ id: userId, preferredLanguage: "en" }) },
         "@/lib/db": { getSql: () => sql },
         "@/lib/membership-quota": quota,
       };

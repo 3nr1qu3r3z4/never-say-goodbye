@@ -3,13 +3,13 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { isCheckoutEnabled } from "@/lib/checkout-enabled";
 import { getGuestLanguage } from "@/lib/request-language";
+import { metadataMessages } from "@/lib/locales/metadata";
 import SignupForm from "./signup-form";
 
-export const metadata: Metadata = {
-  title: "Become A Moment Maker™ | Never Say Goodbye",
-  description:
-    "Start preserving the moments, stories, and connections that matter most.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = metadataMessages[await getGuestLanguage()].signup;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 export const instant = false;
 
 export default async function SignupPage() {

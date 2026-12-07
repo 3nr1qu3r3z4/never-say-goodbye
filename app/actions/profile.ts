@@ -5,6 +5,8 @@ import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { validatePhoto } from "@/lib/profile-photo";
 import { validCalendarDate } from "@/lib/family-calendar";
+import { profileEditorMessages, type ProfileEditorMessages } from "@/lib/locales/profile-editor";
+import { profileSetupMessages } from "@/lib/locales/profile-setup";
 
 export type ProfileSaveResult = {
   error?: string;
@@ -16,15 +18,16 @@ function validateProfileDetails(
   descriptors: string[],
   location: string,
   personalMotto: string,
+  messages: ProfileEditorMessages,
 ): string | undefined {
   if (displayName.length < 1 || displayName.length > 120) {
-    return "Display Name must be between 1 and 120 characters.";
+    return messages.nameLength;
   }
   if (descriptors.some((descriptor) => descriptor.length > 40)) {
-    return "Each describing word must be 40 characters or fewer.";
+    return messages.descriptorLength;
   }
   if (location.length > 120 || personalMotto.length > 120) {
-    return "One or more profile fields exceed the allowed length.";
+    return messages.fieldLength;
   }
 }
 
@@ -33,7 +36,8 @@ export async function saveProfilePhoto(
 ): Promise<ProfileSaveResult> {
   console.info("[profile-photo] server save received");
   const user = await requireUser();
-  const photoData = validatePhoto(value);
+  const messages = profileEditorMessages[user.preferredLanguage];
+  const photoData = validatePhoto(value, { tooLarge: messages.photoTooLarge, wrongType: messages.photoType, invalid: messages.photoInvalid });
   if (typeof photoData !== "string") {
     console.warn("[profile-photo] server validation rejected photo");
     return photoData;
@@ -52,13 +56,14 @@ export async function saveProfilePhoto(
   revalidatePath("/my-profile/preview");
   revalidatePath("/dashboard");
 
-  return { success: "Your profile photo has been saved." };
+  return { success: messages.photoSaved };
 }
 
 export async function saveProfile(
   formData: FormData,
 ): Promise<ProfileSaveResult> {
   const user = await requireUser();
+  const messages = profileEditorMessages[user.preferredLanguage];
   const displayNameField = formData.get("displayName");
   const descriptorOneField = formData.get("descriptorOne");
   const descriptorTwoField = formData.get("descriptorTwo");
@@ -77,7 +82,7 @@ export async function saveProfile(
     typeof locationField !== "string" ||
     typeof mottoField !== "string"
   ) {
-    return { error: "Complete the profile fields and try again." };
+    return { error: messages.incomplete };
   }
 
   const displayName = displayNameField.trim();
@@ -88,16 +93,16 @@ export async function saveProfile(
   const location = locationField.trim();
   const personalMotto = mottoField.trim();
   const validationError = validateProfileDetails(
-    displayName, [descriptorOne, descriptorTwo, descriptorThree], location, personalMotto,
+    displayName, [descriptorOne, descriptorTwo, descriptorThree], location, personalMotto, messages,
   );
   if (validationError) return { error: validationError };
   if (bio.length > 1000) {
-    return { error: "One or more profile fields exceed the allowed length." };
+    return { error: messages.fieldLength };
   }
 
   let photoData: string | null = null;
   if (photoField !== null && photoField !== "") {
-    const validatedPhoto = validatePhoto(photoField);
+    const validatedPhoto = validatePhoto(photoField, { tooLarge: messages.photoTooLarge, wrongType: messages.photoType, invalid: messages.photoInvalid });
     if (typeof validatedPhoto !== "string") return validatedPhoto;
     photoData = validatedPhoto;
   }
@@ -121,16 +126,17 @@ export async function saveProfile(
   revalidatePath("/my-profile/setup");
   revalidatePath("/dashboard");
 
-  return { success: "Your profile has been saved." };
+  return { success: messages.profileSaved };
 }
 
 export async function saveProfileSetup(formData: FormData): Promise<ProfileSaveResult> {
   const user = await requireUser();
+  const m = profileSetupMessages[user.preferredLanguage];
   const birthdayField = formData.get("birthDate");
-  if (birthdayField !== null && typeof birthdayField !== "string") return { error: "Enter a valid birthday or leave it blank." };
+  if (birthdayField !== null && typeof birthdayField !== "string") return { error: m.birthdayInvalid };
   const birthday = typeof birthdayField === "string" ? birthdayField.trim() : null;
   if (birthday && (!validCalendarDate(birthday) || Number(birthday.slice(0, 4)) < 1000)) {
-    return { error: "Enter a valid birthday or leave it blank." };
+    return { error: m.birthdayInvalid };
   }
   const fields = [
     "displayName", "descriptorOne", "descriptorTwo", "descriptorThree",
@@ -138,7 +144,7 @@ export async function saveProfileSetup(formData: FormData): Promise<ProfileSaveR
   ] as const;
   const values = fields.map((field) => formData.get(field));
   if (!values.every((value): value is string => typeof value === "string")) {
-    return { error: "Complete the profile setup fields and try again." };
+    return { error: m.fieldsInvalid };
   }
 
   const [
@@ -146,14 +152,14 @@ export async function saveProfileSetup(formData: FormData): Promise<ProfileSaveR
     birthplace, location, personalMotto, discoverability,
   ] = values.map((value) => value.trim());
   const validationError = validateProfileDetails(
-    displayName, [descriptorOne, descriptorTwo, descriptorThree], location, personalMotto,
+    displayName, [descriptorOne, descriptorTwo, descriptorThree], location, personalMotto, profileEditorMessages[user.preferredLanguage],
   );
   if (validationError) return { error: validationError };
   if (birthplace.length > 120) {
-    return { error: "Birthplace must be 120 characters or fewer." };
+    return { error: m.birthplaceInvalid };
   }
   if (!["private", "searchable", "public"].includes(discoverability)) {
-    return { error: "Choose a valid profile visibility option." };
+    return { error: m.visibilityInvalid };
   }
 
   const sql = getSql();
@@ -181,7 +187,7 @@ export async function saveProfileSetup(formData: FormData): Promise<ProfileSaveR
       ))
     RETURNING id
   `;
-  if (!updated) return { error: "Your profile could not be saved. Check existing family dates or birthday milestones and try again." };
+  if (!updated) return { error: m.conflict };
   revalidatePath("/my-profile");
   revalidatePath("/my-profile/setup");
   revalidatePath("/my-profile/preview");
@@ -190,5 +196,5 @@ export async function saveProfileSetup(formData: FormData): Promise<ProfileSaveR
   revalidatePath("/search");
   revalidatePath("/family-calendar");
   revalidatePath("/legacy-tree");
-  return { success: "Your profile setup has been saved." };
+  return { success: m.saved };
 }

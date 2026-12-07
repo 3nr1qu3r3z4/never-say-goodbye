@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { isStartPage } from "@/lib/start-page";
+import { legacyControlsMessages } from "@/lib/locales/legacy-controls";
 
 const discoverabilityOptions = ["private", "searchable", "public"] as const;
 const treeParticipationOptions = [
@@ -29,7 +30,8 @@ export async function saveLegacyControls(formData: FormData): Promise<void> {
       treeParticipation as (typeof treeParticipationOptions)[number],
     )
   ) {
-    throw new Error("Choose valid Legacy Controls settings.");
+    const language = formData.get("messageLanguage") === "es" ? "es" : "en";
+    throw new Error(legacyControlsMessages[language].invalidSettings);
   }
 
   const user = await requireUser();

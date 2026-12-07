@@ -58,6 +58,10 @@ test("weekly cards display returned profile fields and link to the profile", asy
   assert.match(html, /data:image\/png;base64,abc/);
   assert.match(html, /\/moment-maker\/member%20%2F1/);
   assert.match(html, /<ul[^>]*aria-labelledby="weekly-moment-makers-heading"[^>]*tabindex="0"[^>]*class="[^"]*flex[^"]*overflow-x-auto/);
+  const spanish = renderToStaticMarkup(await component({ language: "es" }));
+  assert.match(spanish, /Example Member/);
+  assert.match(spanish, /Parent · Artist · Friend/);
+  assert.match(spanish, /Ver el perfil de Example Member/);
 });
 
 test("empty selections and database errors are distinguished", async () => {
@@ -67,5 +71,6 @@ test("empty selections and database errors are distinguished", async () => {
 
   const failure = loadComponent(async () => { throw new Error("database unavailable"); });
   assert.match(renderToStaticMarkup(await failure.component({ language: "en" })), /Featured profiles are temporarily unavailable/);
-  assert.equal(failure.errors.length, 1);
+  assert.match(renderToStaticMarkup(await failure.component({ language: "es" })), /Los perfiles destacados no están disponibles temporalmente/);
+  assert.equal(failure.errors.length, 2);
 });

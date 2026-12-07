@@ -7,6 +7,9 @@ type RecoveryMessages = {
   confirmPassword: string; showNew: string; hideNew: string; showConfirm: string; hideConfirm: string;
   saving: string; checking: string; emailInvalid: string; usernameSent: string; passwordSent: string;
   requestFailed: string; passwordLength: string; mismatch: string; resetSuccess: string;
+  forgotUsernameMetadata: { title: string; description: string };
+  forgotPasswordMetadata: { title: string; description: string };
+  resetMetadata: { title: string; description: string };
 };
 
 export const recoveryMessages: Record<Language, RecoveryMessages> = {
@@ -24,6 +27,9 @@ export const recoveryMessages: Record<Language, RecoveryMessages> = {
     requestFailed: "We could not process your request. Please try again later.",
     passwordLength: "Your password must be between 8 and 128 characters.", mismatch: "Your passwords do not match.",
     resetSuccess: "Your password has been reset. You can now sign in.",
+    forgotUsernameMetadata: { title: "Forgot Username | Never Say Goodbye", description: "Request instructions to recover your Never Say Goodbye username." },
+    forgotPasswordMetadata: { title: "Forgot Password | Never Say Goodbye", description: "Request instructions to reset your Never Say Goodbye password." },
+    resetMetadata: { title: "Reset Password | Never Say Goodbye", description: "Choose a new password for your Never Say Goodbye account." },
   },
   es: {
     forgotUsername: "¿Olvidaste tu nombre de usuario?", forgotPassword: "¿Olvidaste tu contraseña?",
@@ -39,5 +45,8 @@ export const recoveryMessages: Record<Language, RecoveryMessages> = {
     requestFailed: "No pudimos procesar tu solicitud. Inténtalo de nuevo más tarde.",
     passwordLength: "Tu contraseña debe tener entre 8 y 128 caracteres.", mismatch: "Las contraseñas no coinciden.",
     resetSuccess: "Tu contraseña se ha restablecido. Ahora puedes iniciar sesión.",
+    forgotUsernameMetadata: { title: "Recuperar nombre de usuario | Never Say Goodbye", description: "Solicita instrucciones para recuperar tu nombre de usuario de Never Say Goodbye." },
+    forgotPasswordMetadata: { title: "Recuperar contraseña | Never Say Goodbye", description: "Solicita instrucciones para restablecer tu contraseña de Never Say Goodbye." },
+    resetMetadata: { title: "Restablecer contraseña | Never Say Goodbye", description: "Elige una nueva contraseña para tu cuenta de Never Say Goodbye." },
   },
 };

@@ -4,11 +4,14 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { deleteSharedMoment } from "@/app/actions/moments";
 import { muteMomentAuthor } from "@/app/actions/moments-for-us";
+import type { Language } from "@/lib/language";
+import { sharedMomentMessages } from "@/lib/locales/shared-moments";
 
 export default function MomentActionsMenu({
   momentId,
   title,
   isAuthor,
+  language,
   allowMute = false,
   source = "moment",
   href,
@@ -16,6 +19,7 @@ export default function MomentActionsMenu({
   momentId: string;
   title: string;
   isAuthor: boolean;
+  language: Language;
   allowMute?: boolean;
   source?: "moment" | "honored-life";
   href?: string;
@@ -28,6 +32,7 @@ export default function MomentActionsMenu({
   const messageId = useId();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const messages = sharedMomentMessages[language];
 
   useEffect(() => {
     function dismiss(event: MouseEvent) {
@@ -64,7 +69,7 @@ export default function MomentActionsMenu({
       }
     } catch (cause) {
       console.error("Could not delete the moment.", cause);
-      setError("This moment could not be deleted. Please try again.");
+      setError(messages.deleteFailed);
     } finally {
       setPending(false);
     }
@@ -80,7 +85,7 @@ export default function MomentActionsMenu({
       else router.refresh();
     } catch (cause) {
       console.error("Could not mute this person.", cause);
-      setError("Could not update your feed. Please try again.");
+      setError(messages.muteFailed);
     } finally {
       setPending(false);
     }
@@ -91,7 +96,7 @@ export default function MomentActionsMenu({
       <details ref={menuRef} className="absolute right-3 top-3 z-20">
         <summary
           ref={summaryRef}
-          aria-label={`Actions for ${title}`}
+          aria-label={messages.actions(title)}
           className={`flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full text-2xl text-slate-200 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)] [&::-webkit-details-marker]:hidden ${allowMute ? "bg-slate-950/80" : ""}`}
         >
           <span aria-hidden="true">⋮</span>
@@ -101,12 +106,12 @@ export default function MomentActionsMenu({
             href={href ?? `/moments/${encodeURIComponent(momentId)}`}
             className="block rounded-lg px-4 py-3 text-sm text-slate-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]"
           >
-            {source === "moment" ? "View Moment" : "View Honored Life"}
+            {source === "moment" ? messages.view : messages.viewHonored}
           </a>
           {isAuthor && source === "moment" && (
             <a href={`/moments/${encodeURIComponent(momentId)}/edit`}
               className="block rounded-lg px-4 py-3 text-sm text-slate-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]">
-              Edit Moment
+              {messages.edit}
             </a>
           )}
           {isAuthor && source === "moment" && (
@@ -119,13 +124,13 @@ export default function MomentActionsMenu({
               }}
               className="block w-full rounded-lg px-4 py-3 text-left text-sm text-rose-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]"
             >
-              Delete Moment
+              {messages.delete}
             </button>
           )}
           {allowMute && !isAuthor && [
-            ["day", "Mute user for 1 day"],
-            ["week", "Mute user for 1 week"],
-            ["indefinite", "Mute user indefinitely"],
+            ["day", messages.muteDay],
+            ["week", messages.muteWeek],
+            ["indefinite", messages.muteIndefinite],
           ].map(([duration, label]) => (
             <button key={duration} type="button" disabled={pending} onClick={() => void mute(duration)}
               className="block min-h-11 w-full rounded-lg px-4 py-3 text-left text-sm text-slate-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)] disabled:opacity-50">
@@ -146,9 +151,9 @@ export default function MomentActionsMenu({
           onClose={() => summaryRef.current?.focus()}
           className="fixed inset-0 m-auto w-[calc(100vw-2rem)] max-w-md rounded-2xl border border-[color:var(--nsg-accent)]/30 bg-[color:var(--nsg-background)] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/80"
         >
-          <h2 id={titleId} className="font-serif text-2xl text-white">Delete Moment?</h2>
+          <h2 id={titleId} className="font-serif text-2xl text-white">{messages.deleteTitle}</h2>
           <p id={messageId} className="mt-4 text-sm leading-6 text-slate-300">
-            Are you sure you want to permanently delete this moment?
+            {messages.deleteQuestion}
           </p>
           {error && <p role="alert" className="mt-4 text-sm text-rose-300">{error}</p>}
           <form onSubmit={confirmDelete} className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -158,14 +163,14 @@ export default function MomentActionsMenu({
               onClick={() => dialogRef.current?.close()}
               className="min-h-11 rounded-full border border-[color:var(--nsg-border)]/15 px-5 text-sm font-semibold text-slate-300 disabled:opacity-50"
             >
-              Cancel
+              {messages.cancel}
             </button>
             <button
               type="submit"
               disabled={pending}
               className="min-h-11 rounded-full bg-rose-700 px-5 text-sm font-semibold text-white hover:bg-rose-600 disabled:opacity-50"
             >
-              {pending ? "Deleting…" : "Delete"}
+              {pending ? messages.deleting : messages.confirmDelete}
             </button>
           </form>
         </dialog>

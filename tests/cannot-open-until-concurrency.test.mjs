@@ -18,6 +18,11 @@ function moduleFor(file, deps) {
   const exports = {};
   vm.runInNewContext(code, { exports, process: { env: { CANNOT_OPEN_UNTIL_ENABLED: "true" } }, Date, Error, Buffer, Request, Response, Headers, Uint8Array, console, require: (name) => {
     if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
+    if (name === "@/lib/locales/content-management") return moduleFor("lib\\locales\\content-management.ts", {});
+    if (name === "@/lib/locales/shared-moments") return moduleFor("lib\\locales\\shared-moments.ts", {});
+    if (name === "@/lib/locales/moment-edit") return moduleFor("lib\\locales\\moment-edit.ts", {});
+    if (name === "@/lib/locales/cannot-open-until") return moduleFor("lib\\locales\\cannot-open-until.ts", {});
+    if (name === "@/lib/request-language") return { getGuestLanguage: async () => "en" };
     if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
     return deps[name];
   } });
@@ -88,7 +93,7 @@ test("Future Moment saves serialize with the Future Moment Maker's claim", {
       const sql = dbAdapter(client);
       const db = { getSql: () => sql };
       return moduleFor("app\\actions\\moments.ts", {
-        "next/cache": { revalidatePath: () => {} }, "@/lib/auth": { getCurrentUser: async () => ({ id: "owner" }) },
+        "next/cache": { revalidatePath: () => {} }, "@/lib/auth": { getCurrentUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
         "@/lib/db": db, "@/lib/moment-access": {},
         "@/lib/future-moment-edit": moduleFor("lib\\future-moment-edit.ts", { "server-only": {}, "@/lib/db": db }),
       });
@@ -149,7 +154,7 @@ test("owner lifecycle and concurrent changes serialize in PostgreSQL", {
     const build = (client, userId = "owner") => {
       const sql = dbAdapter(client);
       const access = moduleFor("lib\\cannot-open-until.ts", { "server-only": {}, "@/lib/db": { getSql: () => sql } });
-      const common = { "@/lib/auth": { getCurrentUser: async () => ({ id: userId, timeZone: "UTC" }) }, "@/lib/db": { getSql: () => sql } };
+      const common = { "@/lib/auth": { getCurrentUser: async () => ({ id: userId, timeZone: "UTC", preferredLanguage: "en" }) }, "@/lib/db": { getSql: () => sql } };
       const actions = moduleFor("app\\actions\\cannot-open-until.ts", {
         ...common, "node:crypto": crypto, "next/cache": { revalidatePath: () => {} }, "@/lib/cannot-open-until": access,
         "@/lib/profile-photo": { validatePhoto: (value) => value },

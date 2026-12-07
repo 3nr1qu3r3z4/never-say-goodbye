@@ -12,6 +12,47 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
+function cannotOpenMessages() {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "locales", "cannot-open-until.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports });
+  return exports;
+}
+
+function cannotOpenOwnerMessages() {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "locales", "cannot-open-until-owner.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports });
+  return exports;
+}
+
+test("owner detail metadata is localized without exposing its title", async () => {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "cannot-open-until", "[id]", "page.tsx"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  const deps = {
+    "react/jsx-runtime": jsxRuntime, "next/link": { default: () => null }, "next/navigation": {},
+    "@/lib/auth": {}, "@/lib/cannot-open-until": {}, "@/lib/db": {}, "@/lib/moment-actions": {},
+    "./owner-controls": { default: () => null },
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/locales/cannot-open-until": cannotOpenMessages(),
+  };
+  vm.runInNewContext(code, { exports, require: (name) => {
+    if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
+    return deps[name];
+  } });
+  const metadata = await exports.generateMetadata();
+  assert.equal(metadata.title, "Momento Cannot Open Until™");
+  assert.match(metadata.description, /Administra un momento/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
+});
+
 test("owner and recipient Moment listings use the restricted border", async () => {
   const load = (file, deps) => {
     const source = fs.readFileSync(path.join(root, file), "utf8");
@@ -27,22 +68,28 @@ test("owner and recipient Moment listings use the restricted border", async () =
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
     "@/lib/moment-card-style": load("lib/moment-card-style.ts", {}),
   };
   const ownerPage = load("app/cannot-open-until/page.tsx", {
     ...common,
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => true },
     "@/lib/db": { getSql: () => async () => [{ id: "one", title: "Owner Moment", review: true }] },
+    "@/lib/request-language": { getRequestLanguage: async () => "en" },
+    "@/lib/locales/cannot-open-until": load("lib/locales/cannot-open-until.ts", {}),
   }).default;
   const inboxPage = load("app/cannot-open-until/inbox/page.tsx", {
     ...common,
+    "@/lib/request-language": { getRequestLanguage: async () => "en" },
+    "@/lib/locales/cannot-open-until": cannotOpenMessages(),
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => true, getReceivedTimeCapsules: async () =>
       [{ id: "two", title: "Received Moment", sender: "Sender", released: false, unlockAt: "2027-01-01", releaseTimezone: "UTC" }] },
     "@/lib/time-capsule-schedule": { formatTimeCapsuleInstant: () => "January 1" },
   }).default;
   const futurePage = load("app/future-moment-maker/[id]/page.tsx", {
     ...common,
+    "@/lib/request-language": { getRequestLanguage: async () => "en" },
+    "@/lib/locales/future-record": load("lib/locales/future-record.ts", {}),
     "@/lib/db": { getSql: () => async (strings) => strings.join("").includes("SELECT f.name")
       ? [{ name: "Future", relationship: "Child", status: "claimed", createdAt: "2026-01-01" }]
       : [{ id: "three", title: "Future Moment", kind: "future-moment-maker", audience: "private", hasAccessCode: false }] },
@@ -51,6 +98,48 @@ test("owner and recipient Moment listings use the restricted border", async () =
     const html = renderToStaticMarkup(await page({ params: Promise.resolve({ id: "future" }) }));
     assert.match(html, new RegExp(`border-\\[#d8a35b\\]/50[^"]*"[^>]*>[^]*?${title}`));
   }
+});
+
+test("owner Cannot Open Until list localizes statuses while preserving recipient and title", async () => {
+  const load = (file, deps) => {
+    const code = ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText;
+    const exports = {};
+    vm.runInNewContext(code, { exports, require: (name) => {
+      if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
+      return deps[name];
+    } });
+    return exports;
+  };
+  let items = [
+    { id: "one", title: "My memory", review: true, claimPending: true },
+    { id: "two", title: "Another memory", review: false, released: true, archived: true, recipient: "Alex", hasAccess: false },
+    { id: "three", title: "Third memory", review: false, released: false, recipient: null },
+  ];
+  const page = load("app/cannot-open-until/page.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
+    "next/navigation": { notFound: () => { throw new Error("not found"); } },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "es" }) },
+    "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => true },
+    "@/lib/db": { getSql: () => async () => items },
+    "@/lib/moment-card-style": load("lib/moment-card-style.ts", {}),
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/locales/cannot-open-until": load("lib/locales/cannot-open-until.ts", {}),
+  });
+  const html = renderToStaticMarkup(await page.default());
+  for (const text of ["My memory", "Destinatario: Alex", "Revisión requerida", "Liberado · Solo lectura",
+    "Archivado", "Pendiente de reclamación", "Destinatario no disponible", "Reclamación pendiente de tu revisión"]) {
+    assert.ok(html.includes(text), text);
+  }
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.description, /Administra tus momentos/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  items = [];
+  const empty = renderToStaticMarkup(await page.default());
+  assert.match(empty, /No hay momentos que requieran revisión/);
+  assert.match(empty, /Aún no hay programaciones activas/);
 });
 
 test("legacy Moments remain inactive and disconnected recipients require reassignment", {
@@ -131,13 +220,17 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
     const actionSource = fs.readFileSync(path.join(root, "app", "actions", "cannot-open-until.ts"), "utf8");
     const actionCode = ts.transpileModule(actionSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
     let viewer = "owner";
+    let language = "en";
     vm.runInNewContext(actionCode, {
       exports: actions, Date, Error, process: { env: {} },
       require: (name) => {
         if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
+        if (name === "@/lib/request-language") return { getGuestLanguage: async () => "en" };
+        if (name === "@/lib/locales/cannot-open-until") return cannotOpenMessages();
+        if (name === "@/lib/locales/cannot-open-until-owner") return cannotOpenOwnerMessages();
         if (name === "node:crypto") return createRequire(import.meta.url)("node:crypto");
         if (name === "next/cache") return { revalidatePath: () => {} };
-        if (name === "@/lib/auth") return { getCurrentUser: async () => ({ id: viewer, timeZone: "UTC" }) };
+        if (name === "@/lib/auth") return { getCurrentUser: async () => ({ id: viewer, timeZone: "UTC", preferredLanguage: language }) };
         if (name === "@/lib/db") return { getSql: () => sql };
         if (name === "@/lib/cannot-open-until") return exports;
         if (name === "@/lib/profile-photo") return photos;
@@ -156,9 +249,16 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
     viewer = "owner";
     review.set("recipient", "owner");
     assert.ok((await actions.activateTimeCapsule({}, review)).error);
+    language = "es";
+    review.set("date", "invalid");
+    assert.equal((await actions.activateTimeCapsule({}, review)).error, "Elige un destinatario y una fecha y hora válidas.");
+    language = "en";
+    review.set("date", "2099-01-01");
     review.set("recipient", "recipient");
     await db.exec("UPDATE connected_lives SET status = 'pending' WHERE id = 'connection'");
-    assert.ok((await actions.activateTimeCapsule({}, review)).success);
+    language = "es";
+    assert.equal((await actions.activateTimeCapsule({}, review)).success, "La programación está activa.");
+    language = "en";
     await db.exec("UPDATE connected_lives SET status = 'accepted' WHERE id = 'connection'");
     assert.ok((await actions.activateTimeCapsule({}, review)).success);
     assert.equal((await db.query("SELECT story FROM moments WHERE id = 'review'")).rows[0].story, "Review me");
@@ -322,7 +422,7 @@ test("recipient pages show only metadata while locked and reauthorize released c
       if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
       return deps[name];
     } });
-    return exports.default;
+    return exports;
   };
   const link = { default: ({ children, href }) => React.createElement("a", { href }, children) };
   let enabled = true;
@@ -338,7 +438,9 @@ test("recipient pages show only metadata while locked and reauthorize released c
     "@/lib/family-activity": { getTimeCapsuleActivity: async () => [], getUnreadFamilyFeedActivity: async () => [] },
     "@/lib/moment-card-style": { restrictedMomentBorder: "border-[#d8a35b]/50" },
     "@/lib/time-capsule-schedule": { formatTimeCapsuleInstant: (instant) => instant.slice(0, 10) },
-    "@/lib/auth": { requireUser: async () => ({ id: "recipient", timeZone: "UTC" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "recipient", timeZone: "UTC", preferredLanguage: language }) },
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+    "@/lib/locales/cannot-open-until": cannotOpenMessages(),
     "@/lib/cannot-open-until": {
       cannotOpenUntilEnabled: () => enabled,
       getReceivedTimeCapsules: async () => listing ? [listing] : [],
@@ -346,8 +448,10 @@ test("recipient pages show only metadata while locked and reauthorize released c
       getAccessibleTimeCapsule: async () => { contentQueries++; return content; },
     },
   };
-  const inbox = loadPage(["page.tsx"], deps);
-  const detail = loadPage(["[id]", "page.tsx"], deps);
+  let language = "en";
+  const inbox = loadPage(["page.tsx"], deps).default;
+  const detailPage = loadPage(["[id]", "page.tsx"], deps);
+  const detail = detailPage.default;
   const params = { params: Promise.resolve({ id: "one" }) };
   const lockedList = renderToStaticMarkup(await inbox());
   assert.match(lockedList, /Future memory/);
@@ -360,6 +464,14 @@ test("recipient pages show only metadata while locked and reauthorize released c
   assert.match(locked, /Countdown to 2099-01-01T00:00:00.000Z/);
   assert.doesNotMatch(locked, /PRIVATE|\/api\/moments|<audio|<video/);
   assert.equal(contentQueries, 0);
+  language = "es";
+  assert.match(renderToStaticMarkup(await detail(params)), /Bloqueado hasta su liberación/);
+  const metadata = await detailPage.generateMetadata();
+  assert.match(metadata.title, /Momento Cannot Open Until™ recibido/);
+  assert.doesNotMatch(JSON.stringify(metadata), /Future memory|PRIVATE/);
+  assert.equal(metadata.openGraph.title, metadata.title);
+  assert.equal(metadata.twitter.description, metadata.description);
+  language = "en";
   listing = { ...listing, released: true };
   const released = renderToStaticMarkup(await detail(params));
   assert.match(released, /PRIVATE STORY/);
@@ -368,6 +480,12 @@ test("recipient pages show only metadata while locked and reauthorize released c
   assert.match(released, /\/api\/moments\/one\/video/);
   assert.match(released, /\/api\/moments\/one\/audio/);
   assert.equal(contentQueries, 1);
+  language = "es";
+  const spanish = renderToStaticMarkup(await detail(params));
+  assert.match(spanish, /Momentos recibidos/);
+  assert.match(spanish, /Liberado/);
+  assert.match(spanish, /Foto de Future memory/);
+  assert.match(spanish, /Etiquetas: PRIVATE TAGS/);
   content = null;
   await assert.rejects(detail(params), /not found/);
   listing = null;
@@ -393,6 +511,7 @@ test("locked countdown updates against the open instant without granting access"
       useEffect: (effect) => { if (!effectStarted) { effectStarted = true; effect(); } },
     },
     "next/navigation": { useRouter: () => ({ refresh: () => { refreshes++; } }) },
+    "@/lib/locales/cannot-open-until": cannotOpenMessages(),
   };
   vm.runInNewContext(code, {
     exports, Date: { parse: Date.parse, now: () => now },
@@ -402,11 +521,12 @@ test("locked countdown updates against the open instant without granting access"
       return deps[name];
     },
   });
-  const props = { unlockAt: "2030-01-02T01:02:03.000Z" };
+  const props = { unlockAt: "2030-01-02T01:02:03.000Z", language: "en" };
   assert.equal(exports.default(props), null);
   let element = exports.default(props);
   assert.match(renderToStaticMarkup(element), /Opens in 1d 1h 2m 3s/);
   assert.match(renderToStaticMarkup(element), /Check for early release/);
+  assert.match(renderToStaticMarkup(exports.default({ ...props, language: "es" })), /Se abre en 1 d 1 h 2 min 3 s/);
   now = Date.parse(props.unlockAt);
   tick();
   element = exports.default(props);
@@ -425,6 +545,7 @@ test("owner review and released views expose the appropriate controls", () => {
     "next/image": { default: () => null }, "@vercel/blob/client": { upload: noop },
     "@/lib/prepare-moment-photo": { prepareMomentPhoto: noop },
     "@/lib/time-capsule-schedule": { formatTimeCapsuleInstant: () => "Opening" },
+    "@/lib/locales/cannot-open-until-owner": cannotOpenOwnerMessages(),
     "@/lib/moment-audio-actions": { beginMomentAudioUpload: noop, completeMomentAudioUpload: noop },
     "@/lib/moment-video-actions": { beginMomentVideoUpload: noop, completeMomentVideoUpload: noop },
     "@/app/actions/content-archive": { changeArchiveState: noop },
@@ -447,6 +568,7 @@ test("owner review and released views expose the appropriate controls", () => {
   };
   const render = (data) => renderToStaticMarkup(React.createElement(exports.default, {
     moment: data, candidates: { current: [{ id: "relative", name: "Relative" }], future: [], placeholders: [] }, claims: [],
+    accountTimeZone: "UTC", language: "en",
   }));
   const review = render(moment);
   assert.match(review, /Review Required/);
@@ -461,4 +583,22 @@ test("owner review and released views expose the appropriate controls", () => {
   assert.match(released, /Restore/);
   assert.match(released, /Delete permanently/);
   assert.doesNotMatch(released, /Edit content|Release now|name="date"/);
+  const spanish = renderToStaticMarkup(React.createElement(exports.default, {
+    moment, candidates: { current: [{ id: "relative", name: "Relative" }], future: [], placeholders: [] }, claims: [],
+    accountTimeZone: "UTC", language: "es",
+  }));
+  assert.match(spanish, /Revisión requerida/);
+  assert.match(spanish, /Editar contenido/);
+  assert.match(spanish, /Activar programación/);
+  assert.match(spanish, /Mensaje escrito/);
+  assert.doesNotMatch(spanish, /Review Required|Edit content|Release date|Search/);
+  const ownerMessages = cannotOpenOwnerMessages();
+  assert.equal(
+    ownerMessages.localizeCannotOpenUntilClientError(
+      "Choose a video up to 100 MiB.",
+      "es",
+      ownerMessages.cannotOpenUntilOwnerMessages.es.uploadFailed,
+    ),
+    "Elige un video de hasta 100 MiB.",
+  );
 });

@@ -26,7 +26,7 @@ export default function MoreMomentsOptions({ plan, checkoutEnabled, language = "
       {offer && upgrade && <p>{messages.or}</p>}
       {upgrade && <div>
         <p className="font-semibold text-white">{messages.upgrade(upgrade.name)}</p>
-        {upgrade.limits.videos.kind === "total" && <p>{messages.totalVideos(upgrade.limits.videos.total.toLocaleString("en-US"), membershipPrice(upgrade, { free: prices.priceFree, monthly: prices.priceMonthly, oneTime: prices.priceOneTime }))}</p>}
+        {upgrade.limits.videos.kind === "total" && <p>{messages.totalVideos(upgrade.limits.videos.total.toLocaleString(language === "es" ? "es-ES" : "en-US"), membershipPrice(upgrade, { free: prices.priceFree, monthly: prices.priceMonthly, oneTime: prices.priceOneTime }))}</p>}
         {isBillingProductKey(upgrade.id) && (
           <CheckoutButton product={upgrade.id} label={messages.upgrade(upgrade.name)} language={language} />
         )}

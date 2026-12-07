@@ -3,11 +3,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { markFamilyFeedActivityRead } from "@/app/actions/family-activity";
 import { markLivesNotificationViewed } from "@/app/actions/connected-lives";
+import type { Language } from "@/lib/language";
+import { familyFeedMessages } from "@/lib/locales/family-feed";
 
-export default function ViewedFamilyActivity({ notificationId, children, connectedLives = false }: {
+export default function ViewedFamilyActivity({ notificationId, children, connectedLives = false, language = "en" }: {
   notificationId: string | null;
   children: ReactNode;
   connectedLives?: boolean;
+  language?: Language;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
@@ -34,6 +37,6 @@ export default function ViewedFamilyActivity({ notificationId, children, connect
 
   return <div ref={ref}>
     {children}
-    {failed && <p role="alert" className="mt-2 text-sm text-rose-300">This activity could not be marked as read. Reopen this page to retry.</p>}
+    {failed && <p role="alert" className="mt-2 text-sm text-rose-300">{familyFeedMessages[language].readFailed}</p>}
   </div>;
 }

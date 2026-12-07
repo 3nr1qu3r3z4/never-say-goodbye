@@ -4,19 +4,22 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
+import { contentManagementMessages } from "@/lib/locales/content-management";
+import { getGuestLanguage } from "@/lib/request-language";
 
 export type ArchiveState = { error?: string; success?: string };
 
 export async function changeArchiveState(_state: ArchiveState, form: FormData): Promise<ArchiveState> {
   const user = await getCurrentUser();
-  if (!user) return { error: "Sign in to manage your content." };
+  const messages = contentManagementMessages[user ? user.preferredLanguage : await getGuestLanguage()];
+  if (!user) return { error: messages.signInManage };
   const id = form.get("id");
   const kind = form.get("kind");
   const operation = form.get("operation");
   if (typeof id !== "string" || !id.trim() ||
       (kind !== "moment" && kind !== "future") ||
       (operation !== "archive" && operation !== "restore")) {
-    return { error: "Choose an available item to manage." };
+    return { error: messages.invalidItem };
   }
 
   const sql = getSql();
@@ -38,7 +41,7 @@ export async function changeArchiveState(_state: ArchiveState, form: FormData): 
       ]);
       rows = restored;
     } catch (error) {
-      const quotaError = membershipQuotaError(error);
+      const quotaError = membershipQuotaError(error, user.preferredLanguage);
       if (quotaError) return { error: quotaError };
       throw error;
     }
@@ -58,7 +61,7 @@ export async function changeArchiveState(_state: ArchiveState, form: FormData): 
           WHERE id = ${id} AND owner_user_id = ${user.id}
             AND (archived_at IS NOT NULL OR status = 'archived') RETURNING id`;
   }
-  if (!rows.length) return { error: "This item is no longer available for that action." };
+  if (!rows.length) return { error: messages.unavailableItem };
 
   for (const path of ["/my-profile/membership", "/my-profile/membership/content", "/dashboard",
     "/moments", "/connected-lives", "/legacy-tree", "/family-calendar", "/my-profile/preview", "/search"]) {
@@ -71,5 +74,5 @@ export async function changeArchiveState(_state: ArchiveState, form: FormData): 
   revalidatePath("/cannot-open-until/[id]", "page");
   revalidatePath("/cannot-open-until/inbox");
   revalidatePath("/cannot-open-until/inbox/[id]", "page");
-  return { success: operation === "archive" ? "Archived." : "Restored." };
+  return { success: operation === "archive" ? messages.archivedSuccess : messages.restoredSuccess };
 }

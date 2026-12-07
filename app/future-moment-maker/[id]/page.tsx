@@ -5,10 +5,14 @@ import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { momentBorderClassName } from "@/lib/moment-card-style";
 import type { Audience, MomentKind } from "@/lib/moment-types";
+import { getRequestLanguage } from "@/lib/request-language";
+import { futureRecordMessages } from "@/lib/locales/future-record";
 
-export const metadata: Metadata = {
-  title: "Future Moment Maker™ | Never Say Goodbye",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const m = futureRecordMessages[await getRequestLanguage()];
+  const title = "Future Moment Maker™ | Never Say Goodbye";
+  return { title, description: m.description, openGraph: { title, description: m.description }, twitter: { title, description: m.description } };
+}
 export const instant = false;
 
 type FutureRecord = {
@@ -26,6 +30,8 @@ export default async function FutureMomentMakerRecord({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireUser();
+  const m = futureRecordMessages[user.preferredLanguage];
+  const locale = user.preferredLanguage === "es" ? "es-ES" : "en-US";
   const { id } = await params;
   const sql = getSql();
   const [records, moments] = await Promise.all([
@@ -51,8 +57,8 @@ export default async function FutureMomentMakerRecord({
   if (!record) notFound();
   const related = moments as RelatedMoment[];
   const createdDate = new Date(record.createdAt);
-  const created = Number.isNaN(createdDate.getTime()) ? "Unavailable"
-    : new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(createdDate);
+  const created = Number.isNaN(createdDate.getTime()) ? (user.preferredLanguage === "es" ? "No disponible" : "Unavailable")
+    : new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(createdDate);
 
   return (
     <main className="min-h-screen bg-[color:var(--nsg-background)] px-4 py-12 text-slate-100 sm:px-8 sm:py-16">
@@ -61,34 +67,34 @@ export default async function FutureMomentMakerRecord({
         <header className="mt-8">
           <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">Future Moment Maker™</p>
           <h1 className="mt-3 break-words font-serif text-4xl text-white sm:text-5xl">{record.name}</h1>
-          <p className="mt-4 text-slate-400">A place reserved for a story still to come.</p>
+          <p className="mt-4 text-slate-400">{m.intro}</p>
         </header>
         <dl className="mt-8 grid gap-3 sm:grid-cols-2">
           {[
-            ["Relationship", record.relationship],
-            ["Status", record.status === "awaiting-claim" ? "Awaiting Claim" : record.status === "claimed" ? "Claimed" : record.status === "archived" ? "Archived" : record.status],
-            ["Created", created],
-            ["Related Family Tree", record.treeName ?? "Not available"],
+            [m.relationship, record.relationship],
+            [m.status, record.status === "awaiting-claim" ? m.awaiting : record.status === "claimed" ? m.claimed : record.status === "archived" ? m.archived : record.status],
+            [m.created, created],
+            [m.tree, record.treeName ?? m.unavailable],
           ].map(([label, value]) => <div key={label} className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">
             <dt className="text-xs uppercase tracking-wide text-slate-400">{label}</dt>
             <dd className="mt-2 break-words font-serif text-lg text-white">{value}</dd>
           </div>)}
         </dl>
         <section className="mt-10" aria-labelledby="related-moments-heading">
-          <h2 id="related-moments-heading" className="font-serif text-2xl text-white">Related Legacy Moments</h2>
+          <h2 id="related-moments-heading" className="font-serif text-2xl text-white">{m.related}</h2>
           {related.length ? <ul className="mt-4 space-y-3">{related.map((moment) => <li key={moment.id} className={`rounded-2xl border ${momentBorderClassName(moment.kind, moment.audience, moment.hasAccessCode)} bg-white/[0.03] p-5`}>
             <p className="break-words font-serif text-lg text-white">{moment.title}</p>
-            <p className="mt-2 text-sm text-slate-400">{moment.kind.replaceAll("-", " ")}</p>
+            <p className="mt-2 text-sm text-slate-400">{m.kinds[moment.kind] ?? moment.kind.replaceAll("-", " ")}</p>
             {moment.kind === "future-moment-maker" && <>
               {moment.story && <p className="mt-4 whitespace-pre-wrap break-words text-slate-300">{moment.story}</p>}
-              {moment.tags && <p className="mt-3 break-words text-sm text-slate-400">Tags: {moment.tags}</p>}
-              <p className="mt-2 text-sm text-slate-400">Last updated: {Number.isFinite(Date.parse(moment.updatedAt)) ? (
-                <time dateTime={moment.updatedAt}>{new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(moment.updatedAt))} UTC</time>
-              ) : "Date unavailable"}</p>
+              {moment.tags && <p className="mt-3 break-words text-sm text-slate-400">{m.tags}: {moment.tags}</p>}
+              <p className="mt-2 text-sm text-slate-400">{m.updated}: {Number.isFinite(Date.parse(moment.updatedAt)) ? (
+                <time dateTime={moment.updatedAt}>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(moment.updatedAt))} UTC</time>
+              ) : m.dateUnavailable}</p>
               {record.status === "awaiting-claim" && <Link href={`/future-moment-maker/${encodeURIComponent(id)}/edit/${encodeURIComponent(moment.id)}`}
-                className="mt-3 inline-block text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline">Edit Moment</Link>}
+                className="mt-3 inline-block text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline">{m.edit}</Link>}
             </>}
-          </li>)}</ul> : <p className="mt-4 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-sm text-slate-400">No legacy moments are associated with this record yet.</p>}
+          </li>)}</ul> : <p className="mt-4 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-sm text-slate-400">{m.empty}</p>}
         </section>
       </div>
     </main>

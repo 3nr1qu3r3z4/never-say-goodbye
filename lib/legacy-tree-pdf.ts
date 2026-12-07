@@ -5,6 +5,8 @@ import { join } from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { exportTreeSections, type ExportPerson, type ExportSection } from "@/lib/legacy-tree-export";
+import type { Language } from "@/lib/language";
+import { legacyTreeSectionTitle, legacyTreeTemplate, legacyTreeText } from "@/lib/locales/legacy-tree";
 import { positionRelationship, treePersonKey, treeReferenceKey } from "@/lib/tree-positioning";
 
 const fontNames = [
@@ -88,8 +90,10 @@ export async function createLegacyTreePdf(
   familyName: string,
   people: ExportPerson[],
   generatedAt: Date,
-  options: { includeRelationshipLabels?: boolean } = {},
+  options: { includeRelationshipLabels?: boolean; language?: Language } = {},
 ) {
+  const language = options.language ?? "en";
+  const text = (value: string) => legacyTreeText(language, value);
   const document = await PDFDocument.create();
   document.registerFontkit(fontkit);
   const fontData = await Promise.all([
@@ -100,8 +104,8 @@ export async function createLegacyTreePdf(
     const font = await document.embedFont(data, { subset: true });
     return { font, characters: new Set(font.getCharacterSet()) };
   }));
-  const title = familyName ? `${familyName.toUpperCase()} LEGACY TREE` : "LEGACY TREE";
-  const date = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(generatedAt);
+  const title = familyName ? `${familyName.toUpperCase()} ${text("LEGACY TREE")}` : text("LEGACY TREE");
+  const date = new Intl.DateTimeFormat(language === "es" ? "es-ES" : "en-US", { dateStyle: "long", timeZone: "UTC" }).format(generatedAt);
   const sections = exportTreeSections(people, ownerName);
   const pageWidth = 792;
   const pageHeight = 612;
@@ -112,6 +116,8 @@ export async function createLegacyTreePdf(
   type Layout = typeof normal;
   const titleLines = wrap(title, pageWidth - 2 * margin, 20, fonts);
   const startY = pageHeight - 55 - titleLines.length * 25 - 14;
+  const headingLines = (section: ExportSection, rowIndex: number, layout: Layout) =>
+    wrapHeading(`${legacyTreeSectionTitle(language, section.label)}${rowIndex > 0 ? ` ${text("(continued)")}` : ""}`, 140, layout.headingSize, fonts);
   function household(section: ExportSection) {
     const ownerIndex = section.label === "Household" ? section.people.findIndex((person) => person.isOwner) : -1;
     const partners = section.label === "Household"
@@ -122,9 +128,9 @@ export async function createLegacyTreePdf(
   }
   function cardLines(person: ExportPerson, layout: Layout) {
     const years = person.deathYear
-      ? person.birthYear ? `${person.birthYear}–${person.deathYear}` : `Passed ${person.deathYear}`
+      ? person.birthYear ? `${person.birthYear}–${person.deathYear}` : legacyTreeTemplate(language, "Passed {year}", { year: String(person.deathYear) })
       : "";
-    const relationship = options.includeRelationshipLabels && !person.isOwner ? person.relationship : "";
+    const relationship = options.includeRelationshipLabels && !person.isOwner ? text(person.relationship) : "";
     return [
       ...wrap(person.name, layout.cardWidth - 20, layout.nameSize, fonts).map((text) => ({ text, size: layout.nameSize })),
       ...wrap([relationship, years].filter(Boolean).join(" · "), layout.cardWidth - 20, layout.detailSize, fonts).map((text) => ({ text, size: layout.detailSize })),
@@ -141,7 +147,7 @@ export async function createLegacyTreePdf(
   }
   function onePageHeight(layout: Layout) {
     return sections.reduce((total, section) => {
-      let height = wrapHeading(section.label, 140, layout.headingSize, fonts).length * layout.headingLineHeight + layout.headingGap + layout.sectionSpace;
+      let height = headingLines(section, 0, layout).length * layout.headingLineHeight + layout.headingGap + layout.sectionSpace;
       for (let index = 0; index < section.people.length;) {
         const row = section.people.slice(index, index + rowSize(section, index, layout));
         height += rowHeight(row, layout);
@@ -181,7 +187,7 @@ export async function createLegacyTreePdf(
       y -= 25;
     }
     y -= 14;
-    drawText(page, "Build it today. Leave it forever.", pageWidth / 2, 51, 10, fonts, true);
+    drawText(page, text("Build it today. Leave it forever."), pageWidth / 2, 51, 10, fonts, true);
     drawText(page, "Never Say Goodbye™", pageWidth / 2, 36, 9, fonts, true);
     drawText(page, date, pageWidth / 2, 23, 9, fonts, true);
   }
@@ -199,7 +205,7 @@ export async function createLegacyTreePdf(
     if (section.label === "Household") layoutState.centeredHousehold = hasHouseholdConnector && section.people.length === 2;
     const sectionCards: Card[] = [];
     for (let index = 0; index < section.people.length;) {
-      const heading = wrapHeading(`${section.label}${index > 0 ? " (continued)" : ""}`, 140, layout.headingSize, fonts);
+      const heading = headingLines(section, index, layout);
       const row = section.people.slice(index, index + rowSize(section, index, layout));
       const cards = row.map((person) => cardLines(person, layout));
       const rowHeightValue = rowHeight(row, layout);

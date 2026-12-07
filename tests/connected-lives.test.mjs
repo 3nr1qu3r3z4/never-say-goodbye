@@ -25,14 +25,14 @@ function loadModule(relativePath, dependencies = {}) {
   return exports;
 }
 
-function createActions(rows = []) {
+function createActions(rows = [], language = "en") {
   const calls = [];
   const relationships = loadModule("lib/connected-lives.ts");
   const actions = loadModule("app/actions/connected-lives.ts", {
     "node:crypto": { randomUUID: () => "notification-id" },
     "next/cache": { revalidatePath: () => {} },
     "@/lib/auth": {
-      requireUser: async () => ({ id: "recipient", displayName: "Recipient" }),
+      requireUser: async () => ({ id: "recipient", displayName: "Recipient", preferredLanguage: language }),
     },
     "@/lib/db": {
       getSql: () => async (strings, ...values) => {
@@ -41,9 +41,35 @@ function createActions(rows = []) {
       },
     },
     "@/lib/connected-lives": relationships,
+    "@/lib/locales/connected-lives-links": loadModule("lib/locales/connected-lives-links.ts"),
   });
   return { actions, calls };
 }
+
+test("Connected Lives server validation uses the account language", async () => {
+  const { actions, calls } = createActions([], "es");
+  assert.equal(
+    (await actions.respondToConnectedLivesRequest({}, form({ requestId: "connection", response: "unknown" }))).error,
+    "Elige una respuesta válida a esta solicitud de conexión.",
+  );
+  assert.equal(
+    (await actions.updateConnectedLivesRelationship({}, form({ connectionId: "connection", relationshipType: "friend" }))).error,
+    "Elige un tipo de relación válido.",
+  );
+  assert.equal(
+    (await actions.removeConnectedLife({}, form({ connectionId: "" }))).error,
+    "Elige una conexión válida.",
+  );
+  assert.equal(
+    (await actions.addConnectedLifeTag({}, form({ connectionId: "connection", subjectId: "recipient", label: "" }))).error,
+    "Introduce una etiqueta de hasta 60 caracteres.",
+  );
+  assert.equal(
+    (await actions.removeConnectedLifeTag({}, form({ tagId: "" }))).error,
+    "Elige una etiqueta válida.",
+  );
+  assert.equal(calls.length, 0);
+});
 
 function form(values) {
   const data = new FormData();

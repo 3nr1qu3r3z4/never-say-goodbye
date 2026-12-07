@@ -70,13 +70,16 @@ export async function getCalendarEvents(userId: string, treeId: string): Promise
   const sql = getSql();
   return await sql`
     WITH access AS (
-      SELECT tree_id FROM legacy_tree_members
-      WHERE user_id = ${userId} AND tree_id = ${treeId}
+      SELECT member.tree_id, viewer.preferred_language
+      FROM legacy_tree_members member
+      JOIN users viewer ON viewer.id = member.user_id
+      WHERE member.user_id = ${userId} AND member.tree_id = ${treeId}
     ), imports AS (
-      SELECT tree_id FROM access
+      SELECT tree_id, preferred_language FROM access
     ), shared_connections AS (
       SELECT cl.id, cl.anniversary_date,
              a.display_name AS first_name, b.display_name AS second_name,
+             imports.preferred_language,
              a.share_anniversary AND b.share_anniversary AS share_anniversary,
              a.share_relationship_milestones AND b.share_relationship_milestones AS share_milestones
       FROM connected_lives cl
@@ -91,34 +94,42 @@ export async function getCalendarEvents(userId: string, treeId: string): Promise
            e.repeats_yearly AS "repeatsYearly", 'Manual Event' AS source
     FROM family_calendar_events e JOIN access ON access.tree_id = e.tree_id
     UNION ALL
-    SELECT 'birthday:' || u.id, u.display_name || ' Birthday',
+    SELECT 'birthday:' || u.id, CASE WHEN imports.preferred_language = 'es'
+           THEN 'Cumpleaños de ' || u.display_name ELSE u.display_name || ' Birthday' END,
            CASE WHEN u.id = ${userId} OR u.share_birthday_year THEN u.birth_date::text
                 ELSE '--' || to_char(u.birth_date, 'MM-DD') END, TRUE, 'Legacy Tree™'
     FROM imports JOIN legacy_tree_members m ON m.tree_id = imports.tree_id
     JOIN users u ON u.id = m.user_id WHERE (u.share_birthday OR u.id = ${userId}) AND u.birth_date IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM family_tree_milestones tm WHERE tm.tree_id = imports.tree_id AND tm.user_id = u.id AND tm.kind = 'birthday')
     UNION ALL
-    SELECT 'memorial:' || u.id, u.display_name || ' Memorial Date', u.memorial_date::text, TRUE, 'Legacy Tree™'
+    SELECT 'memorial:' || u.id, CASE WHEN imports.preferred_language = 'es'
+           THEN 'Fecha conmemorativa de ' || u.display_name ELSE u.display_name || ' Memorial Date' END, u.memorial_date::text, TRUE, 'Legacy Tree™'
     FROM imports JOIN legacy_tree_members m ON m.tree_id = imports.tree_id
     JOIN users u ON u.id = m.user_id WHERE u.share_memorial_date AND u.memorial_date IS NOT NULL
     UNION ALL
-    SELECT 'placeholder-birthday:' || p.id, p.name || ' Birthday', p.birth_date::text, TRUE, 'Family Placeholder'
+    SELECT 'placeholder-birthday:' || p.id, CASE WHEN imports.preferred_language = 'es'
+           THEN 'Cumpleaños de ' || p.name ELSE p.name || ' Birthday' END, p.birth_date::text, TRUE, 'Family Placeholder'
     FROM family_placeholders p JOIN imports ON imports.tree_id = p.legacy_tree_id WHERE p.birth_date IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM family_tree_milestones tm WHERE tm.tree_id = imports.tree_id AND tm.placeholder_id = p.id AND tm.kind = 'birthday')
     UNION ALL
-    SELECT 'placeholder-memorial:' || p.id, p.name || ' Memorial Date', p.memorial_date::text, TRUE, 'Family Placeholder'
+    SELECT 'placeholder-memorial:' || p.id, CASE WHEN imports.preferred_language = 'es'
+           THEN 'Fecha conmemorativa de ' || p.name ELSE p.name || ' Memorial Date' END, p.memorial_date::text, TRUE, 'Family Placeholder'
     FROM family_placeholders p JOIN imports ON imports.tree_id = p.legacy_tree_id WHERE p.memorial_date IS NOT NULL
     UNION ALL
-    SELECT 'honored-passing:' || p.id, p.name || ' Passing Date', h.passing_date::text, TRUE, 'Honored Life™'
+    SELECT 'honored-passing:' || p.id, CASE WHEN imports.preferred_language = 'es'
+           THEN 'Fecha de fallecimiento de ' || p.name ELSE p.name || ' Passing Date' END, h.passing_date::text, TRUE, 'Honored Life™'
     FROM family_placeholders p JOIN imports ON imports.tree_id = p.legacy_tree_id
     JOIN honored_lives h ON h.family_placeholder_id = p.id
     WHERE h.passing_date IS NOT NULL AND p.memorial_date IS NULL
     UNION ALL
-    SELECT 'future:' || f.id, f.name || ' Expected Birth', f.expected_birth_date::text, FALSE, 'Future Moment Maker™'
+    SELECT 'future:' || f.id, CASE WHEN imports.preferred_language = 'es'
+           THEN 'Nacimiento previsto de ' || f.name ELSE f.name || ' Expected Birth' END, f.expected_birth_date::text, FALSE, 'Future Moment Maker™'
     FROM future_moment_makers f JOIN imports ON imports.tree_id = f.legacy_tree_id
     WHERE f.status = 'awaiting-claim' AND f.archived_at IS NULL AND f.expected_birth_date IS NOT NULL
     UNION ALL
-    SELECT 'anniversary:' || c.id, c.first_name || ' & ' || c.second_name || ' Anniversary',
+    SELECT 'anniversary:' || c.id, CASE WHEN c.preferred_language = 'es'
+           THEN 'Aniversario de ' || c.first_name || ' y ' || c.second_name
+           ELSE c.first_name || ' & ' || c.second_name || ' Anniversary' END,
            c.anniversary_date::text, TRUE, 'Connected Lives™'
     FROM shared_connections c WHERE c.share_anniversary AND c.anniversary_date IS NOT NULL
     UNION ALL

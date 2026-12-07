@@ -6,12 +6,17 @@ import {
   type ConnectionActionResult,
 } from "@/app/actions/connected-lives";
 import RelationshipOptions from "./relationship-options";
+import type { Language } from "@/lib/language";
+import { connectedLivesLinkMessages } from "@/lib/locales/connected-lives-links";
 
 export default function ConnectionResponse({
   requestId,
+  language = "en",
 }: {
   requestId: string;
+  language?: Language;
 }) {
+  const text = connectedLivesLinkMessages[language];
   const [state, formAction, isPending] = useActionState<
     ConnectionActionResult,
     FormData
@@ -22,7 +27,7 @@ export default function ConnectionResponse({
     <div>
       <form action={formAction} className="mt-4">
         <input type="hidden" name="requestId" value={requestId} />
-        {choosingRelationship && <RelationshipOptions />}
+        {choosingRelationship && <RelationshipOptions language={language} />}
         <div className="mt-3 flex flex-wrap gap-3">
           {choosingRelationship ? (
             <>
@@ -33,7 +38,7 @@ export default function ConnectionResponse({
                 disabled={isPending}
                 className="min-h-11 rounded-full bg-[color:var(--nsg-accent)] px-5 text-sm font-semibold text-[color:var(--nsg-background)] transition hover:bg-[color:var(--nsg-accent-hover)] disabled:opacity-60"
               >
-                {isPending ? "Saving…" : "Confirm"}
+                {isPending ? text.saving : text.confirm}
               </button>
               <button
                 type="button"
@@ -41,7 +46,7 @@ export default function ConnectionResponse({
                 disabled={isPending}
                 className="min-h-11 rounded-full border border-[color:var(--nsg-border)]/15 px-5 text-sm font-semibold text-slate-300 transition hover:border-[color:var(--nsg-border)]/30 hover:text-white disabled:opacity-60"
               >
-                Cancel
+                {text.cancel}
               </button>
             </>
           ) : (
@@ -52,7 +57,7 @@ export default function ConnectionResponse({
                 disabled={isPending}
                 className="min-h-11 rounded-full bg-[color:var(--nsg-accent)] px-5 text-sm font-semibold text-[color:var(--nsg-background)] transition hover:bg-[color:var(--nsg-accent-hover)] disabled:opacity-60"
               >
-                Accept
+                {text.accept}
               </button>
               <button
                 type="submit"
@@ -61,7 +66,7 @@ export default function ConnectionResponse({
                 disabled={isPending}
                 className="min-h-11 rounded-full border border-[color:var(--nsg-border)]/15 px-5 text-sm font-semibold text-slate-300 transition hover:border-[color:var(--nsg-border)]/30 hover:text-white disabled:opacity-60"
               >
-                {isPending ? "Saving…" : "Decline"}
+                {isPending ? text.saving : text.decline}
               </button>
             </>
           )}

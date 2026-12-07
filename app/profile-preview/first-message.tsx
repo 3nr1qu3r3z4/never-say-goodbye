@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import type { Language } from "@/lib/language";
+import { johnExampleMessages } from "@/lib/locales/john-example";
 
-export default function FirstMessage() {
+export default function FirstMessage({ language }: { language: Language }) {
+  const text = johnExampleMessages[language];
   const dialogRef = useRef<HTMLDialogElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const scrollStyles = useRef<{ body: string; html: string } | null>(null);
@@ -42,7 +45,7 @@ export default function FirstMessage() {
         onClick={openMessage}
         className="mt-8 inline-flex w-full max-w-2xl justify-center rounded-full bg-[color:var(--nsg-accent)] px-8 py-4 text-sm font-semibold tracking-wide text-[color:var(--nsg-background)] shadow-lg shadow-[color:var(--nsg-accent)]/10 transition hover:bg-[color:var(--nsg-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
       >
-        ❤️ Read John&apos;s First Message
+        {text.firstButton}
       </button>
       <dialog
         ref={dialogRef}
@@ -78,25 +81,18 @@ export default function FirstMessage() {
               className="inline-flex min-h-11 items-center justify-center rounded-full border border-[color:var(--nsg-border)]/15 px-5 text-sm font-semibold text-slate-300 transition hover:border-[color:var(--nsg-accent)]/50 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
             >
               <span aria-hidden="true" className="text-xl leading-none">×</span>
-              <span className="sr-only">Close message</span>
+              <span className="sr-only">{text.firstClose}</span>
             </button>
           </div>
           <div className="mx-auto max-w-2xl pb-4 pt-6 sm:pt-10">
             <h2 id="john-first-message-heading" className="font-serif text-3xl text-white sm:text-4xl">
-              John&apos;s First Message
+              {text.firstTitle}
             </h2>
             <div className="mt-10 space-y-6 font-serif text-lg leading-8 text-slate-200 sm:text-xl sm:leading-9">
-              <p>To my family,</p>
-              <p>
-                If you are reading this, I hope you remember the laughter around
-                our table, the songs we sang together, and how welcome you always
-                were in our home.
-              </p>
-              <p>
-                Keep telling your stories. The little moments are worth
-                remembering, too.
-              </p>
-              <p>With love,<br />John</p>
+              <p>{text.firstGreeting}</p>
+              <p>{text.firstParagraph}</p>
+              <p>{text.firstSecond}</p>
+              <p>{text.firstSignoff}<br />John</p>
             </div>
           </div>
         </div>

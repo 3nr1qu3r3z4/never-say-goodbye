@@ -27,7 +27,7 @@ function loadLocale(name) {
   return exports;
 }
 
-function loadPage(relativePath, user = null, overrides = {}, globals = {}) {
+function loadPage(relativePath, user = null, overrides = {}, globals = {}, allExports = false) {
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   const source = fs.readFileSync(path.join(root, ...relativePath), "utf8");
   const compiled = ts.transpileModule(source, {
@@ -52,6 +52,12 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}) {
     "@/lib/locales/recovery": loadLocale("recovery"),
     "@/lib/locales/legacy-frame": loadLocale("legacy-frame"),
     "@/lib/locales/future-example": loadLocale("future-example"),
+    "@/lib/locales/bobby-example": loadLocale("bobby-example"),
+    "@/lib/locales/doe-examples": loadLocale("doe-examples"),
+    "@/lib/locales/john-example": loadLocale("john-example"),
+    "@/lib/locales/moment-start": loadLocale("moment-start"),
+    "@/lib/locales/metadata": loadLocale("metadata"),
+    "./error-language": { ErrorLanguageProvider: ({ children }) => children },
     "./language-navigation": { default: ({ className }) => React.createElement("a", { href: "/", className }, "Never Say Goodbye") },
     "@/lib/checkout-enabled": { isCheckoutEnabled: () => true },
     "@/app/actions/auth": { logoutAction: () => {} },
@@ -67,8 +73,8 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}) {
     "./homepage-video": { default: () => React.createElement("div", { "data-video-player": true }) },
     "../weekly-moment-makers": { default: () => null },
     "../homepage-video": { default: () => React.createElement("div", { "data-video-player": true }) },
-    "./mobile-navigation-menu": { default: ({ children, summaryClassName }) =>
-      React.createElement("details", null, React.createElement("summary", { className: summaryClassName }, "Menu"), children) },
+    "./mobile-navigation-menu": { default: ({ children, summaryClassName, label }) =>
+      React.createElement("details", null, React.createElement("summary", { className: summaryClassName }, label), children) },
     "./first-message": { default: () => null },
     "./protected-moment": { default: () => null },
     "@/app/password-input": { default: () => null },
@@ -82,11 +88,7 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}) {
       return dependencies[name];
     },
   });
-  return exports.default;
-}
-
-function renderPage(relativePath) {
-  return renderToStaticMarkup(React.createElement(loadPage(relativePath)));
+  return allExports ? exports : exports.default;
 }
 
 async function renderSuspendedActions(container) {
@@ -110,6 +112,48 @@ test("homepage hero preserves guest actions and removes the signed-in duplicate"
   assert.match(signedIn, /href="\/search"[^>]*bg-\[color:var\(--nsg-accent\)\][^>]*>Find A Moment Maker<\/a>/);
 });
 
+test("homepage sharing metadata follows the request language", async () => {
+  let language = "es";
+  const page = loadPage(["app", "page.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+    "@/lib/translations": { getTranslations: (value) => loadLocale(value)[value] },
+  }, {}, true);
+  for (const [value, expected] of [["es", /Constrúyelo hoy/], ["en", /Build it today/i]]) {
+    language = value;
+    const metadata = await page.generateMetadata();
+    assert.match(metadata.description, expected);
+    assert.equal(metadata.openGraph.title, metadata.title);
+    assert.equal(metadata.openGraph.description, metadata.description);
+    assert.equal(metadata.twitter.title, metadata.title);
+    assert.equal(metadata.twitter.description, metadata.description);
+  }
+});
+
+test("partial routes provide localized sharing metadata", async () => {
+  let language = "es";
+  for (const [parts, spanish, english] of [
+    [["app", "create-moment", "page.tsx"], /Crear un momento/, /Create A Moment/],
+    [["app", "drafts", "page.tsx"], /Mis borradores/, /My Drafts/],
+    [["app", "help", "page.tsx"], /Centro de ayuda/, /Help Center/],
+    [["app", "what-nsg-offers", "page.tsx"], /Lo que ofrece NSG/, /What NSG Offers/],
+  ]) {
+    const page = loadPage(parts, null, {
+      "@/lib/request-language": { getRequestLanguage: async () => language },
+      "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+      "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
+      "@/lib/account-data": { getSavedDrafts: async () => [] },
+    }, {}, true);
+    for (const [value, expected] of [["es", spanish], ["en", english]]) {
+      language = value;
+      const metadata = await page.generateMetadata();
+      assert.match(metadata.title, expected);
+      assert.equal(metadata.openGraph.description, metadata.description);
+      assert.equal(metadata.twitter.title, metadata.title);
+      assert.equal(metadata.twitter.description, metadata.description);
+    }
+  }
+});
+
 test("homepage keeps its hero and footer, with matching links to mission and discovery", async () => {
   const page = loadPage(["app", "page.tsx"]);
   const html = renderToStaticMarkup(await page().props.children.type());
@@ -127,16 +171,42 @@ test("homepage keeps its hero and footer, with matching links to mission and dis
 
 test("signed-in primary navigation retains My Legacy and Sign Out", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"], { id: "viewer" });
-  const html = await renderSuspendedActions(navigation().props.children);
+  const nav = await navigation().props.children.type();
+  const html = await renderSuspendedActions(nav.props.children);
   assert.equal((html.match(/href="\/dashboard"[^>]*>My Legacy<\/a>/g) ?? []).length, 2);
   assert.doesNotMatch(html, /href="\/help"/);
   assert.equal((html.match(/type="submit"[^>]*>Sign Out<\/button>/g) ?? []).length, 2);
   assert.match(html, /<summary[^>]*>Menu<\/summary>/);
 });
 
+test("primary navigation uses the selected language for its landmark label", async () => {
+  const navigation = loadPage(["app", "site-navigation.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/translations": { getTranslations: () => loadLocale("es").es },
+  });
+  const suspense = navigation();
+  assert.equal(suspense.props.fallback.props["aria-label"], undefined);
+  const nav = await suspense.props.children.type();
+  assert.equal(nav.props["aria-label"], "Navegación principal");
+  assert.equal(nav.props.lang, "es");
+  assert.equal(nav.props.children.props.children[0].props.fallback.props.href, "/");
+  const guest = await renderSuspendedActions(nav.props.children);
+  assert.match(guest, /Crea tu legado/);
+  assert.match(guest, /Iniciar sesión/);
+  assert.match(guest, />Menú<\/summary>/);
+  const signedIn = loadPage(["app", "site-navigation.tsx"], { id: "viewer" }, {
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/translations": { getTranslations: () => loadLocale("es").es },
+  });
+  const signedInNav = await signedIn().props.children.type();
+  const actions = await renderSuspendedActions(signedInNav.props.children);
+  assert.match(actions, /Mi Legado/);
+  assert.match(actions, /Cerrar sesión/);
+});
+
 test("signed-in navigation matches the brand typography on desktop and mobile", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"], { id: "viewer" });
-  const container = navigation().props.children;
+  const container = (await navigation().props.children.type()).props.children;
   const brandClasses = container.props.children[0].props.fallback.props.className.split(" ");
   const html = await renderSuspendedActions(container);
   const controls = [...html.matchAll(/<(?:a|button)\b[^>]*class="([^"]+)"[^>]*>(?:My Legacy|Sign Out)<\/(?:a|button)>/g)];
@@ -153,7 +223,7 @@ test("signed-in navigation matches the brand typography on desktop and mobile", 
 
 test("guest primary navigation retains desktop and mobile account links", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"]);
-  const container = navigation().props.children;
+  const container = (await navigation().props.children.type()).props.children;
   const brandClasses = container.props.children[0].props.fallback.props.className.split(" ");
   const html = await renderSuspendedActions(container);
   assert.equal((html.match(/href="\/signup"[^>]*>Create Your Legacy<\/a>/g) ?? []).length, 2);
@@ -238,14 +308,87 @@ test("the shared layout provides localized footer navigation", async () => {
     "./globals.css": {},
     "@/lib/request-language": { getRequestLanguage: async () => "es" },
     "@/lib/translations": { getTranslations: (language) => language === "es" ? loadLocale("es").es : loadLocale("en").en },
-  });
-  const tree = layout({ children: React.createElement("main", null, "Page content") });
+  }, {}, true);
+  const tree = await layout.default({ children: React.createElement("main", null, "Page content") });
+  assert.equal(tree.props.lang, "es");
   const footer = tree.props.children.props.children.at(-1);
   const suspense = footer.props.children;
-  const english = renderToStaticMarkup(suspense.props.fallback);
+  const fallback = renderToStaticMarkup(suspense.props.fallback);
   const spanish = renderToStaticMarkup(await suspense.props.children.type());
-  assert.match(english, /aria-label="Footer navigation".*href="\/pricing".*Membership plans &amp; pricing.*href="\/help".*Help Center/);
-  assert.match(spanish, /aria-label="Navegación del pie de página".*href="\/pricing".*Planes y precios de membresía.*href="\/help".*Centro de ayuda/);
+  assert.doesNotMatch(fallback, /Membership|Help|Pricing/);
+  assert.match(spanish, /lang="es".*aria-label="Navegación del pie de página".*href="\/pricing".*Planes y precios de membresía.*href="\/help".*Centro de ayuda/);
+  const metadata = await layout.generateMetadata();
+  assert.equal(metadata.title, "Never Say Goodbye");
+  assert.match(metadata.description, /Constrúyelo hoy.*Conserva tu presencia/);
+});
+
+test("not-found page localizes its content, home link, and metadata", async () => {
+  let language = "es";
+  const page = loadPage(["app", "not-found.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+    "@/lib/locales/errors": loadLocale("errors"),
+  }, {}, true);
+  const spanish = renderToStaticMarkup(await page.default());
+  assert.match(spanish, /lang="es"/);
+  assert.match(spanish, /Página no encontrada/);
+  assert.match(spanish, /href="\/"[^>]*>Volver a Never Say Goodbye/);
+  assert.match((await page.generateMetadata()).title, /Página no encontrada/);
+  language = "en";
+  const english = renderToStaticMarkup(await page.default());
+  assert.match(english, /Page not found/);
+  assert.match((await page.generateMetadata()).description, /could not be found/);
+});
+
+test("error boundaries show the selected language and retain retry and navigation", () => {
+  const context = loadPage(["app", "error-language.tsx"], null, {}, {}, true);
+  for (const [file, languageModule, link, spanish] of [
+    [["app", "error.tsx"], "./error-language", "/", /No se pudo cargar esta página/],
+    [["app", "my-profile", "membership", "error.tsx"], "@/app/error-language", "/my-profile", /No se pudo cargar la información de tu membresía/],
+  ]) {
+    const component = loadPage(file, null, {
+      [languageModule]: context,
+      "@/lib/locales/errors": loadLocale("errors"),
+    });
+    for (const language of ["en", "es"]) {
+      const html = renderToStaticMarkup(React.createElement(context.ErrorLanguageProvider, { language },
+        React.createElement(component, { error: new Error("test"), retry: () => {}, reset: () => {} })));
+      assert.match(html, new RegExp(`lang="${language}"`));
+      assert.match(html, language === "es" ? spanish : /could not be loaded/);
+      assert.match(html, language === "es" ? /Intentar de nuevo/ : /Try again/);
+      assert.ok(html.includes(`href="${link}"`));
+    }
+  }
+});
+
+test("error title is restored on recovery without replacing a later navigation title", () => {
+  let effect;
+  const document = { title: "Original" };
+  const language = loadPage(["app", "error-language.tsx"], null, {
+    react: { ...React, useEffect: (callback) => { effect = callback; } },
+  }, { document }, true);
+  language.useErrorTitle("Página no disponible");
+  let cleanup = effect();
+  assert.equal(document.title, "Página no disponible");
+  cleanup();
+  assert.equal(document.title, "Original");
+  cleanup = effect();
+  document.title = "Next page";
+  cleanup();
+  assert.equal(document.title, "Next page");
+});
+
+test("global error provides both languages and retry and home navigation without saved preference", () => {
+  const component = loadPage(["app", "global-error.tsx"], null, {
+    "@/lib/locales/errors": loadLocale("errors"),
+    "@/lib/language": { supportedLanguages: ["en", "es"] },
+  });
+  const html = renderToStaticMarkup(React.createElement(component, { error: new Error("test"), retry: () => {} }));
+  assert.match(html, /<html lang="en"/);
+  assert.match(html, /<title>Never Say Goodbye<\/title>/);
+  assert.match(html, /name="robots" content="noindex"/);
+  assert.match(html, /<section lang="en"[\s\S]*This page could not be loaded[\s\S]*Try again/);
+  assert.match(html, /<section lang="es"[\s\S]*No se pudo cargar esta página[\s\S]*Intentar de nuevo/);
+  assert.equal((html.match(/href="\/"/g) ?? []).length, 2);
 });
 
 test("Help Center presents current guides, limitations and support contact", async () => {
@@ -286,6 +429,64 @@ test("Spanish help preserves privacy, media and subscription guidance", async ()
   assert.match(html, /Las compras de pago no están disponibles temporalmente/);
   assert.match(html, /no puede volver a transferir esa membresía/);
   assert.match(html, /No envíes tu contraseña/);
+  assert.match(html, /Elige Crea tu legado/);
+  assert.match(html, /Crear momento y después Momento compartido/);
+  assert.match(html, /elige Ver momento en su menú de tres puntos/);
+  assert.match(html, /elige Editar momento/);
+  assert.match(html, /elige Eliminar momento/);
+  assert.match(html, /Mi perfil → Membresía y uso → Administrar contenido/);
+  assert.match(html, /fotos de momentos compartidos admiten/);
+  assert.match(html, /Página de inicio predeterminada/);
+  assert.match(html, /Solo visible en búsquedas y Público/);
+  assert.match(html, /no aparecen en los resultados de búsqueda/);
+  assert.match(html, /elige Guardar perfil/);
+  assert.match(html, /elige Subir foto de perfil/);
+  assert.match(html, /Mi perfil y elige Ver perfil/);
+  assert.match(html, /Ver momento o Ver mensaje familiar/);
+  assert.match(html, /Encontrar un Moment Maker/);
+  assert.match(html, /Añadir a Connected Lives™/);
+  assert.match(html, /Solicitudes de conexión pendientes/);
+  assert.match(html, /Crear mi Legacy Tree/);
+  assert.match(html, /Añadir familiar/);
+  assert.match(html, /Omitir y añadir/);
+  assert.match(html, /Relaciones por revisar/);
+  assert.match(html, /Imprimir árbol/);
+  assert.match(html, /selecciona Foto, Video o Audio/);
+  assert.match(html, /selecciona Publicar momento/);
+  assert.match(html, /Solo conexiones requiere una conexión aceptada/);
+  assert.match(html, /Solo familia requiere pertenecer al mismo Legacy Tree/);
+  assert.match(html, /configura tu perfil como Solo visible en búsquedas o Público/);
+  assert.match(html, /¿Cómo funcionan los mensajes familiares\?/);
+  assert.match(html, /¿Cómo funcionan las actualizaciones familiares\?/);
+  assert.doesNotMatch(html, /Searchable Only|Upcoming Family Moment|Family Updates|Family Shout-Outs/);
+  assert.doesNotMatch(html, /Elige Create Your Legacy|fotos de Shared Moments admiten/);
+  const enabledPage = loadPage(["app", "help", "page.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/checkout-enabled": { isCheckoutEnabled: () => true },
+  });
+  const enabled = renderToStaticMarkup(await enabledPage().props.children.type());
+  assert.match(enabled, /comprar planes de pago mediante el proceso seguro/);
+  assert.doesNotMatch(enabled, /Las compras de pago no están disponibles temporalmente/);
+});
+
+test("Spanish Help references the labels used by localized profile and Moment controls", () => {
+  const guides = loadLocale("help").getHelpGuides("es");
+  const text = guides.flatMap((guide) => guide.questions.flatMap((item) =>
+    "steps" in item ? item.steps : [item.answer])).join(" ");
+  const dashboard = loadLocale("dashboard-links").dashboardLinkMessages.es;
+  const profile = loadLocale("profile-editor").profileEditorMessages.es;
+  const shared = loadLocale("shared-moments").sharedMomentMessages.es;
+  const controls = loadLocale("legacy-controls").legacyControlsMessages.es;
+  const management = loadLocale("content-management").contentManagementMessages.es;
+  const start = loadLocale("moment-start").momentStartMessages.es;
+  for (const label of [
+    dashboard.myProfile, dashboard.viewProfile, dashboard.createMoment, dashboard.viewShoutOut,
+    profile.saveProfile, profile.upload, profile.savePhoto,
+    shared.heading, shared.view, shared.edit, shared.delete,
+    controls.startHeading, management.membership, management.heading, start.shared,
+  ]) {
+    assert.ok(text.includes(label), `Help does not reference the current label: ${label}`);
+  }
 });
 
 test("Legacy Forever members see plan information without purchase or upgrade prompts", async () => {
@@ -309,6 +510,8 @@ test("Spanish pricing preserves limits and suppresses purchase prompts for Forev
   assert.match(free, /Planes y precios de membresía/);
   assert.match(free, /25 fotos/);
   assert.match(free, /2,500 fotos/);
+  assert.match(free, /momentos de audio/);
+  assert.doesNotMatch(free, /Audio Moments|Shared Moments|Personal Moments/);
   assert.match(free, /Ilimitados Future Moment Makers™/);
   assert.match(free, /data-product="legacy-plus"/);
   const forever = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-forever" }, overrides)());
@@ -319,6 +522,19 @@ test("Spanish pricing preserves limits and suppresses purchase prompts for Forev
   })());
   assert.match(disabled, /compras de pago no están disponibles temporalmente/i);
   assert.doesNotMatch(disabled, /data-product=|Inicia sesión para comprar/);
+});
+
+test("pricing metadata follows the request language for search and sharing", async () => {
+  let language = "es";
+  const page = loadPage(["app", "pricing", "page.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+  }, {}, true);
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.title, /Planes y precios de membresía/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
+  language = "en";
+  assert.match((await page.generateMetadata()).title, /Membership Plans/);
 });
 
 test("stopped checkout removes purchase actions and availability promises from pricing and help", async () => {
@@ -441,14 +657,130 @@ test("Legacy Frame describes delayed opening under the Cannot Open Until brand",
 });
 
 test("Spanish Legacy Frame preserves availability wording", async () => {
+  let language = "es";
   const page = loadPage(["app", "legacy-frame", "page.tsx"], null, {
     "./waitlist": { default: () => null },
-    "@/lib/request-language": { getRequestLanguage: async () => "es" },
-  });
-  const html = renderToStaticMarkup(await page().props.children.type());
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+  }, {}, true);
+  const html = renderToStaticMarkup(await page.default().props.children.type());
   assert.match(html, /¿Qué aparece en el marco\?/);
   assert.match(html, /Momentos Cannot Open Until™/);
   assert.match(html, /Disponible en varios tamaños y acabados/);
+  assert.match(html, /Momentos de audio/);
+  assert.doesNotMatch(html, /Audio Moments/);
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.description, /momentos, fotos, videos y audios/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.description, metadata.description);
+  language = "en";
+  const english = await page.generateMetadata();
+  assert.match(english.description, /family's moments/);
+  assert.equal(english.openGraph.title, english.title);
+  assert.equal(english.twitter.description, english.description);
+});
+
+test("future example metadata uses the request language for search and sharing", async () => {
+  let language = "es";
+  const page = loadPage(["app", "future-moment-maker", "page.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+  }, {}, true);
+  const spanish = await page.generateMetadata();
+  assert.match(spanish.description, /ejemplo ficticio.*Debbie Doe/);
+  assert.equal(spanish.openGraph.description, spanish.description);
+  assert.equal(spanish.twitter.description, spanish.description);
+  language = "en";
+  const english = await page.generateMetadata();
+  assert.match(english.description, /fictional Future Moment Maker/);
+  assert.equal(english.openGraph.title, english.title);
+  assert.equal(english.twitter.description, english.description);
+});
+
+test("Legacy Frame waitlist presents localized validation, save and pending states", () => {
+  let state = {}, pending = false;
+  const Waitlist = loadPage(["app", "legacy-frame", "waitlist.tsx"], null, {
+    react: { ...React, useActionState: () => [state, () => {}, pending] },
+    "@/app/actions/legacy-frame": { submitLegacyFrameInterest: () => {} },
+  });
+  let html = renderToStaticMarkup(React.createElement(Waitlist, { language: "es" }));
+  assert.match(html, /Tu correo electrónico/);
+  assert.match(html, /Avisarme cuando esté disponible/);
+  state = { error: "No se pudo registrar tu interés. Inténtalo de nuevo más tarde." };
+  html = renderToStaticMarkup(React.createElement(Waitlist, { language: "es" }));
+  assert.match(html, /role="alert"[^>]*>No se pudo registrar tu interés/);
+  state = { success: "Tu interés se ha registrado." };
+  html = renderToStaticMarkup(React.createElement(Waitlist, { language: "es" }));
+  assert.match(html, /role="status"[^>]*>Tu interés se ha registrado/);
+  state = {};
+  pending = true;
+  html = renderToStaticMarkup(React.createElement(Waitlist, { language: "es" }));
+  assert.match(html, /disabled=""[^>]*>Guardando/);
+});
+
+test("Legacy Frame browser validation follows the selected language and clears after input", () => {
+  const Waitlist = loadPage(["app", "legacy-frame", "waitlist.tsx"], null, {
+    react: { ...React, useActionState: () => [{}, () => {}, false] },
+    "@/app/actions/legacy-frame": { submitLegacyFrameInterest: () => {} },
+  });
+  for (const [language, expected] of [["en", "Enter a valid email address."], ["es", "Introduce una dirección de correo electrónico válida."]]) {
+    const form = Waitlist({ language });
+    const input = React.Children.toArray(React.Children.toArray(form.props.children)[1].props.children)[0];
+    let validationMessage;
+    const event = { currentTarget: { setCustomValidity: (value) => { validationMessage = value; } } };
+    input.props.onInvalid(event);
+    assert.equal(validationMessage, expected);
+    input.props.onInput(event);
+    assert.equal(validationMessage, "");
+  }
+});
+
+test("login and signup metadata follow the visitor language for search and sharing", async () => {
+  let language = "es";
+  for (const [route, spanish, english] of [
+    ["login", /Iniciar sesión/, /Sign In/],
+    ["signup", /Conviértete en Moment Maker/, /Become A Moment Maker/],
+  ]) {
+    const page = loadPage(["app", route, "page.tsx"], null, {
+      "next/navigation": { redirect: () => {} },
+      "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
+      "@/lib/request-language": { getGuestLanguage: async () => language },
+      "./login-form": { default: () => null }, "./signup-form": { default: () => null },
+    }, {}, true);
+    language = "es";
+    const metadata = await page.generateMetadata();
+    assert.match(metadata.title, spanish);
+    assert.equal(metadata.openGraph.description, metadata.description);
+    assert.equal(metadata.twitter.title, metadata.title);
+    language = "en";
+    assert.match((await page.generateMetadata()).title, english);
+  }
+});
+
+test("authentication browser validation uses the selected language and clears on input", () => {
+  const react = { ...React, useActionState: () => [{}, () => {}, false], useState: (value) => [value, () => {}] };
+  const findElements = (node) => {
+    if (!React.isValidElement(node)) return [];
+    return [node, ...React.Children.toArray(node.props.children).flatMap(findElements)];
+  };
+  for (const [route, ids] of [
+    ["login", ["login-identifier", "login-password"]],
+    ["signup", ["first-name", "last-name", "username", "email", "password", "confirm-password", "birth-date"]],
+  ]) {
+    const component = loadPage(["app", route, `${route}-form.tsx`], null, {
+      react, "@/app/searchability-warning": { default: () => null },
+    });
+    const nodes = findElements(component({ language: "es", checkoutEnabled: false }));
+    if (route === "signup") assert.equal(nodes.find((node) => node.props.id === "email").props.placeholder, "tu@example.com");
+    for (const id of ids) {
+      const input = nodes.find((node) => node.props.id === id);
+      assert.ok(input, id);
+      let value;
+      const event = { currentTarget: { setCustomValidity: (message) => { value = message; } } };
+      input.props.onInvalid(event);
+      assert.match(value, /Introduce|Elige|contraseña/);
+      input.props.onInput(event);
+      assert.equal(value, "");
+    }
+  }
 });
 
 test("signup starts with Free Legacy and explains paid plans are available after signup", () => {
@@ -679,30 +1011,71 @@ test("Cannot Open Until copy describes the feature and explains restricted acces
     assert.match(html, /access is currently limited to approved accounts/i);
   }
   const page = loadPage(["app", "create-moment", "page.tsx"], null, {
-    "@/lib/auth": { requireUser: async () => ({ id: "viewer" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "viewer", preferredLanguage: "en" }) },
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: (id) => id === "viewer" },
   });
   const enabled = renderToStaticMarkup(await page());
   assert.match(enabled, /Create a Moment for a recipient to open at a chosen future time/);
   assert.doesNotMatch(enabled, /currently limited to approved accounts/);
   const restrictedPage = loadPage(["app", "create-moment", "page.tsx"], null, {
-    "@/lib/auth": { requireUser: async () => ({ id: "viewer" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "viewer", preferredLanguage: "en" }) },
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
   });
   const restricted = renderToStaticMarkup(await restrictedPage());
   assert.match(restricted, /Timed opening and recipient access are currently limited to approved accounts/);
 });
 
-test("About and sign-in content render in the requested language", async () => {
-  const about = loadPage(["app", "about", "page.tsx"], null, {
-    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+test("Spanish moment creation retains access restrictions and destinations", async () => {
+  const page = loadPage(["app", "create-moment", "page.tsx"], null, {
+    "@/lib/auth": { requireUser: async () => ({ id: "viewer", preferredLanguage: "es" }) },
+    "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
   });
-  const html = renderToStaticMarkup(await about().props.children.type());
+  const html = renderToStaticMarkup(await page());
+  assert.match(html, /Crear un momento/);
+  assert.match(html, /limitados a cuentas aprobadas/);
+  assert.match(html, /href="\/create-moment\/cannot-open-until"/);
+  assert.match(html, /Future Moment Maker™/);
+});
+
+test("Spanish drafts preserve user titles and continuation links", async () => {
+  const page = loadPage(["app", "drafts", "page.tsx"], null, {
+    "@/lib/auth": { requireUser: async () => ({ id: "viewer", preferredLanguage: "es" }) },
+    "@/lib/account-data": { getSavedDrafts: async () => [
+      { id: "one", kind: "shared", title: "My own title", updatedAt: "2026-01-01" },
+      { id: "two", kind: "personal", title: "", updatedAt: "2026-01-02" },
+    ] },
+  });
+  const html = renderToStaticMarkup(await page());
+  assert.match(html, /Borradores/);
+  assert.match(html, /My own title/);
+  assert.match(html, /Momento sin título/);
+  assert.match(html, /href="\/create-moment\/personal"/);
+});
+
+test("About and sign-in content render in the requested language", async () => {
+  let language = "es";
+  const about = loadPage(["app", "about", "page.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+  }, {}, true);
+  const html = renderToStaticMarkup(await about.default().props.children.type());
   assert.match(html, /lang="es"/);
   assert.match(html, /Por qué existimos/);
-  assert.match(html, /La mayoría son maravillosamente ordinaries\./);
+  assert.match(html, /La mayoría son maravillosamente ordinarios\./);
+  assert.match(html, /perfiles familiares provisionales/);
+  assert.doesNotMatch(html, /Family Placeholders/);
   assert.match(html, /Crea un momento para que un destinatario lo abra en una fecha futura elegida\./);
   assert.doesNotMatch(html, /acceso está limitado a cuentas aprobadas/);
+  const metadata = await about.generateMetadata();
+  assert.match(metadata.title, /Por qué existimos/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
+  language = "en";
+  const english = renderToStaticMarkup(await about.default().props.children.type());
+  assert.match(english, /Most are wonderfully ordinary/);
+  const englishMetadata = await about.generateMetadata();
+  assert.match(englishMetadata.title, /Why We Exist/);
+  assert.equal(englishMetadata.openGraph.title, englishMetadata.title);
+  assert.equal(englishMetadata.twitter.description, englishMetadata.description);
   const Login = loadPage(["app", "login", "login-form.tsx"], null, {
     react: { ...React, useActionState: () => [{}, () => {}, false] },
     "@/app/actions/auth": { loginAction: () => {} },
@@ -736,29 +1109,29 @@ test("Cannot Open Until creation route requires authentication and opens the cor
 test("homepage and showcase footers link the site name to the homepage", async () => {
   for (const relativePath of [["app", "page.tsx"], ["app", "profile-preview", "page.tsx"]]) {
     const component = loadPage(relativePath);
-    const result = component();
+    const result = await component();
     const html = renderToStaticMarkup(result.type === React.Suspense ? await result.props.children.type() : result);
     assert.match(html, /<footer\b[^>]*>[\s\S]*?<a href="\/"[^>]*>Never Say Goodbye<\/a>[\s\S]*?<\/footer>/);
   }
 });
 
-test("the showcase tree link targets John's tree, not the viewer's tree", () => {
-  const html = renderPage(["app", "profile-preview", "page.tsx"]);
+test("the showcase tree link targets John's tree, not the viewer's tree", async () => {
+  const html = renderToStaticMarkup(await loadPage(["app", "profile-preview", "page.tsx"])());
   assert.match(html, /<a href="\/profile-preview#family-tree-heading"[^>]*>🌳 View Legacy Tree™<\/a>/);
   assert.match(html, /<h2 id="family-tree-heading"[^>]*>John&#x27;s Legacy Tree™<\/h2>/);
   assert.doesNotMatch(html, /href="\/legacy-tree(?:[?#][^"]*)?"/);
 });
 
-test("showcase labels fictional tree and visited profiles", () => {
-  const html = renderPage(["app", "profile-preview", "page.tsx"]);
+test("showcase labels fictional tree and visited profiles", async () => {
+  const html = renderToStaticMarkup(await loadPage(["app", "profile-preview", "page.tsx"])());
   assert.match(html, /Illustrative example: actual Legacy Trees show membership, not inferred generations/);
   assert.match(html, />Frequently Visited<\/h2>/);
   assert.match(html, /A fictional example of a shortcut/);
   assert.doesNotMatch(html, /Most Visited/);
 });
 
-test("showcase distinguishes future profiles and links only Debbie's example", () => {
-  const html = renderPage(["app", "profile-preview", "page.tsx"]);
+test("showcase distinguishes future profiles and links only Debbie's example", async () => {
+  const html = renderToStaticMarkup(await loadPage(["app", "profile-preview", "page.tsx"])());
   const section = html.match(/<section aria-labelledby="future-makers-heading"[\s\S]*?<\/section>/)?.[0];
   assert.ok(section);
   assert.match(section, /These fictional profiles illustrate reserved places/);
@@ -781,6 +1154,58 @@ test("Debbie's example is labeled fictional and links back to John's showcase", 
   assert.match(html, /href="\/james-doe"[^>]*>James Michael Doe<\/a>/);
 });
 
+test("Bobby's example localizes its content, accessibility labels and metadata", async () => {
+  let language = "es";
+  const example = loadPage(["app", "bobby-hayes", "page.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+    "next/image": { default: ({ alt }) => React.createElement("span", { "aria-label": alt }) },
+  }, {}, true);
+  const spanish = renderToStaticMarkup(await example.default());
+  for (const text of ["Momentos compartidos", "8 de abril de 1956", "Historias del entrenamiento básico",
+    "Espacio para el video de", "Amigo de toda la vida", "Conoce más sobre Legacy Frame™"]) assert.ok(spanish.includes(text), text);
+  assert.match(spanish, /href="\/profile-preview"/);
+  assert.match(spanish, /href="\/legacy-frame"/);
+  const metadata = await example.generateMetadata();
+  assert.match(metadata.description, /momentos, historias y mensajes/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.description, metadata.description);
+  language = "en";
+  assert.match(renderToStaticMarkup(await example.default()), /Basic Training Stories/);
+  assert.match((await example.generateMetadata()).description, /Explore Robert/);
+});
+
+test("Doe examples localize fictional profile copy and sharing metadata", async () => {
+  let language = "es";
+  for (const [slug, name, title, date, relative, role] of [
+    ["emma", "Emma Rose Doe", "Recuerdos de la infancia", "18 de septiembre de 1985", "James Michael Doe", "Hermano"],
+    ["james", "James Michael Doe", "El día que me convertí en padre", "3 de mayo de 1982", "Emma Rose Doe", "Hermana"],
+    ["mary", "Mary Elizabeth Doe", "Tradiciones familiares", "12 de marzo de 1958", "James Michael Doe", "Hijo"],
+  ]) {
+    const page = loadPage(["app", `${slug}-doe`, "page.tsx"], null, {
+      "@/lib/request-language": { getRequestLanguage: async () => language },
+      "next/image": { default: ({ alt }) => React.createElement("img", { alt }) },
+    }, {}, true);
+    language = "es";
+    const metadata = await page.generateMetadata();
+    assert.match(metadata.description, /Explora los momentos/);
+    assert.equal(metadata.openGraph.description, metadata.description);
+    assert.equal(metadata.twitter.title, metadata.title);
+    const html = renderToStaticMarkup(await page.default());
+    for (const value of [name, title, date, relative, role, "Momentos compartidos", "Momentos personales",
+      "Marcador de video", "Mantén cerca los recuerdos", "Conexión más allá del adiós"]) {
+      assert.ok(html.includes(value), `${slug}: ${value}`);
+    }
+    assert.match(html, /aria-label="Área del retrato/);
+    assert.match(html, /alt="Retrato de/);
+    assert.doesNotMatch(html, /Video placeholder|Life Milestones|Keep Memories Close/);
+    language = "en";
+    const english = renderToStaticMarkup(await page.default());
+    assert.match(english, /Shared Moments/);
+    assert.match(english, /Video placeholder/);
+    assert.match((await page.generateMetadata()).description, /^Explore /);
+  }
+});
+
 test("Debbie's fictional example supports Spanish without changing its links", async () => {
   const page = loadPage(["app", "future-moment-maker", "page.tsx"], null, {
     "@/lib/request-language": { getRequestLanguage: async () => "es" },
@@ -793,13 +1218,13 @@ test("Debbie's fictional example supports Spanish without changing its links", a
   assert.match(html, /href="\/profile-preview#future-makers-heading"/);
 });
 
-test("family traditions displays a local, described image instead of a placeholder", () => {
+test("family traditions displays a local, described image instead of a placeholder", async () => {
   const page = loadPage(
     ["app", "profile-preview", "page.tsx"],
     null,
     { "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) } },
   );
-  const html = renderToStaticMarkup(React.createElement(page));
+  const html = renderToStaticMarkup(await page());
   const card = html.match(/<article\b[^>]*>[\s\S]*?<\/article>/g)
     ?.find((article) => article.includes("Family Traditions I Carry On"));
   assert.ok(card);
@@ -811,7 +1236,8 @@ test("family traditions displays a local, described image instead of a placehold
 });
 
 test("first message does not display a placeholder for nonexistent audio", () => {
-  const html = renderPage(["app", "profile-preview", "first-message.tsx"]);
+  const component = loadPage(["app", "profile-preview", "first-message.tsx"]);
+  const html = renderToStaticMarkup(React.createElement(component, { language: "en" }));
   assert.match(html, /John&#x27;s First Message/);
   assert.doesNotMatch(html, /Audio Coming Soon|This example does not have a recording yet|Duration:/);
 });
@@ -846,11 +1272,63 @@ test("Escape closes a protected moment and clears its entered code and error", (
     { react: hooks },
     { window },
   );
-  component({ title: "Example" });
+  component({ title: "Example", id: "example", language: "en" });
   listener({ key: "Enter" });
   assert.deepEqual(state, [true, "wrong", true, false]);
   listener({ key: "Escape" });
   assert.deepEqual(state, [false, "", false, false]);
   cleanup();
   assert.equal(listener, undefined);
+});
+
+test("John's showcase localizes content, dialogs and sharing metadata", async () => {
+  let language = "es";
+  const page = loadPage(["app", "profile-preview", "page.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+    "next/image": { default: ({ alt }) => React.createElement("img", { alt }) },
+    "./protected-moment": { default: ({ title, id }) => React.createElement("span", { "data-id": id }, title) },
+  }, {}, true);
+  const html = renderToStaticMarkup(await page.default());
+  for (const value of ["Perfil de ejemplo destacado", "El día que te conocí", "Abuela de John",
+    "Cumpleaños de Emma Doe", "18 de noviembre", "Ver los momentos de Mary", "Conexión más allá del adiós"]) {
+    assert.ok(html.includes(value), value);
+  }
+  assert.match(html, /data-id="open-on-your-wedding-day">Ábrelo el día de tu boda/);
+  assert.match(html, /href="\/profile-preview#family-tree-heading"/);
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.description, /Explora los momentos/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.description, metadata.description);
+  const firstMessage = loadPage(["app", "profile-preview", "first-message.tsx"]);
+  assert.match(renderToStaticMarkup(React.createElement(firstMessage, { language })), /Leer el primer mensaje de John/);
+  language = "en";
+  assert.match(renderToStaticMarkup(await page.default()), /The Day I Met You/);
+  assert.match((await page.generateMetadata()).description, /^Explore /);
+});
+
+test("John's protected demo localizes invalid-code and required-field feedback", () => {
+  const states = [true, "wrong", true, false];
+  let index = 0;
+  let input;
+  const component = loadPage(["app", "profile-preview", "protected-moment.tsx"], null, {
+    react: {
+      useState: () => [states[index++], () => {}],
+      useCallback: (callback) => callback,
+      useEffect: () => {},
+    },
+    "@/app/password-input": { default: (props) => { input = props; return React.createElement("input", { id: props.id }); } },
+  });
+  const html = renderToStaticMarkup(React.createElement(component, {
+    title: "Ábrelo el día de tu boda", id: "open-on-your-wedding-day", language: "es",
+  }));
+  assert.match(html, /ACCESO PROTEGIDO/);
+  assert.match(html, /El código de acceso introducido no es válido/);
+  assert.equal(input.showLabel, "Mostrar código de acceso");
+  assert.equal(input.hideLabel, "Ocultar código de acceso");
+  let validity = "";
+  const target = { value: "x", setCustomValidity: (value) => { validity = value; } };
+  input.onInvalid({ currentTarget: target });
+  assert.equal(validity, "Introduce el código de acceso de ejemplo.");
+  input.onChange({ currentTarget: target, target });
+  assert.equal(validity, "");
 });

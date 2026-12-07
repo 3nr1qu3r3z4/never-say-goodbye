@@ -53,7 +53,7 @@ function loadAction(requireUser, sql, redirect = () => {}) {
   }).saveEmailPreferences;
 }
 
-function loadPage(requireUser, sql) {
+function loadPage(requireUser, sql, language = "en") {
   return loadModule("app/email-preferences/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
@@ -62,7 +62,8 @@ function loadPage(requireUser, sql) {
     "@/lib/db": { getSql: () => sql },
     "@/lib/email-preferences": options,
     "@/lib/locales/email-preferences": messages,
-  }).default;
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+  });
 }
 
 test("preferences page displays account email and defaults all options to checked", async () => {
@@ -70,7 +71,7 @@ test("preferences page displays account email and defaults all options to checke
     async () => ({ id: "alice", email: "alice@example.test" }),
     async (_strings, userId) => { assert.equal(userId, "alice"); return []; },
   );
-  const html = renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) }));
+  const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({}) }));
   assert.match(html, /Email notifications are not enabled yet/);
   assert.match(html, /readOnly=""[^>]*value="alice@example.test"/);
   assert.equal((html.match(/type="checkbox"/g) ?? []).length, 6);
@@ -80,11 +81,17 @@ test("preferences page displays account email and defaults all options to checke
 });
 
 test("Spanish preferences preserve option names and disabled notification notice", async () => {
-  const page = loadPage(async () => ({ id: "alice", email: "alice@example.test", preferredLanguage: "es" }), async () => []);
-  const html = renderToStaticMarkup(await page({ searchParams: Promise.resolve({ saved: "1" }) }));
+  const page = loadPage(async () => ({ id: "alice", email: "alice@example.test", preferredLanguage: "es" }), async () => [], "es");
+  const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({ saved: "1" }) }));
   assert.match(html, /lang="es"/);
   assert.match(html, /Las notificaciones por correo electrónico aún no están activadas/);
   assert.match(html, /Preferencias de correo electrónico guardadas correctamente/);
+  assert.match(html, /Nuevo momento de audio compartido/);
+  assert.doesNotMatch(html, /Audio Moment/);
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.title, /Preferencias de correo electrónico/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
   for (const name of names) assert.match(html, new RegExp(`name="${name}"`));
   const action = loadAction(async () => ({ id: "alice", preferredLanguage: "es" }), async () => { throw new Error("should not write"); });
   const invalid = makeForm([]);
@@ -110,7 +117,7 @@ test("saving uses the authenticated user and preserves selected and unselected o
 
   const saved = Object.fromEntries(names.map((name, i) => [name, written.values[i + 1]]));
   const page = loadPage(async () => ({ id: "alice", email: "alice@example.test" }), async () => [saved]);
-  const html = renderToStaticMarkup(await page({ searchParams: Promise.resolve({ saved: "1" }) }));
+  const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({ saved: "1" }) }));
   assert.equal((html.match(/checked=""/g) ?? []).length, 3);
   for (const [i, name] of names.entries()) {
     const input = html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0];
@@ -163,12 +170,12 @@ test("migration and preference round trip in disposable PostgreSQL", {
     const action = loadAction(async () => ({ id: "alice" }), sql);
     await action(makeForm([names[1], names[4]]));
     const page = loadPage(async () => ({ id: "alice", email: "alice@example.test" }), sql);
-    const html = renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) }));
+    const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({}) }));
     assert.equal((html.match(/checked=""/g) ?? []).length, 2);
     assert.match(html, /name="connectionRequestAccepted"[^>]*checked=""/);
     assert.match(html, /name="newAudioMessageShared"[^>]*checked=""/);
     await action(makeForm([]));
-    assert.equal((renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) })).match(/checked=""/g) ?? []).length, 0);
+    assert.equal((renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({}) })).match(/checked=""/g) ?? []).length, 0);
     const bob = (await db.query("SELECT * FROM email_preferences WHERE user_id = 'bob'")).rows[0];
     assert.ok(Object.entries(bob).filter(([key]) => key !== "user_id").every(([, value]) => value === true));
     await db.exec("DELETE FROM users WHERE id = 'alice'");

@@ -6,6 +6,9 @@ import { getSql } from "@/lib/db";
 import { getAccessibleMoment } from "@/lib/moment-access";
 import { getEditableFutureMoment } from "@/lib/future-moment-edit";
 import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
+import { sharedMomentMessages } from "@/lib/locales/shared-moments";
+import { getGuestLanguage } from "@/lib/request-language";
+import { momentEditMessages } from "@/lib/locales/moment-edit";
 
 export type SharedMomentEditState = { error?: string; success?: string; version?: string };
 
@@ -15,7 +18,8 @@ export async function saveFutureMoment(
 ): Promise<SharedMomentEditState> {
   const error = (message: string): SharedMomentEditState => ({ error: message, version: state.version });
   const user = await getCurrentUser();
-  if (!user) return error("Sign in to edit a Moment.");
+  const messages = momentEditMessages[user ? user.preferredLanguage : await getGuestLanguage()];
+  if (!user) return error(messages.signIn);
   const id = form.get("id");
   const version = form.get("version");
   const rawTitle = form.get("title");
@@ -24,16 +28,16 @@ export async function saveFutureMoment(
   if (typeof id !== "string" || !id.trim() || typeof version !== "string" || !version ||
       typeof rawTitle !== "string" || typeof rawStory !== "string" || typeof rawTags !== "string" ||
       !rawTitle.trim() || rawTitle.length > 200 || rawStory.length > 50_000 || rawTags.length > 2_000) {
-    return error("Check the title, story, and tags, then try again.");
+    return error(messages.invalid);
   }
   const title = rawTitle.trim();
   const story = rawStory.trim();
   const tags = rawTags.trim();
   const moment = await getEditableFutureMoment(user.id, id);
-  if (!moment) return error("This Moment is no longer available to edit.");
-  if (moment.updatedAt !== version) return error("This Moment changed elsewhere. Reload it before saving.");
+  if (!moment) return error(messages.unavailable);
+  if (moment.updatedAt !== version) return error(messages.conflict);
   if (!story && !moment.hasMessage && !moment.hasPhoto && !moment.hasAudio && !moment.hasVideo) {
-    return error("Keep a story, written message, photo, video, or audio in your Moment.");
+    return error(messages.contentRequired);
   }
 
   const sql = getSql();
@@ -70,15 +74,15 @@ export async function saveFutureMoment(
       updated = await save as { updatedAt: string }[];
     }
   } catch (cause) {
-    const quotaError = membershipQuotaError(cause);
+    const quotaError = membershipQuotaError(cause, user.preferredLanguage);
     if (quotaError) return error(quotaError);
     throw cause;
   }
-  if (!updated.length) return error("This Moment changed or is no longer available. Reload it before saving.");
+  if (!updated.length) return error(messages.changed);
 
   revalidatePath("/future-moment-maker/[id]", "page");
   revalidatePath("/future-moment-maker/[id]/edit/[momentId]", "page");
-  return { success: "Changes saved.", version: updated[0].updatedAt };
+  return { success: messages.saved, version: updated[0].updatedAt };
 }
 
 export async function saveSharedMoment(
@@ -87,7 +91,8 @@ export async function saveSharedMoment(
 ): Promise<SharedMomentEditState> {
   const error = (message: string): SharedMomentEditState => ({ error: message, version: state.version });
   const user = await getCurrentUser();
-  if (!user) return error("Sign in to edit a Moment.");
+  const messages = momentEditMessages[user ? user.preferredLanguage : await getGuestLanguage()];
+  if (!user) return error(messages.signIn);
 
   const id = form.get("id");
   const version = form.get("version");
@@ -97,16 +102,16 @@ export async function saveSharedMoment(
   if (typeof id !== "string" || !id.trim() || typeof version !== "string" || !version ||
       typeof rawTitle !== "string" || typeof rawStory !== "string" || typeof rawTags !== "string" ||
       !rawTitle.trim() || rawTitle.length > 200 || rawStory.length > 50_000 || rawTags.length > 2_000) {
-    return error("Check the title, story, and tags, then try again.");
+    return error(messages.invalid);
   }
   const title = rawTitle.trim();
   const story = rawStory.trim();
   const tags = rawTags.trim();
   const moment = await getAccessibleMoment(user.id, id, false);
-  if (!moment?.isAuthor) return error("This Moment is no longer available to edit.");
-  if (moment.updatedAt !== version) return error("This Moment changed elsewhere. Reload it before saving.");
+  if (!moment?.isAuthor) return error(messages.unavailable);
+  if (moment.updatedAt !== version) return error(messages.conflict);
   if (!story && !moment.hasMessage && !moment.hasPhoto && !moment.hasAudio && !moment.hasVideo) {
-    return error("Keep a story, written message, photo, video, or audio in your Moment.");
+    return error(messages.contentRequired);
   }
 
   const sql = getSql();
@@ -136,24 +141,25 @@ export async function saveSharedMoment(
       updated = await save as { updatedAt: string }[];
     }
   } catch (cause) {
-    const quotaError = membershipQuotaError(cause);
+    const quotaError = membershipQuotaError(cause, user.preferredLanguage);
     if (quotaError) return error(quotaError);
     throw cause;
   }
-  if (!updated.length) return error("This Moment changed or is no longer available. Reload it before saving.");
+  if (!updated.length) return error(messages.changed);
 
   for (const path of ["/moments", "/moments-for-us", "/dashboard", "/legacy-tree",
     "/my-profile/preview", "/search"]) revalidatePath(path);
   revalidatePath("/moments/[id]", "page");
   revalidatePath("/moment-maker/[id]", "page");
-  return { success: "Changes saved.", version: updated[0].updatedAt };
+  return { success: messages.saved, version: updated[0].updatedAt };
 }
 
 export async function deleteSharedMoment(momentId: string) {
   const user = await getCurrentUser();
-  if (!user) return { error: "Sign in to delete a moment." };
+  const messages = sharedMomentMessages[user ? user.preferredLanguage : await getGuestLanguage()];
+  if (!user) return { error: messages.signInDelete };
   if (typeof momentId !== "string" || !momentId.trim()) {
-    return { error: "This moment could not be found." };
+    return { error: messages.notFound };
   }
 
   const sql = getSql();
@@ -162,7 +168,7 @@ export async function deleteSharedMoment(momentId: string) {
     WHERE id = ${momentId} AND user_id = ${user.id} AND kind = 'shared' AND archived_at IS NULL
     RETURNING id
   `;
-  if (!deleted.length) return { error: "This moment is no longer available to delete." };
+  if (!deleted.length) return { error: messages.unavailableDelete };
 
   revalidatePath("/moments");
   revalidatePath("/moments/[id]", "page");

@@ -196,7 +196,7 @@ export async function addFamilyMember(
         await insert;
       }
     } catch (error) {
-      const quotaError = membershipQuotaError(error);
+      const quotaError = membershipQuotaError(error, user.preferredLanguage);
       if (quotaError) return { error: quotaError };
       throw error;
     }

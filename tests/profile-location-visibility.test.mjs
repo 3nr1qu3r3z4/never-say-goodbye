@@ -20,10 +20,12 @@ function loadModule(relativePath, dependencies) {
   vm.runInNewContext(compiled, {
     exports,
     require: (name) => {
+      if (name === "@/lib/locales/shared-moments") return loadModule("lib/locales/shared-moments.ts", {});
+      if (name === "@/lib/locales/profile-preview") return loadModule("lib/locales/profile-preview.ts", {});
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },
-    Date, process: { env: {} },
+    Date, Error, process: { env: {} },
   });
   return exports;
 }
@@ -60,8 +62,70 @@ const basicDependencies = {
   "@/lib/moment-access": { getPublicProfileSharedMoments: async () => [] },
   "@/lib/moment-card-style": loadModule("lib/moment-card-style.ts", {}),
   "@/lib/frequent-visits": { frequentVisitsEnabled: () => false },
+  "@/lib/request-language": { getGuestLanguage: async () => "en", getRequestLanguage: async () => "en" },
   "./visit-tracker": { default: () => null },
 };
+
+test("owner profile preview localizes visibility, sections and metadata without translating saved content", async () => {
+  let visibility = "public";
+  const sql = async (strings) => {
+    const query = strings.join("");
+    if (query.includes("FROM users AS u")) return [{
+      ...profile, discoverability: visibility, publicBirthplace: true, publicLocation: true,
+      publicPersonalMoments: true, publicConnectedLives: true,
+    }];
+    if (query.includes("FROM moments")) return [{ id: "m", title: "Original title", kind: "personal", audience: "public", hasAccessCode: false }];
+    if (query.includes("FROM connected_lives")) return [{ id: "c", displayName: "Alex", relationship: "Custom relationship" }];
+    return [];
+  };
+  const page = loadModule("app/my-profile/preview/page.tsx", {
+    ...basicDependencies,
+    "@/lib/auth": { requireUser: async () => ({ id: "person", preferredLanguage: "es" }) },
+    "@/lib/db": { getSql: () => sql },
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+  });
+  const html = renderToStaticMarkup(await page.default());
+  for (const text of ["Visibilidad del perfil: Público", "Lugar de nacimiento", "Vive en", "Momentos personales",
+    "Siempre conectados", "Original title", "Custom relationship", "Boston", "Seattle"]) assert.ok(html.includes(text), text);
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.title, /Vista previa del perfil/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
+  assert.doesNotMatch(JSON.stringify(metadata), /Jane|Original title/);
+  visibility = "private";
+  const privateHtml = renderToStaticMarkup(await page.default());
+  assert.match(privateHtml, /Tu perfil es privado/);
+  assert.doesNotMatch(privateHtml, /Original title|Custom relationship|Boston/);
+});
+
+test("public profile localizes guest and owner labels without changing visibility or authored content", async () => {
+  let user = null;
+  const sql = async (strings) => strings.join("").includes("FROM users AS u")
+    ? [{ ...profile, publicPersonalMoments: true, publicProfilePhoto: true, profilePhoto: "data:image/png;base64,AA" }]
+    : strings.join("").includes("FROM moments")
+      ? [{ id: "m", title: "Original title", kind: "personal", audience: "public", hasAccessCode: false }]
+      : [];
+  const page = loadModule("app/moment-maker/[id]/page.tsx", {
+    ...basicDependencies,
+    "next/navigation": { notFound: () => { throw new Error("not found"); } },
+    "next/image": { default: ({ alt }) => React.createElement("img", { alt }) },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/db": { getSql: () => sql },
+    "@/lib/request-language": { getGuestLanguage: async () => "es", getRequestLanguage: async () => "es" },
+    "./connection-request-button": { default: () => null },
+  });
+  const props = { params: Promise.resolve({ id: "person" }) };
+  const guest = renderToStaticMarkup(await page.default(props));
+  for (const text of ["Mis momentos", "Lugar de nacimiento", "Vive en", "Momentos personales", "Original title", "Perfil de Jane"]) assert.ok(guest.includes(text), text);
+  assert.doesNotMatch(guest, /Editar mi perfil/);
+  user = { id: "person", preferredLanguage: "es" };
+  assert.match(renderToStaticMarkup(await page.default(props)), /Editar mi perfil/);
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.title, /Perfil de Moment Maker/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
+  assert.doesNotMatch(JSON.stringify(metadata), /Jane|Original title/);
+});
 
 test("saved profile photo uses the same square framing in editor, preview and public profile", async () => {
   const photo = "data:image/png;base64,c2F2ZWQtY3JvcA==";
@@ -73,8 +137,9 @@ test("saved profile photo uses the same square framing in editor, preview and pu
     "@/app/actions/profile": { saveProfile: () => {}, saveProfilePhoto: () => {} },
     "@/lib/convert-image": { isHeicFile: () => false, toSupportedImage: () => {} },
     "@/lib/photo-crop": loadModule("lib/photo-crop.ts", {}),
+    "@/lib/locales/profile-editor": loadModule("lib/locales/profile-editor.ts", {}),
   }).default;
-  const editorHtml = renderToStaticMarkup(React.createElement(editor, { ...profile, profilePhoto: photo }));
+  const editorHtml = renderToStaticMarkup(React.createElement(editor, { ...profile, profilePhoto: photo, language: "en" }));
   const editorFrame = editorHtml.match(/<div class="[^"]*aspect-square[^"]*">[\s\S]*?<\/div>/)?.[0];
   assert.ok(editorFrame);
 
@@ -83,13 +148,13 @@ test("saved profile photo uses the same square framing in editor, preview and pu
     : [];
   const preview = loadModule("app/my-profile/preview/page.tsx", {
     ...dependencies,
-    "@/lib/auth": { requireUser: async () => ({ id: "person" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "person", preferredLanguage: "en" }) },
     "@/lib/db": { getSql: () => sql },
   }).default;
   const publicPage = loadModule("app/moment-maker/[id]/page.tsx", {
     ...dependencies,
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { getCurrentUser: async () => ({ id: "viewer" }) },
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "viewer", preferredLanguage: "en" }) },
     "@/lib/db": { getSql: () => sql },
     "./connection-request-button": { default: () => null },
   }).default;
@@ -103,6 +168,56 @@ test("saved profile photo uses the same square framing in editor, preview and pu
     assert.match(frame, /src="data:image\/png;base64,c2F2ZWQtY3JvcA=="[^>]*class="object-cover object-center"/);
   }
   assert.match(editorFrame, /src="data:image\/png;base64,c2F2ZWQtY3JvcA=="[^>]*class="object-cover object-center"/);
+  const spanish = renderToStaticMarkup(React.createElement(editor, { ...profile, profilePhoto: photo, language: "es" }));
+  assert.match(spanish, /Nombre visible/);
+  assert.match(spanish, /Subir foto de perfil/);
+  assert.match(spanish, /Lugar de nacimiento/);
+  assert.match(spanish, /Lugar de residencia/);
+  assert.match(spanish, /Guardar perfil/);
+  assert.match(spanish, /name="displayName"/);
+});
+
+test("Spanish profile validation and photo dialog use localized accessible text", () => {
+  let stateIndex = 0;
+  const overrides = { 1: "blob:photo", 2: { width: 200, height: 200 }, 3: 100 };
+  const locale = loadModule("lib/locales/profile-editor.ts", {});
+  const Editor = loadModule("app/my-profile/profile-editor.tsx", {
+    ...basicDependencies,
+    react: {
+      useRef: () => ({ current: null }),
+      useState: (initial) => [stateIndex in overrides ? overrides[stateIndex++] : (stateIndex++, initial), () => {}],
+      useEffect: () => {},
+      useTransition: () => [false, () => {}],
+    },
+    "@/app/actions/profile": { saveProfile: () => {}, saveProfilePhoto: () => {} },
+    "@/lib/convert-image": { isHeicFile: () => false, toSupportedImage: () => {} },
+    "@/lib/photo-crop": loadModule("lib/photo-crop.ts", {}),
+    "@/lib/locales/profile-editor": locale,
+  }).default;
+  const elements = [];
+  function visit(element) {
+    if (Array.isArray(element)) return element.forEach(visit);
+    if (!element || typeof element !== "object" || !element.props) return;
+    elements.push(element);
+    visit(element.props.children);
+  }
+  visit(Editor({ ...profile, language: "es" }));
+  const name = elements.find((element) => element.type === "input" && element.props.name === "displayName");
+  let validation;
+  const input = { setCustomValidity: (value) => { validation = value; } };
+  name.props.onInvalid({ currentTarget: input });
+  assert.equal(validation, "Introduce un nombre visible.");
+  name.props.onInput({ currentTarget: input });
+  assert.equal(validation, "");
+  assert.ok(elements.some((element) => element.props["aria-label"] === "Cancelar edición de la foto"));
+  assert.ok(elements.some((element) => element.props["aria-label"] === "Vista previa del recorte cuadrado"));
+  assert.ok(elements.some((element) => element.type === "span" && element.props.children?.[0] === "1,0" && element.props.children?.[1] === "×"));
+  stateIndex = 0;
+  assert.match(renderToStaticMarkup(Editor({ ...profile, language: "en" })), /1\.0×/);
+  assert.equal(locale.profilePhotoError(new Error("Photo cropping is unavailable in this browser."), "es", "fallback"), "Este navegador no permite recortar fotos.");
+  assert.equal(locale.profilePhotoError(new Error("This iPhone photo could not be converted. Please try again."), "es", "fallback"), "No se pudo convertir esta foto de iPhone. Inténtalo de nuevo.");
+  assert.equal(locale.profilePhotoError(new Error("unknown failure"), "es", "fallback"), "fallback");
+  assert.equal(locale.profilePhotoError(new Error("toString"), "es", "fallback"), "fallback");
 });
 
 test("profile Shared Moments use the shared cards and respect profile visibility", async () => {
@@ -128,7 +243,7 @@ test("profile Shared Moments use the shared cards and respect profile visibility
     } },
     "@/lib/db": { getSql: () => sql },
   };
-  for (const [currentUser, expected] of [[{ id: "person" }, "true"], [null, "false"]]) {
+  for (const [currentUser, expected] of [[{ id: "person", preferredLanguage: "en" }, "true"], [null, "false"]]) {
     const page = loadModule("app/moment-maker/[id]/page.tsx", {
       ...dependencies,
       "next/navigation": { notFound: () => { throw new Error("not found"); } },
@@ -141,16 +256,23 @@ test("profile Shared Moments use the shared cards and respect profile visibility
     assert.match(html, /href="\/moments\/video"[\s\S]*?data-video="video"[\s\S]*?Video Moment[\s\S]*?<\/a>/);
     assert.match(html, /href="\/moments\/text"[\s\S]*?A family memory\.[\s\S]*?<\/a>/);
   }
+  const spanishPage = loadModule("app/moment-maker/[id]/page.tsx", {
+    ...dependencies,
+    "next/navigation": { notFound: () => { throw new Error("not found"); } },
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "person", preferredLanguage: "es" }) },
+    "./connection-request-button": { default: () => null },
+  }).default;
+  assert.match(renderToStaticMarkup(await spanishPage({ params: Promise.resolve({ id: "person" }) })), /Momentos compartidos/);
   const preview = loadModule("app/my-profile/preview/page.tsx", {
     ...dependencies,
-    "@/lib/auth": { requireUser: async () => ({ id: "person" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "person", preferredLanguage: "en" }) },
   }).default;
   const previewHtml = renderToStaticMarkup(await preview());
   assert.match(previewHtml, /data-owner="true">Actions for photo/);
   assert.match(previewHtml, /href="\/moments\/photo"[\s\S]*?src="\/api\/moments\/photo\/photo"[\s\S]*?Photo story[\s\S]*?<\/a>/);
   assert.match(previewHtml, /href="\/moments\/video"[\s\S]*?data-video="video"[\s\S]*?Video Moment[\s\S]*?<\/a>/);
   assert.match(previewHtml, /href="\/moments\/text"[\s\S]*?A family memory\.[\s\S]*?<\/a>/);
-  assert.deepEqual(calls, [["person", "person"], [null, "person"], ["person", "person"]]);
+  assert.deepEqual(calls, [["person", "person"], [null, "person"], ["person", "person"], ["person", "person"]]);
   visible = false;
   assert.doesNotMatch(renderToStaticMarkup(await preview()), /Photo story/);
   visible = true;
@@ -172,7 +294,7 @@ test("public profile Moment cards use neutral borders unless access-code protect
     const page = loadModule(isPreview ? "app/my-profile/preview/page.tsx" : "app/moment-maker/[id]/page.tsx", {
       ...basicDependencies,
       "next/navigation": { notFound: () => { throw new Error("not found"); } },
-      "@/lib/auth": { requireUser: async () => ({ id: "person" }), getCurrentUser: async () => null },
+      "@/lib/auth": { requireUser: async () => ({ id: "person", preferredLanguage: "en" }), getCurrentUser: async () => null },
       "@/lib/db": { getSql: () => sql },
       "./connection-request-button": { default: () => null },
     }).default;
@@ -190,7 +312,7 @@ test("profile preview displays each location only when its visibility is enabled
       : [];
     const page = loadModule("app/my-profile/preview/page.tsx", {
       ...basicDependencies,
-      "@/lib/auth": { requireUser: async () => ({ id: "person" }) },
+      "@/lib/auth": { requireUser: async () => ({ id: "person", preferredLanguage: "en" }) },
       "@/lib/db": { getSql: () => sql },
     }).default;
     const html = renderToStaticMarkup(await page());
@@ -253,6 +375,8 @@ test("public profile and search queries suppress disabled values before renderin
   const search = loadModule("app/search/page.tsx", {
     ...basicDependencies,
     "@/lib/auth": { getCurrentUser: async () => null },
+    "@/lib/request-language": { getGuestLanguage: async () => "en" },
+    "@/lib/locales/search": loadModule("lib/locales/search.ts", {}),
     "@/lib/moment-access": { searchAccessibleMoments: async () => [] },
     "@/lib/legacy-search": { searchOwnedLegacy: async () => ({ trees: [], futureMakers: [], drafts: [] }) },
     "@/app/moments/moment-card": { default: () => null },
@@ -270,12 +394,14 @@ test("owners receive their actual location values independently of visitor setti
   const page = loadModule("app/my-profile/page.tsx", {
     ...basicDependencies,
     "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
-    "@/lib/auth": { requireUser: async () => ({ id: "person", displayName: "Jane" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "person", displayName: "Jane", preferredLanguage: "en" }) },
     "@/lib/db": { getSql: () => async () => [profile] },
     "@/lib/successor": { canManageSuccessor: async () => false },
     "@/lib/entitlements": { getEntitlements: async () => { throw new Error("Unexpected entitlement lookup"); } },
     "@/lib/site-themes": { siteThemes: [{ id: "classic" }] },
     "@/lib/translations": { getTranslations: () => ({ languageSettings: {} }) },
+    "@/lib/locales/metadata": loadModule("lib/locales/metadata.ts", {}),
+    "@/lib/locales/my-profile": loadModule("lib/locales/my-profile.ts", {}),
     "../language-settings": { default: () => null },
     "./profile-editor": { default: ({ birthplace, location }) =>
       React.createElement(ProfileLocations, { birthplace, location }) },
@@ -298,6 +424,7 @@ test("Legacy Controls save both visibility settings for the authenticated user",
       "@/lib/db": { getSql: () => async (strings, ...values) =>
         calls.push({ text: strings.join("?"), values }) },
       "@/lib/start-page": { isStartPage: (value) => value === "my-legacy" },
+      "@/lib/locales/legacy-controls": loadModule("lib/locales/legacy-controls.ts", {}),
     });
     const data = new FormData();
     data.set("discoverability", "public");

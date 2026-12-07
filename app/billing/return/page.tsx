@@ -4,10 +4,13 @@ import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import CheckoutStatus from "@/app/billing/checkout-status";
 import { billingStatusMessages } from "@/lib/locales/billing-status";
+import { metadataMessages } from "@/lib/locales/metadata";
+import { getRequestLanguage } from "@/lib/request-language";
 
-export const metadata: Metadata = {
-  title: "Payment Status | Never Say Goodbye",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = metadataMessages[await getRequestLanguage()].billingReturn;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 type BillingReturnPageProps = {
   searchParams: Promise<{ session_id?: string }>;

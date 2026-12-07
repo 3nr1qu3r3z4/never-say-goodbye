@@ -24,12 +24,19 @@ export async function submitLegacyFrameInterest(
     return { error: messages.invalid };
   }
 
-  const sql = getSql();
-  await sql`
-    INSERT INTO legacy_frame_interests (email, created_at)
-    VALUES (${email}, ${new Date().toISOString()})
-    ON CONFLICT DO NOTHING
-  `;
+  try {
+    const sql = getSql();
+    await sql`
+      INSERT INTO legacy_frame_interests (email, created_at)
+      VALUES (${email}, ${new Date().toISOString()})
+      ON CONFLICT DO NOTHING
+    `;
+  } catch (error) {
+    console.error("[legacy-frame] Could not record interest.", {
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return { error: messages.saveFailed };
+  }
 
   return {
     success: messages.success,

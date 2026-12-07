@@ -24,6 +24,13 @@ function loadModule(relativePath, dependencies, globals = {}) {
     Buffer, ...globals,
     process, Request, Response, console,
     require: (name) => {
+      if (name === "@/lib/locales/shared-moments") return loadModule("lib/locales/shared-moments.ts", {});
+      if (name === "@/lib/locales/moment-edit") return loadModule("lib/locales/moment-edit.ts", {});
+      if (name === "@/lib/locales/moment-detail") return loadModule("lib/locales/moment-detail.ts", {});
+      if (name === "@/lib/locales/future-record") return loadModule("lib/locales/future-record.ts", {});
+      if (name === "@/lib/locales/scrapbook") return loadModule("lib/locales/scrapbook.ts", {});
+      if (name === "@/lib/request-language" && !(name in dependencies)) return { getGuestLanguage: async () => "en", getRequestLanguage: async () => "en" };
+      if (name === "@/lib/locales/quota") return loadModule("lib/locales/quota.ts", {});
       if (name === "@/lib/membership-quota" && !(name in dependencies)) return { membershipQuotaError: () => null };
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -57,13 +64,15 @@ test("moment page authorizes before rendering and hides denied or missing moment
   let photoData = null;
   let hasVideo = false;
   let hasAudio = false;
+  let language = "en";
   const calls = [];
-  const page = loadModule("app/moments/[id]/page.tsx", {
+  const detail = loadModule("app/moments/[id]/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/image": { default: (props) => React.createElement("img", { src: props.src, alt: props.alt }) },
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { getCurrentUser: async () => signedIn ? { id: "viewer" } : null },
+    "@/lib/auth": { getCurrentUser: async () => signedIn ? { id: "viewer", preferredLanguage: language } : null },
+    "@/lib/request-language": { getRequestLanguage: async () => language, getGuestLanguage: async () => language },
     "@/lib/family-activity": { getUnreadFamilyFeedActivity: async () => [] },
     "@/app/mark-family-activity-read": { default: () => null },
     "@/lib/moment-access": {
@@ -79,7 +88,8 @@ test("moment page authorizes before rendering and hides denied or missing moment
           : null;
       },
     },
-  }).default;
+  });
+  const page = detail.default;
 
   await assert.rejects(page({ params: Promise.resolve({ id: "moment" }) }), /not found/);
   assert.deepEqual(calls[0], ["viewer", "moment"]);
@@ -110,9 +120,51 @@ test("moment page authorizes before rendering and hides denied or missing moment
   assert.match(withAudio, /<audio[^>]*controls=""/);
   assert.match(withAudio, /src="\/api\/moments\/moment\/audio"/);
   assert.doesNotMatch(withAudio, /Audio: old.mp3/);
+  language = "es";
+  const spanish = renderToStaticMarkup(await page({ params: Promise.resolve({ id: "moment" }) }));
+  assert.match(spanish, /Por Author/);
+  assert.match(spanish, /Última actualización:/);
+  assert.match(spanish, /Etiquetas: family/);
+  assert.match(spanish, /Foto de A story/);
+  assert.match(spanish, /Video de A story/);
+  assert.match(spanish, /Audio de A story/);
+  assert.match(spanish, /Memory/);
+  const metadata = await detail.generateMetadata();
+  assert.equal(metadata.title, "Momento compartido | Never Say Goodbye");
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
   signedIn = false;
-  await page({ params: Promise.resolve({ id: "moment" }) });
-  assert.deepEqual(calls[5], [null, "moment"]);
+  photoData = null;
+  hasVideo = false;
+  hasAudio = false;
+  const spanishGuest = renderToStaticMarkup(await page({ params: Promise.resolve({ id: "moment" }) }));
+  assert.match(spanishGuest, /photo\.jpg/);
+  assert.match(spanishGuest, /video\.mp4/);
+  assert.match(spanishGuest, /old\.mp3/);
+  assert.match(spanishGuest, /no se cargaron/i);
+  assert.doesNotMatch(spanishGuest, /Editar momento/);
+  assert.deepEqual(calls[6], [null, "moment"]);
+});
+
+test("activity read failures offer a localized retry", async () => {
+  const calls = [];
+  const read = loadModule("app/mark-family-activity-read.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    react: {
+      useState: () => [true, () => {}],
+      useCallback: (fn) => fn,
+      useEffect() {},
+      startTransition: (fn) => fn(),
+    },
+    "@/app/actions/family-activity": { markFamilyFeedActivityRead: async (id) => { calls.push(id); } },
+  }, { window: { dispatchEvent() {} }, Event }).default;
+  const alert = read({ notificationIds: ["activity"], language: "es" });
+  const html = renderToStaticMarkup(alert);
+  assert.match(html, /No se pudo marcar esta actividad como leída/);
+  assert.match(html, /Intentar de nuevo/);
+  alert.props.children[2].props.onClick();
+  await Promise.resolve();
+  assert.deepEqual(calls, ["activity"]);
 });
 
 test("shared moment cards link their previews and titles without enclosing the actions menu", async () => {
@@ -130,14 +182,17 @@ test("shared moment cards link their previews and titles without enclosing the a
     "./moment-actions-menu": { default: ({ title }) => React.createElement("button", null, `Actions for ${title}`) },
     "./video-preview": { default: ({ momentId }) => React.createElement("span", { "data-video": momentId }, "▶") },
   }).default;
-  const page = loadModule("app/moments/page.tsx", {
+  let language = "en";
+  const momentsPage = loadModule("app/moments/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
-    "@/lib/auth": { requireUser: async () => ({ id: "viewer" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "viewer", preferredLanguage: language }) },
+    "@/lib/request-language": { getRequestLanguage: async () => language },
     "@/lib/moment-access": { getAccessibleMoments: async (id) => { assert.equal(id, "viewer"); return rows; } },
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
     "./moment-card": { default: card },
-  }).default;
+  });
+  const page = momentsPage.default;
   const html = renderToStaticMarkup(await page());
   const cards = html.match(/<li class="relative[^"]*">/g);
   assert.match(cards[0], /border-\[color:var\(--nsg-border\)\]\/10/);
@@ -149,6 +204,105 @@ test("shared moment cards link their previews and titles without enclosing the a
   assert.match(html, /href="\/moments\/text"[\s\S]*?Today we celebrated together\.[\s\S]*?<\/a>/);
   assert.match(html, /href="\/moments\/message"[\s\S]*?Thinking of you\.[\s\S]*?<\/a>/);
   assert.doesNotMatch(html, /<a[^>]*>[^<]*<button/);
+  language = "es";
+  const spanish = renderToStaticMarkup(await page());
+  assert.match(spanish, /Momentos compartidos/);
+  assert.match(spanish, /Momento en video/);
+  assert.match(spanish, /Por Sam/);
+  const metadata = await momentsPage.generateMetadata();
+  assert.equal(metadata.title, "Momentos compartidos | Never Say Goodbye");
+  assert.equal(metadata.twitter.description, metadata.description);
+});
+
+test("Spanish shared Moment cards retain authored text and localize the deletion dialog", async () => {
+  const Menu = loadModule("app/moments/moment-actions-menu.tsx", {
+    "react/jsx-runtime": jsxRuntime, react: React,
+    "next/navigation": { useRouter: () => ({ refresh() {} }) },
+    "@/app/actions/moments": { deleteSharedMoment() {} },
+    "@/app/actions/moments-for-us": { muteMomentAuthor() {} },
+  }).default;
+  const Card = loadModule("app/moments/moment-card.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/image": { default: () => null },
+    "@/lib/moment-card-style": loadModule("lib/moment-card-style.ts", {}),
+    "./moment-actions-menu": { default: Menu },
+    "./video-preview": { default: () => null },
+  }).default;
+  const html = renderToStaticMarkup(React.createElement(Card, {
+    language: "es",
+    moment: { id: "m", title: "Family day", story: "My story", authorName: "Jane", audience: "public", isAuthor: true, hasVideo: false, hasPhoto: false, hasAudio: false },
+  }));
+  for (const text of ["Family day", "My story", "Por Jane", "Acciones para Family day", "Editar momento", "¿Eliminar momento?", "¿Seguro que deseas eliminar este momento permanentemente?", "Cancelar"]) {
+    assert.ok(html.includes(text), text);
+  }
+});
+
+test("shared Moment deletion errors use guest and owner languages", async () => {
+  let user = null;
+  const actions = loadModule("app/actions/moments.ts", {
+    "next/cache": { revalidatePath() {} },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/db": { getSql: () => async () => [] },
+    "@/lib/moment-access": {}, "@/lib/future-moment-edit": {},
+  });
+  assert.equal((await actions.deleteSharedMoment("m")).error, "Inicia sesión para eliminar un momento.");
+  user = { id: "owner", preferredLanguage: "es" };
+  assert.equal((await actions.deleteSharedMoment("")).error, "No se encontró este momento.");
+  assert.equal((await actions.deleteSharedMoment("m")).error, "Este momento ya no está disponible para eliminarlo.");
+});
+
+test("mute action validation respects the guest or account language", async () => {
+  let user = null;
+  const actions = loadModule("app/actions/moments-for-us.ts", {
+    "next/cache": { revalidatePath() {} },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/db": { getSql: () => async () => [] },
+    "@/lib/moment-access": { getMomentsForUs: async () => [] },
+    "@/lib/moments-for-us": { getHonoredMemoriesForUs: async () => [] },
+    "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
+  });
+  assert.equal((await actions.muteMomentAuthor("m", "day")).error, "Esta acción no está disponible.");
+  user = { id: "owner", preferredLanguage: "es" };
+  assert.equal((await actions.muteMomentAuthor("m", "invalid")).error, "Elige un período válido para silenciar.");
+  assert.equal((await actions.muteMomentAuthor("m", "day")).error, "Este recuerdo ya no está disponible.");
+  assert.equal((await actions.unmuteMomentAuthor("")).error, "Elige una persona válida.");
+  assert.equal((await actions.unmuteMomentAuthor("other")).error, "Esta persona ya no está silenciada.");
+});
+
+test("Moment edits localize validation, conflicts and success without changing submitted text", async () => {
+  let user = null;
+  const saved = [];
+  const moment = { isAuthor: true, updatedAt: "version", hasMessage: false, hasPhoto: false, hasAudio: false, hasVideo: false };
+  const actions = loadModule("app/actions/moments.ts", {
+    "next/cache": { revalidatePath() {} },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/db": { getSql: () => async (_strings, ...values) => { saved.push(values); return [{ updatedAt: "new-version" }]; } },
+    "@/lib/moment-access": { getAccessibleMoment: async () => moment },
+    "@/lib/future-moment-edit": { getEditableFutureMoment: async () => moment },
+  });
+  const form = (version = "version", story = "My story") => {
+    const data = new FormData();
+    for (const [key, value] of Object.entries({ id: "m", version, title: "Family day", story, tags: "family" })) data.set(key, value);
+    return data;
+  };
+  for (const action of [actions.saveSharedMoment, actions.saveFutureMoment]) {
+    user = null;
+    assert.equal((await action({}, form())).error, "Inicia sesión para editar un momento.");
+    user = { id: "owner", preferredLanguage: "es" };
+    assert.match((await action({}, new FormData())).error, /Revisa el título/);
+    assert.match((await action({}, form("old"))).error, /cambió en otro lugar/);
+    assert.match((await action({}, form("version", ""))).error, /Conserva una historia/);
+    const result = await action({}, form());
+    assert.equal(result.success, "Cambios guardados.");
+    assert.equal(result.version, "new-version");
+  }
+  for (const values of saved) {
+    assert.ok(values.includes("Family day"));
+    assert.ok(values.includes("My story"));
+  }
 });
 
 test("photo previews recheck access and return private image data only for authorized moments", async () => {
@@ -261,7 +415,7 @@ test("moment menu confirms deletion and hides management actions from non-author
       if (found) return found;
     }
   }
-  const tree = Menu({ momentId: "moment", title: "Story", isAuthor: true });
+  const tree = Menu({ momentId: "moment", title: "Story", isAuthor: true, language: "en" });
   const deleteButton = find(tree, (node) => node.type === "button" && node.props.children === "Delete Moment");
   assert.ok(deleteButton);
   assert.equal(find(tree, (node) => node.type === "a" && node.props.children === "Edit Moment")?.props.href, "/moments/moment/edit");
@@ -285,15 +439,48 @@ test("moment menu confirms deletion and hides management actions from non-author
 
   refIndex = 0;
   states.length = 0;
-  const visitorTree = Menu({ momentId: "moment", title: "Story", isAuthor: false });
+  const visitorTree = Menu({ momentId: "moment", title: "Story", isAuthor: false, language: "en" });
   assert.ok(find(visitorTree, (node) => node.type === "a" && node.props.children === "View Moment"));
   assert.equal(find(visitorTree, (node) => node.type === "a" && node.props.children === "Edit Moment"), undefined);
   assert.equal(find(visitorTree, (node) => node.type === "button" && node.props.children === "Delete Moment"), undefined);
   assert.equal(find(visitorTree, (node) => node.type === "dialog"), undefined);
+  refIndex = 0;
+  states.length = 0;
+  const spanishVisitor = Menu({ momentId: "moment", title: "Story", isAuthor: false, language: "es" });
+  assert.ok(find(spanishVisitor, (node) => node.type === "a" && node.props.children === "Ver momento"));
+  assert.equal(find(spanishVisitor, (node) => node.type === "a" && node.props.children === "Editar momento"), undefined);
+  assert.equal(find(spanishVisitor, (node) => node.type === "button" && node.props.children === "Eliminar momento"), undefined);
+});
+
+test("Moment editor localizes required-title browser validation and clears it on correction", () => {
+  const inputs = [];
+  const capture = (factory) => (type, props, key) => {
+    if (type === "input") inputs.push(props);
+    return factory(type, props, key);
+  };
+  const Editor = loadModule("app/moments/[id]/edit/shared-moment-editor.tsx", {
+    "react/jsx-runtime": { ...jsxRuntime, jsx: capture(jsxRuntime.jsx), jsxs: capture(jsxRuntime.jsxs) },
+    react: { useState: (value) => [value, () => {}], useActionState: () => [{}, () => {}, false] },
+    "@/app/actions/moments": { saveSharedMoment: async () => ({}) },
+  }).default;
+  const moment = { id: "m", title: "", story: "", tags: "", updatedAt: "version" };
+  Editor({ moment, language: "es" });
+  const title = inputs.find((input) => input.name === "title");
+  let message = null;
+  const event = { currentTarget: { setCustomValidity: (value) => { message = value; } } };
+  title.onInvalid(event);
+  assert.equal(message, "Introduce un título.");
+  title.onInput(event);
+  assert.equal(message, "");
+  inputs.length = 0;
+  Editor({ moment, language: "en" });
+  message = null;
+  inputs.find((input) => input.name === "title").onInvalid(event);
+  assert.equal(message, null);
 });
 
 test("Shared Moment editor is owner-only and prefills only the approved fields", async () => {
-  let user = { id: "author" };
+  let user = { id: "author", preferredLanguage: "en" };
   let isAuthor = true;
   const moment = { id: "moment", title: "Original title", story: "Original story", tags: "family",
     updatedAt: "2026-01-01T00:00:00Z", isAuthor };
@@ -301,14 +488,16 @@ test("Shared Moment editor is owner-only and prefills only the approved fields",
     "react/jsx-runtime": jsxRuntime, react: React,
     "@/app/actions/moments": { saveSharedMoment: async () => ({}) },
   }).default;
-  const page = loadModule("app/moments/[id]/edit/page.tsx", {
+  const editPageModule = loadModule("app/moments/[id]/edit/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
     "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/request-language": { getRequestLanguage: async () => user.preferredLanguage },
     "@/lib/moment-access": { getAccessibleMoment: async () => ({ ...moment, isAuthor }) },
     "./shared-moment-editor": { default: Editor },
-  }).default;
+  });
+  const page = editPageModule.default;
   const props = { params: Promise.resolve({ id: "moment" }) };
   const html = renderToStaticMarkup(await page(props));
   assert.match(html, /name="title"[^>]*value="Original title"/);
@@ -316,6 +505,18 @@ test("Shared Moment editor is owner-only and prefills only the approved fields",
   assert.match(html, /name="tags"[^>]*value="family"/);
   assert.match(html, /name="version"[^>]*value="2026-01-01T00:00:00Z"/);
   assert.doesNotMatch(html, /type="file"|name="audience"|name="recipient"/);
+  assert.equal((await editPageModule.generateMetadata()).title, "Edit Shared Moment | Never Say Goodbye");
+  user.preferredLanguage = "es";
+  const spanish = renderToStaticMarkup(await page(props));
+  assert.match(spanish, /Editar momento compartido/);
+  assert.match(spanish, /Título[\s\S]*Original title/);
+  assert.match(spanish, /Historia[\s\S]*Original story/);
+  assert.match(spanish, /Etiquetas[\s\S]*family/);
+  assert.match(spanish, /Guardar cambios/);
+  const spanishMetadata = await editPageModule.generateMetadata();
+  assert.equal(spanishMetadata.title, "Editar momento compartido | Never Say Goodbye");
+  assert.equal(spanishMetadata.openGraph.description, spanishMetadata.description);
+  assert.equal(spanishMetadata.twitter.title, spanishMetadata.title);
   isAuthor = false;
   await assert.rejects(page(props), /not found/);
   user = null;
@@ -323,7 +524,7 @@ test("Shared Moment editor is owner-only and prefills only the approved fields",
 });
 
 test("Future Moment editor is owner-only and linked from awaiting-claim records", async () => {
-  let user = { id: "owner" };
+  let user = { id: "owner", preferredLanguage: "en" };
   let eligible = true;
   const moment = { id: "moment", title: "Original title", story: "Original story", tags: "family",
     updatedAt: "2026-01-01T00:00:00Z" };
@@ -331,16 +532,18 @@ test("Future Moment editor is owner-only and linked from awaiting-claim records"
     "react/jsx-runtime": jsxRuntime, react: React,
     "@/app/actions/moments": { saveSharedMoment: async () => ({}) },
   }).default;
-  const page = loadModule("app/future-moment-maker/[id]/edit/[momentId]/page.tsx", {
+  const futurePageModule = loadModule("app/future-moment-maker/[id]/edit/[momentId]/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
     "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/request-language": { getRequestLanguage: async () => user.preferredLanguage },
     "@/lib/future-moment-edit": { getEditableFutureMoment: async (owner, id, future) =>
       eligible && owner === "owner" && id === "moment" && future === "future" ? moment : null },
     "@/app/actions/moments": { saveFutureMoment: async () => ({}) },
     "@/app/moments/[id]/edit/shared-moment-editor": { default: Editor },
-  }).default;
+  });
+  const page = futurePageModule.default;
   const props = { params: Promise.resolve({ id: "future", momentId: "moment" }) };
   const html = renderToStaticMarkup(await page(props));
   assert.match(html, /name="title"[^>]*value="Original title"/);
@@ -348,33 +551,63 @@ test("Future Moment editor is owner-only and linked from awaiting-claim records"
   assert.match(html, /name="tags"[^>]*value="family"/);
   assert.match(html, /name="version"[^>]*value="2026-01-01T00:00:00Z"/);
   assert.doesNotMatch(html, /type="file"|name="recipient"|name="audience"/);
+  user.preferredLanguage = "es";
+  const spanish = renderToStaticMarkup(await page(props));
+  assert.match(spanish, /Editar momento futuro/);
+  assert.match(spanish, /La edición termina cuando se reclame este Future Moment Maker/);
+  assert.match(spanish, /Guardar cambios/);
+  const spanishMetadata = await futurePageModule.generateMetadata();
+  assert.equal(spanishMetadata.title, "Editar momento futuro | Never Say Goodbye");
+  assert.equal(spanishMetadata.openGraph.description, spanishMetadata.description);
+  assert.equal(spanishMetadata.twitter.title, spanishMetadata.title);
   eligible = false;
   await assert.rejects(page(props), /not found/);
   user = null;
   await assert.rejects(page(props), /not found/);
 
   let status = "awaiting-claim";
+  let createdAt = "2026-01-01";
+  let recordMoments = [{ ...moment, kind: "future-moment-maker", audience: "private", hasAccessCode: false }];
   const sql = (strings) => strings.join("").includes("SELECT f.name")
-    ? Promise.resolve([{ name: "Future", relationship: "Child", status, createdAt: "2026-01-01", treeName: null }])
-    : Promise.resolve([{ ...moment, kind: "future-moment-maker", audience: "private", hasAccessCode: false }]);
-  const recordPage = loadModule("app/future-moment-maker/[id]/page.tsx", {
+    ? Promise.resolve([{ name: "Future", relationship: "Child", status, createdAt, treeName: null }])
+    : Promise.resolve(recordMoments);
+  let recordLanguage = "en";
+  const recordModule = loadModule("app/future-moment-maker/[id]/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: recordLanguage }) },
     "@/lib/db": { getSql: () => sql },
     "@/lib/moment-card-style": loadModule("lib/moment-card-style.ts", {}),
-  }).default;
+    "@/lib/request-language": { getRequestLanguage: async () => recordLanguage },
+  });
+  const recordPage = recordModule.default;
   const record = () => recordPage({ params: Promise.resolve({ id: "future" }) });
   const awaiting = renderToStaticMarkup(await record());
   assert.match(awaiting, /href="\/future-moment-maker\/future\/edit\/moment"/);
   assert.match(awaiting, /Last updated:/);
+  recordLanguage = "es";
+  const spanishRecord = renderToStaticMarkup(await record());
+  assert.match(spanishRecord, /href="\/future-moment-maker\/future\/edit\/moment"[^>]*>Editar momento<\/a>/);
+  assert.match(spanishRecord, /Esperando ser reclamado/);
+  assert.match(spanishRecord, /Última actualización:/);
+  assert.match(spanishRecord, /Etiquetas: family/);
+  const metadata = await recordModule.generateMetadata();
+  assert.match(metadata.description, /Consulta un Future Moment Maker/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
+  assert.doesNotMatch(JSON.stringify(metadata), /Original story|family/);
   status = "claimed";
   const claimed = renderToStaticMarkup(await record());
-  assert.doesNotMatch(claimed, /Edit Moment/);
-  assert.match(claimed, /Last updated:/);
+  assert.doesNotMatch(claimed, /Edit Moment|Editar momento/);
+  assert.match(claimed, /Última actualización:/);
   assert.match(claimed, /Original story/);
-  assert.match(claimed, /Tags: family/);
+  assert.match(claimed, /Etiquetas: family/);
+  createdAt = "invalid";
+  recordMoments = [];
+  const empty = renderToStaticMarkup(await record());
+  assert.match(empty, /No disponible/);
+  assert.match(empty, /Aún no hay momentos de legado asociados/);
 });
 
 test("Future Moment edits preserve identity and reject unauthorized, claimed, archived, and stale saves", {
@@ -436,7 +669,7 @@ test("Future Moment edits preserve identity and reject unauthorized, claimed, ar
     let afterRead = null;
     const actions = loadModule("app/actions/moments.ts", {
       "next/cache": { revalidatePath: () => {} },
-      "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer } : null },
+      "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer, preferredLanguage: "en" } : null },
       "@/lib/db": { getSql: () => sql }, "@/lib/moment-access": {},
       "@/lib/future-moment-edit": { getEditableFutureMoment: async (...args) => {
         const moment = await futureAccess.getEditableFutureMoment(...args);
@@ -577,7 +810,7 @@ test("Shared Moment edits preserve content and activity and reject stale or unau
     const revalidated = [];
     const actions = loadModule("app/actions/moments.ts", {
       "next/cache": { revalidatePath: (...args) => revalidated.push(args) },
-      "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer } : null },
+      "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer, preferredLanguage: "en" } : null },
       "@/lib/db": { getSql: () => sql }, "@/lib/moment-access": access,
       "@/lib/future-moment-edit": { getEditableFutureMoment: async () => null },
       "@/lib/membership-quota": quota,
@@ -802,7 +1035,7 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     await db.exec("UPDATE moments_for_us_mutes SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE viewer_user_id = 'accepted'");
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
     await db.exec("DELETE FROM moments_for_us_mutes WHERE viewer_user_id = 'accepted'");
-    let actingUser = { id: "accepted" };
+    let actingUser = { id: "accepted", preferredLanguage: "en" };
     const muteActions = loadModule("app/actions/moments-for-us.ts", {
       "next/cache": { revalidatePath() {} },
       "@/lib/auth": { getCurrentUser: async () => actingUser },
@@ -818,10 +1051,10 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.equal((await muteActions.muteMomentAuthor("connections", "week")).success, true);
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
     assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
-    actingUser = { id: "relative" };
+    actingUser = { id: "relative", preferredLanguage: "en" };
     assert.ok((await muteActions.unmuteMomentAuthor("author")).error);
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
-    actingUser = { id: "accepted" };
+    actingUser = { id: "accepted", preferredLanguage: "en" };
     assert.equal((await muteActions.unmuteMomentAuthor("author")).success, true);
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
     for (const [duration, seconds] of [["day", 86400], ["week", 604800], ["indefinite", null]]) {
@@ -1106,12 +1339,12 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
       "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
     });
     assert.match((await actions.deleteSharedMoment("family")).error, /Sign in/);
-    currentUser = { id: "reverse" };
+    currentUser = { id: "reverse", preferredLanguage: "en" };
     assert.match((await actions.deleteSharedMoment("connections")).error, /no longer available/);
-    currentUser = { id: "outsider" };
+    currentUser = { id: "outsider", preferredLanguage: "en" };
     assert.match((await actions.deleteSharedMoment("family")).error, /no longer available/);
     assert.ok(await access.getAccessibleMoment("author", "family"));
-    currentUser = { id: "author" };
+    currentUser = { id: "author", preferredLanguage: "en" };
     assert.match((await actions.deleteSharedMoment("")).error, /could not be found/);
     assert.match((await actions.deleteSharedMoment("protected")).error, /no longer available/);
     assert.match((await actions.deleteSharedMoment("missing")).error, /no longer available/);

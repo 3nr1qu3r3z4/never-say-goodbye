@@ -6,18 +6,21 @@ import { getSql } from "@/lib/db";
 import { getMomentsForUs } from "@/lib/moment-access";
 import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 import { getHonoredMemoriesForUs } from "@/lib/moments-for-us";
+import { getGuestLanguage } from "@/lib/request-language";
+import { scrapbookMessages } from "@/lib/locales/scrapbook";
 
 export async function muteMomentAuthor(momentId: string, duration: string, source: "moment" | "honored-life" = "moment") {
   const user = await getCurrentUser();
-  if (!user || !momentsForUsEnabled()) return { error: "This action is unavailable." };
+  const messages = scrapbookMessages[user ? user.preferredLanguage : await getGuestLanguage()];
+  if (!user || !momentsForUsEnabled()) return { error: messages.actionUnavailable };
   if (typeof momentId !== "string" || !["day", "week", "indefinite"].includes(duration) ||
       !["moment", "honored-life"].includes(source)) {
-    return { error: "Choose a valid mute duration." };
+    return { error: messages.invalidDuration };
   }
   const [memory] = source === "moment"
     ? await getMomentsForUs(user.id, momentId)
     : await getHonoredMemoriesForUs(user.id, momentId);
-  if (!memory?.authorId || memory.authorId === user.id) return { error: "This memory is no longer available." };
+  if (!memory?.authorId || memory.authorId === user.id) return { error: messages.memoryUnavailable };
   const expiresAt = duration === "indefinite" ? null
     : new Date(Date.now() + (duration === "day" ? 1 : 7) * 86400000).toISOString();
   const sql = getSql();
@@ -30,12 +33,13 @@ export async function muteMomentAuthor(momentId: string, duration: string, sourc
 
 export async function unmuteMomentAuthor(authorId: string) {
   const user = await getCurrentUser();
-  if (!user || !momentsForUsEnabled()) return { error: "This action is unavailable." };
-  if (typeof authorId !== "string" || !authorId) return { error: "Choose a valid person." };
+  const messages = scrapbookMessages[user ? user.preferredLanguage : await getGuestLanguage()];
+  if (!user || !momentsForUsEnabled()) return { error: messages.actionUnavailable };
+  if (typeof authorId !== "string" || !authorId) return { error: messages.invalidPerson };
   const sql = getSql();
   const removed = await sql`DELETE FROM moments_for_us_mutes
     WHERE viewer_user_id = ${user.id} AND author_user_id = ${authorId} RETURNING author_user_id`;
-  if (!removed.length) return { error: "This person is no longer muted." };
+  if (!removed.length) return { error: messages.notMuted };
   revalidatePath("/moments-for-us");
   return { success: true };
 }

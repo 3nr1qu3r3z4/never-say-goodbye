@@ -6,6 +6,7 @@ import { usernamePattern } from "@/lib/account-validation";
 import { getSql } from "@/lib/db";
 import { provisionLegacyForever } from "@/lib/lifetime-provisioning";
 import { membershipPlans } from "@/lib/membership-plans";
+import { lifetimeProvisioningMessages } from "@/lib/locales/lifetime-provisioning";
 
 export type LifetimeCandidate = {
   id: string;
@@ -21,13 +22,14 @@ export type LifetimeLookupState = { error?: string; candidate?: LifetimeCandidat
 export type LifetimeGrantState = { error?: string; success?: string };
 
 export async function lookupLifetimeAccount(_state: LifetimeLookupState, form: FormData): Promise<LifetimeLookupState> {
-  await requireFounder();
+  const founder = await requireFounder();
+  const messages = lifetimeProvisioningMessages[founder.preferredLanguage];
   if (process.env.MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED !== "true") {
-    return { error: "Lifetime provisioning is not enabled." };
+    return { error: messages.notEnabled };
   }
   const input = form.get("username");
   const username = typeof input === "string" ? input.trim().toLowerCase() : "";
-  if (!usernamePattern.test(username)) return { error: "Enter the account's exact username." };
+  if (!usernamePattern.test(username)) return { error: messages.invalidUsername };
   const sql = getSql();
   const [candidate] = await sql`
     SELECT u.id, u.username, u.display_name AS "displayName", u.email, u.membership,
@@ -36,20 +38,21 @@ export async function lookupLifetimeAccount(_state: LifetimeLookupState, form: F
       EXISTS (SELECT 1 FROM successor_transfers t WHERE t.original_owner_user_id = u.id) AS transferred
     FROM users u WHERE lower(u.username) = ${username}
   ` as LifetimeCandidate[];
-  return candidate ? { candidate } : { error: "No account matches that username." };
+  return candidate ? { candidate } : { error: messages.noAccount };
 }
 
 export async function grantLifetime(_state: LifetimeGrantState, form: FormData): Promise<LifetimeGrantState> {
-  await requireFounder();
+  const founder = await requireFounder();
+  const messages = lifetimeProvisioningMessages[founder.preferredLanguage];
   if (process.env.MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED !== "true") {
-    return { error: "Lifetime provisioning is not enabled." };
+    return { error: messages.notEnabled };
   }
   const id = form.get("id"), username = form.get("username"), membership = form.get("membership");
   if (typeof id !== "string" || !id.trim() || id.length > 200 ||
       typeof username !== "string" || !usernamePattern.test(username) ||
       typeof membership !== "string" || !membershipPlans.some((plan) => plan.id === membership) ||
       form.get("confirm") !== "on") {
-    return { error: "Review the account and confirm the grant." };
+    return { error: messages.confirmRequired };
   }
   let result;
   try {
@@ -58,17 +61,17 @@ export async function grantLifetime(_state: LifetimeGrantState, form: FormData):
     if (error && typeof error === "object" && "code" in error && error.code === "P0001" &&
         "message" in error && typeof error.message === "string") {
       if (error.message.includes("requires explicit review") || error.message.includes("ownership is inconsistent")) {
-        return { error: "This account requires manual review; no grant was made." };
+        return { error: messages.manualReview };
       }
     }
     throw error;
   }
   if (result === "review_changed" || result === "account_missing") {
-    return { error: "The account changed or is no longer available. Look it up again." };
+    return { error: messages.changed };
   }
-  if (result === "already_active") return { success: "This account already has Lifetime ownership. No new grant was created." };
+  if (result === "already_active") return { success: messages.alreadyActive };
   for (const path of ["/admin-dashboard/lifetime", "/my-profile", "/my-profile/membership", "/my-profile/successor", "/dashboard"]) {
     revalidatePath(path);
   }
-  return { success: "Legacy Forever and Lifetime ownership were granted and recorded." };
+  return { success: messages.granted };
 }

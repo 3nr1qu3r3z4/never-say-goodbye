@@ -50,6 +50,8 @@ export default function LoginForm({ language }: { language: Language }) {
                 autoComplete="username"
                 autoCapitalize="none"
                 required
+                onInvalid={(event) => event.currentTarget.setCustomValidity(messages.errors.loginMissing)}
+                onInput={(event) => event.currentTarget.setCustomValidity("")}
                 className={`mt-2 ${inputClassName}`}
               />
               <p className="mt-2 text-xs text-slate-400">
@@ -71,6 +73,8 @@ export default function LoginForm({ language }: { language: Language }) {
                 hideLabel={messages.hidePassword}
                 autoComplete="current-password"
                 required
+                onInvalid={(event) => event.currentTarget.setCustomValidity(messages.errors.loginMissing)}
+                onInput={(event) => event.currentTarget.setCustomValidity("")}
                 wrapperClassName="mt-2"
                 className={inputClassName}
               />

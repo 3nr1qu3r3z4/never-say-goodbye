@@ -10,6 +10,8 @@ import { beginMomentAudioUpload, completeMomentAudioUpload } from "@/lib/moment-
 import { beginMomentVideoUpload, completeMomentVideoUpload } from "@/lib/moment-video-actions";
 import { prepareMomentPhoto } from "@/lib/prepare-moment-photo";
 import { formatTimeCapsuleInstant } from "@/lib/time-capsule-schedule";
+import type { Language } from "@/lib/language";
+import { cannotOpenUntilOwnerMessages, localizeCannotOpenUntilClientError } from "@/lib/locales/cannot-open-until-owner";
 
 export type OwnerMoment = {
   id: string; title: string; story: string; tags: string; message: string; version: string;
@@ -31,7 +33,8 @@ function Feedback({ state }: { state: { error?: string; success?: string } }) {
   return <p role="status" className="mt-3 text-sm text-slate-300">{state.error ?? state.success}</p>;
 }
 
-function ContentEditor({ moment }: { moment: OwnerMoment }) {
+function ContentEditor({ moment, language }: { moment: OwnerMoment; language: Language }) {
+  const text = cannotOpenUntilOwnerMessages[language];
   const [state, action, saving] = useActionState(saveTimeCapsuleContent, {});
   const [photo, setPhoto] = useState({ action: "keep", data: "", name: "" });
   const [video, setVideo] = useState({ action: "keep", id: "", name: "" });
@@ -63,40 +66,43 @@ function ContentEditor({ moment }: { moment: OwnerMoment }) {
         if (kind === "video") setVideo(selection); else setAudio(selection);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The file could not be uploaded. Try again.");
+      const message = cause instanceof Error ? cause.message : "";
+      const localized = localizeCannotOpenUntilClientError(message, language, text.uploadFailed);
+      if (message && localized === text.uploadFailed) console.error("Cannot Open Until attachment upload failed", cause);
+      setError(localized);
     } finally {
       setBusy(false);
     }
   }
 
   return <form action={action} className={card}>
-    <h2 className="font-serif text-2xl text-white">Edit content</h2>
-    <p className="mt-2 text-sm text-slate-400">Content becomes permanently read-only when this Moment is released.</p>
+    <h2 className="font-serif text-2xl text-white">{text.editContent}</h2>
+    <p className="mt-2 text-sm text-slate-400">{text.releasedReadonly}</p>
     <input type="hidden" name="id" value={moment.id} /><input type="hidden" name="version" value={moment.version} />
     <input type="hidden" name="photoAction" value={photo.action} /><input type="hidden" name="photoData" value={photo.data} /><input type="hidden" name="photoName" value={photo.name} />
     <input type="hidden" name="videoAction" value={video.action} /><input type="hidden" name="videoId" value={video.id} />
     <input type="hidden" name="audioAction" value={audio.action} /><input type="hidden" name="audioId" value={audio.id} />
-    <label className="mt-5 block text-sm font-semibold">Title<input className={field} name="title" defaultValue={moment.title} maxLength={200} required /></label>
-    <label className="mt-5 block text-sm font-semibold">Story<textarea className={field} name="story" defaultValue={moment.story} maxLength={50000} rows={6} /></label>
-    <label className="mt-5 block text-sm font-semibold">Written message<textarea className={field} name="message" defaultValue={moment.message} maxLength={50000} rows={4} /></label>
-    <label className="mt-5 block text-sm font-semibold">Tags<input className={field} name="tags" defaultValue={moment.tags} maxLength={2000} /></label>
+    <label className="mt-5 block text-sm font-semibold">{text.title}<input className={field} name="title" defaultValue={moment.title} maxLength={200} required /></label>
+    <label className="mt-5 block text-sm font-semibold">{text.story}<textarea className={field} name="story" defaultValue={moment.story} maxLength={50000} rows={6} /></label>
+    <label className="mt-5 block text-sm font-semibold">{text.writtenMessage}<textarea className={field} name="message" defaultValue={moment.message} maxLength={50000} rows={4} /></label>
+    <label className="mt-5 block text-sm font-semibold">{text.tags}<input className={field} name="tags" defaultValue={moment.tags} maxLength={2000} /></label>
     {(["photo", "video", "audio"] as const).map((kind) => {
       const current = kind === "photo" ? photo : kind === "video" ? video : audio;
       const existing = kind === "photo" ? moment.photoName : kind === "video" ? moment.videoName : moment.audioName;
       return <div key={kind} className="mt-5">
-        <label className="block text-sm font-semibold capitalize">{kind}
+        <label className="block text-sm font-semibold capitalize">{text[kind]}
           <input type="file" className="mt-2 block w-full text-sm text-slate-300" disabled={busy || saving}
             accept={kind === "photo" ? "image/*,.heic,.heif" : kind === "video" ? ".mp4,.mov,.m4v" : ".mp3,.m4a,.wav"}
             onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void selectFile(kind, file); }} />
         </label>
-        <p className="mt-2 text-sm text-slate-400">{current.action === "remove" ? "Will be removed when saved." : current.name || existing || "No file selected."}</p>
+        <p className="mt-2 text-sm text-slate-400">{current.action === "remove" ? text.willRemove : current.name || existing || text.noFileSelected}</p>
         <button type="button" className="mt-2 text-sm text-[color:var(--nsg-accent-light)] underline" disabled={busy || saving}
-          onClick={() => { setError(""); if (kind === "photo") setPhoto({ action: "remove", data: "", name: "" }); else if (kind === "video") setVideo({ action: "remove", id: "", name: "" }); else setAudio({ action: "remove", id: "", name: "" }); }}>Remove {kind}</button>
+          onClick={() => { setError(""); if (kind === "photo") setPhoto({ action: "remove", data: "", name: "" }); else if (kind === "video") setVideo({ action: "remove", id: "", name: "" }); else setAudio({ action: "remove", id: "", name: "" }); }}>{text.removeFile(text[kind].toLowerCase())}</button>
       </div>;
     })}
-    {busy && <p role="status" className="mt-4 text-sm text-slate-300">Preparing your file…</p>}
+    {busy && <p role="status" className="mt-4 text-sm text-slate-300">{text.preparingFile}</p>}
     {error && <p role="alert" className="mt-4 text-sm text-red-300">{error}</p>}
-    <button className={button} disabled={busy || saving || !!error}>{saving ? "Saving…" : "Save content"}</button>
+    <button className={button} disabled={busy || saving || !!error}>{saving ? text.saving : text.saveContent}</button>
     <Feedback state={state} />
   </form>;
 }
@@ -107,9 +113,10 @@ type RecipientCandidates = {
   placeholders: { id: string; name: string; relationship: string }[];
 };
 
-export default function OwnerControls({ moment, candidates, claims, accountTimeZone }: {
-  moment: OwnerMoment; candidates: RecipientCandidates; claims: { id: string; name: string }[]; accountTimeZone: string | null;
+export default function OwnerControls({ moment, candidates, claims, accountTimeZone, language }: {
+  moment: OwnerMoment; candidates: RecipientCandidates; claims: { id: string; name: string }[]; accountTimeZone: string | null; language: Language;
 }) {
+  const text = cannotOpenUntilOwnerMessages[language];
   const [scheduleState, scheduleAction, scheduling] = useActionState(activateTimeCapsule, {});
   const [recipientState, recipientAction, reassigning] = useActionState(reassignTimeCapsule, {});
   const [claimState, claimAction, creatingClaim] = useActionState(createClaimLink, {});
@@ -123,98 +130,101 @@ export default function OwnerControls({ moment, candidates, claims, accountTimeZ
   async function searchRecipients() {
     try {
       const result = await searchFamilyMomentMakers(search);
-      if (result.error) { setSearchError(result.error); return; }
+      if (result.error) { setSearchError(localizeCannotOpenUntilClientError(result.error, language, text.searchFailed)); return; }
       setCurrent((existing) => Array.from(new Map([
         ...existing.map((person) => [person.id, person] as const),
         ...result.results.map((person) => [person.id, { id: person.id, name: person.displayName }] as const),
       ]).values()));
-      setSearchError(result.results.length ? "" : "No searchable Moment Makers found.");
-    } catch { setSearchError("The search could not be completed. Please try again."); }
+      setSearchError(result.results.length ? "" : text.noSearchResults);
+    } catch (error) {
+      console.error("Cannot Open Until recipient search failed", error);
+      setSearchError(text.searchFailed);
+    }
   }
   const intended = moment.recipientKind && moment.intendedId ? `${moment.recipientKind}:${moment.intendedId}` : "";
   const options = [
-    ...current.map((person) => ({ value: `current:${person.id}`, name: person.name, group: "Current Moment Makers" })),
-    ...candidates.future.map((person) => ({ value: `future:${person.id}`, name: `${person.name} · ${person.relationship}`, group: "Future Moment Makers™" })),
-    ...candidates.placeholders.map((person) => ({ value: `placeholder:${person.id}`, name: `${person.name} · ${person.relationship}`, group: "Family Placeholders™" })),
+    ...current.map((person) => ({ value: `current:${person.id}`, name: person.name, group: text.currentMakers })),
+    ...candidates.future.map((person) => ({ value: `future:${person.id}`, name: `${person.name} · ${person.relationship}`, group: text.futureMakers })),
+    ...candidates.placeholders.map((person) => ({ value: `placeholder:${person.id}`, name: `${person.name} · ${person.relationship}`, group: text.placeholders })),
   ];
   if (intended && !options.some((person) => person.value === intended)) {
-    options.push({ value: intended, name: moment.recipientName ?? "Existing recipient", group: "Existing recipient" });
+    options.push({ value: intended, name: moment.recipientName ?? text.intendedRecipient, group: text.existingRecipient });
   }
   return <>
     <section className={card}>
-      <h2 className="font-serif text-2xl text-white">{moment.review ? "Review Required" : moment.released ? "Released · Read-only" : "Scheduled"}</h2>
+      <h2 className="font-serif text-2xl text-white">{moment.review ? text.reviewRequired : moment.released ? text.released : text.scheduled}</h2>
       <p className="mt-3 text-sm leading-6 text-slate-300">{moment.review
-        ? "This Moment is inactive. Review the content, choose an intended recipient and a concrete date, then activate it."
-        : moment.intendedId ? `Recipient: ${moment.recipientName || "Intended recipient"}${moment.recipientId ? "" : " · Awaiting claim or re-authorization"}` : "Recipient unavailable. Owner review is required."}</p>
-      {!moment.review && <p className="mt-2 text-sm text-slate-400">Opens: {moment.unlockAt && accountTimeZone ? formatTimeCapsuleInstant(moment.unlockAt, accountTimeZone) ?? "Local time unavailable" : "Local time unavailable"}{moment.archived ? " · Archived" : ""}</p>}
-      {moment.review && (moment.oldReleaseDate || moment.oldOccasion) && <p className="mt-3 text-sm text-slate-400">Previously saved reference: {[moment.oldReleaseDate, moment.oldOccasion].filter(Boolean).join(" · ")}. This is not an active schedule.</p>}
+        ? text.reviewInstructions
+        : moment.intendedId ? `${text.recipient(moment.recipientName || text.intendedRecipient)}${moment.recipientId ? "" : text.awaiting}` : text.recipientUnavailable}</p>
+      {!moment.review && <p className="mt-2 text-sm text-slate-400">{text.opens}: {moment.unlockAt && accountTimeZone ? formatTimeCapsuleInstant(moment.unlockAt, accountTimeZone) ?? text.localTimeUnavailable : text.localTimeUnavailable}{moment.archived ? text.archived : ""}</p>}
+      {moment.review && (moment.oldReleaseDate || moment.oldOccasion) && <p className="mt-3 text-sm text-slate-400">{text.previousReference}: {[moment.oldReleaseDate, moment.oldOccasion].filter(Boolean).join(" · ")}. {text.notActiveSchedule}</p>}
       {!moment.released ? <form key={accountTimeZone ?? "pending"} action={scheduleAction} className="mt-4">
         <input type="hidden" name="id" value={moment.id} />
         <input type="hidden" name="accountTimeZone" value={accountTimeZone ?? ""} />
-        <label className="mt-4 block text-sm font-semibold">Find a searchable Moment Maker
+        <label className="mt-4 block text-sm font-semibold">{text.searchLabel}
           <input value={search} onChange={(event) => setSearch(event.target.value)} className={field} />
         </label>
-        <button type="button" className={button} onClick={() => void searchRecipients()}>Search</button>
+        <button type="button" className={button} onClick={() => void searchRecipients()}>{text.search}</button>
         {searchError && <p role="status" className="mt-2 text-sm text-slate-400">{searchError}</p>}
-        <label className="mt-4 block text-sm font-semibold">Who is this for?
+        <label className="mt-4 block text-sm font-semibold">{text.whoFor}
           <select name="recipient" defaultValue={intended} required className={field}>
-            <option value="" disabled>Select a recipient</option>
-            {["Current Moment Makers", "Future Moment Makers™", "Family Placeholders™", "Existing recipient"].map((group) =>
+            <option value="" disabled>{text.selectRecipient}</option>
+            {[text.currentMakers, text.futureMakers, text.placeholders, text.existingRecipient].map((group) =>
               options.some((person) => person.group === group) && <optgroup key={group} label={group}>
                 {options.filter((person) => person.group === group).map((person) => <option key={person.value} value={person.value}>{person.name}</option>)}
               </optgroup>)}
           </select>
         </label>
-        <label className="mt-4 block text-sm font-semibold">Release date<input type="date" name="date" required defaultValue={moment.releaseDate ?? ""} className={field} /></label>
-        <label className="mt-4 block text-sm font-semibold">Open time<input type="time" name="time" required defaultValue={moment.releaseTime ?? "00:00"} className={field} /></label>
-        <p className="mt-2 text-sm text-slate-400">{accountTimeZone ? "Dates and times use your account’s local time." : "Your local time is unavailable. Please wait or try again above."}</p>
-        <button className={button} disabled={scheduling || !options.length || !accountTimeZone}>{scheduling ? "Saving…" : moment.review ? "Activate schedule" : "Update schedule"}</button>
+        <label className="mt-4 block text-sm font-semibold">{text.releaseDate}<input type="date" name="date" required defaultValue={moment.releaseDate ?? ""} className={field} /></label>
+        <label className="mt-4 block text-sm font-semibold">{text.openTime}<input type="time" name="time" required defaultValue={moment.releaseTime ?? "00:00"} className={field} /></label>
+        <p className="mt-2 text-sm text-slate-400">{accountTimeZone ? text.accountTime : text.waitForTimeZone}</p>
+        <button className={button} disabled={scheduling || !options.length || !accountTimeZone}>{scheduling ? text.saving : moment.review ? text.activateSchedule : text.updateSchedule}</button>
         <Feedback state={scheduleState} />
-      </form> : <p className="mt-4 text-sm text-slate-400">The intended recipient cannot be changed after release.</p>}
+      </form> : <p className="mt-4 text-sm text-slate-400">{text.intendedCannotChange}</p>}
       {!moment.review && !moment.recipientId && moment.intendedId && <form action={recipientAction}>
         <input type="hidden" name="id" value={moment.id} />
-        <button className={button} disabled={reassigning}>Re-authorize intended recipient</button><Feedback state={recipientState} />
+        <button className={button} disabled={reassigning}>{text.reauthorize}</button><Feedback state={recipientState} />
       </form>}
       {!moment.review && (moment.recipientKind === "future" || moment.recipientKind === "placeholder") && !moment.recipientId && <>
         <form action={claimAction}>
           <input type="hidden" name="id" value={moment.id} />
-          <button className={button} disabled={creatingClaim || claims.length > 0}>Create private claim link</button>
+          <button className={button} disabled={creatingClaim || claims.length > 0}>{text.createClaimLink}</button>
           <Feedback state={claimState} />
-          {claimState.claimToken && <label className="mt-3 block text-sm text-slate-300">Private claim link
+          {claimState.claimToken && <label className="mt-3 block text-sm text-slate-300">{text.privateClaimLink}
             <input readOnly className={field} value={`${window.location.origin}/cannot-open-until/claim#${claimState.claimToken}`} onFocus={(event) => event.currentTarget.select()} />
           </label>}
         </form>
         {claims.map((claim) => <form key={claim.id} action={decisionAction} className="mt-5">
           <input type="hidden" name="claim" value={claim.id} />
-          <p className="text-sm text-slate-300">Claim request from {claim.name}. Confirm their identity independently; a name alone is not proof.</p>
-          <button name="decision" value="approve" className={button} disabled={decidingClaim}>Approve claim</button>{" "}
-          <button name="decision" value="decline" className={button} disabled={decidingClaim}>Decline</button>
+          <p className="text-sm text-slate-300">{text.claimFrom(claim.name)} {text.verifyIdentity}</p>
+          <button name="decision" value="approve" className={button} disabled={decidingClaim}>{text.approveClaim}</button>{" "}
+          <button name="decision" value="decline" className={button} disabled={decidingClaim}>{text.declineClaim}</button>
           <Feedback state={decisionState} />
         </form>)}
       </>}
-      {!moment.review && !moment.released && <form action={releaseAction} onSubmit={(event) => { if (!window.confirm("Release now? This is irreversible and the content will become read-only.")) event.preventDefault(); }}>
-        <input type="hidden" name="id" value={moment.id} /><button className={button} disabled={releasing}>Release now</button><Feedback state={releaseState} />
+      {!moment.review && !moment.released && <form action={releaseAction} onSubmit={(event) => { if (!window.confirm(text.confirmRelease)) event.preventDefault(); }}>
+        <input type="hidden" name="id" value={moment.id} /><button className={button} disabled={releasing}>{text.releaseNow}</button><Feedback state={releaseState} />
       </form>}
     </section>
     <section className={card}>
-      <h2 className="font-serif text-2xl text-white">Your preserved content</h2>
+      <h2 className="font-serif text-2xl text-white">{text.preservedContent}</h2>
       {moment.story && <p className="mt-4 whitespace-pre-wrap break-words leading-7 text-slate-300">{moment.story}</p>}
       {moment.message && <p className="mt-4 whitespace-pre-wrap break-words leading-7 text-slate-300">{moment.message}</p>}
-      {moment.hasPhoto && <Image src={`/api/moments/${encodeURIComponent(moment.id)}/photo`} alt={`Photo for ${moment.title}`} width={1000} height={1000} unoptimized className="mt-5 max-h-96 w-auto rounded-xl object-contain" />}
+      {moment.hasPhoto && <Image src={`/api/moments/${encodeURIComponent(moment.id)}/photo`} alt={text.photoFor(moment.title)} width={1000} height={1000} unoptimized className="mt-5 max-h-96 w-auto rounded-xl object-contain" />}
       {moment.hasVideo && <video controls preload="metadata" src={`/api/moments/${encodeURIComponent(moment.id)}/video`} className="mt-5 w-full rounded-xl" />}
       {moment.hasAudio && <audio controls preload="metadata" src={`/api/moments/${encodeURIComponent(moment.id)}/audio`} className="mt-5 w-full" />}
-      {([["Photo", moment.photoName, moment.hasPhoto], ["Video", moment.videoName, moment.hasVideo], ["Audio", moment.audioName, moment.hasAudio]] as const).filter(([, name, hasFile]) => name && !hasFile).map(([label, name]) =>
-        <p key={label} className="mt-3 text-sm text-slate-400">{label}: {name} (file name only; not uploaded)</p>)}
+      {([[text.photo, moment.photoName, moment.hasPhoto], [text.video, moment.videoName, moment.hasVideo], [text.audio, moment.audioName, moment.hasAudio]] as const).filter(([, name, hasFile]) => name && !hasFile).map(([label, name]) =>
+        <p key={label} className="mt-3 text-sm text-slate-400">{text.fileNameOnly(label, name!)}</p>)}
     </section>
-    {!moment.released && <ContentEditor key={moment.version} moment={moment} />}
+    {!moment.released && <ContentEditor key={moment.version} moment={moment} language={language} />}
     <section className={card}>
-      <h2 className="font-serif text-2xl text-white">Manage Moment</h2>
-      <form action={archiveAction} onSubmit={(event) => { if (moment.archived && moment.released && !window.confirm("Restore this Moment? Its assigned recipient can immediately open it.")) event.preventDefault(); }}>
+      <h2 className="font-serif text-2xl text-white">{text.manageMoment}</h2>
+      <form action={archiveAction} onSubmit={(event) => { if (moment.archived && moment.released && !window.confirm(text.confirmRestore)) event.preventDefault(); }}>
         <input type="hidden" name="id" value={moment.id} /><input type="hidden" name="kind" value="moment" /><input type="hidden" name="operation" value={moment.archived ? "restore" : "archive"} />
-        <button className={button} disabled={archiving}>{moment.archived ? "Restore" : "Archive"}</button><Feedback state={archiveState} />
+        <button className={button} disabled={archiving}>{moment.archived ? text.restore : text.archive}</button><Feedback state={archiveState} />
       </form>
-      <form action={deleteAction} onSubmit={(event) => { if (!window.confirm("Permanently delete this Moment and its contents? This cannot be undone.")) event.preventDefault(); }}>
-        <input type="hidden" name="id" value={moment.id} /><button className={button} disabled={deleting}>Delete permanently</button><Feedback state={deleteState} />
+      <form action={deleteAction} onSubmit={(event) => { if (!window.confirm(text.confirmDelete)) event.preventDefault(); }}>
+        <input type="hidden" name="id" value={moment.id} /><button className={button} disabled={deleting}>{text.delete}</button><Feedback state={deleteState} />
       </form>
     </section>
   </>;

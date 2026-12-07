@@ -28,7 +28,17 @@ function loadModule(relativePath, dependencies) {
   return exports;
 }
 
-function familyComponent(user, sql) {
+const legacyTreeLocale = loadModule("lib/locales/legacy-tree.ts", {});
+const familyCalendarLocale = loadModule("lib/locales/family-calendar.ts", {});
+const familyFeedLocale = loadModule("lib/locales/family-feed.ts", {});
+
+function expandedElements(node) {
+  if (!React.isValidElement(node)) return [];
+  if (typeof node.type === "function") return expandedElements(node.type(node.props));
+  return [node, ...React.Children.toArray(node.props.children).flatMap(expandedElements)];
+}
+
+function familyComponent(user, sql, guestLanguage = "en") {
   return loadModule("app/legacy-tree/family-members.tsx", {
     "react/jsx-runtime": jsxRuntime,
     react: React,
@@ -36,10 +46,15 @@ function familyComponent(user, sql) {
     "next/image": { default: (props) => React.createElement("img", props) },
     "@/app/actions/family-tree": { createLegacyTree: async () => {} },
     "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/request-language": { getGuestLanguage: async () => guestLanguage },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
     "@/lib/db": { getSql: () => sql },
     "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
     "./family-member-form": { default: () => React.createElement("div", null, "Family management form") },
-    "./family-date-link": { default: ({ name }) => React.createElement("a", null, `Edit dates for ${name}`) },
+    "./family-date-link": loadModule("app/legacy-tree/family-date-link.tsx", {
+      "react/jsx-runtime": jsxRuntime,
+      "@/lib/locales/legacy-tree": legacyTreeLocale,
+    }),
     "./print-tree-button": loadModule("app/legacy-tree/print-tree-button.tsx", { "react/jsx-runtime": jsxRuntime, react: React }),
     "./tree-milestones-panel": { default: ({ treeId }) => React.createElement("div", null, `Milestones for ${treeId}`) },
   }).default;
@@ -53,14 +68,25 @@ async function renderFamily(component) {
   return renderToStaticMarkup(element);
 }
 
-test("tree page never renders the hard-coded example family", () => {
+test("tree page localizes its metadata and header without exposing private family examples", async () => {
+  let language = "en";
   const page = loadModule("app/legacy-tree/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     react: React,
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
     "./family-members": { default: () => null },
-  }).default;
-  const html = renderToStaticMarkup(React.createElement(page));
+  });
+  const html = renderToStaticMarkup(await page.default());
+  assert.equal((await page.generateMetadata()).description, "Explore your family connections and preserve their stories.");
   assert.doesNotMatch(html, /John Michael Doe|Mary Elizabeth Doe|James Michael Doe|Emma Rose Doe|Debbie Doe|Bobby Hayes/);
+  language = "es";
+  const spanishHtml = renderToStaticMarkup(await page.default());
+  const spanishMetadata = await page.generateMetadata();
+  assert.match(spanishHtml, /Las personas que dieron forma a una vida llena de momentos/);
+  assert.equal(spanishMetadata.description, "Explora tus vínculos familiares y conserva sus historias.");
+  assert.equal(spanishMetadata.openGraph.description, spanishMetadata.description);
+  assert.equal(spanishMetadata.twitter.description, spanishMetadata.description);
 });
 
 test("guests and users without a tree receive the empty state", async () => {
@@ -126,6 +152,31 @@ test("membership maps and tree navigation remain scoped and distinguish relation
   assert.match(second, /Future Relative/);
   assert.match(second, /action="\/api\/legacy-tree\/second%20tree\/pdf"[^>]*method="post"/i);
   assert.doesNotMatch(second, /Remembered Relative/);
+});
+
+test("Spanish Help tree controls and print dialog match their destinations", async () => {
+  const sql = () => ({});
+  sql.transaction = async () => [
+    [{ id: "tree", name: "Tree", ownerId: "owner", ownerName: "Owner" }],
+    [{ id: "owner", treeId: "tree", displayName: "Owner", relationship: "Family Member" }],
+    [], [], [],
+  ];
+  const html = await renderFamily(familyComponent({ id: "owner", preferredLanguage: "es" }, sql));
+  assert.match(html, /Añadir familiar/);
+  assert.match(html, /Imprimir árbol/);
+  assert.match(html, /¿Incluir etiquetas de relación\?/);
+  assert.match(html, /Crear PDF/);
+  assert.match(html, /Cancelar/);
+  assert.match(html, /Generaciones de la familia/);
+  assert.match(html, /Propietario del árbol · Tú/);
+  assert.doesNotMatch(html, /Choose a tree to view|Tree owner · You|Include relationship labels\?/);
+  assert.match(html, /name="includeRelationshipLabels" checked="" value="no"/);
+  sql.transaction = async () => [[], [], [], [], []];
+  assert.match(await renderFamily(familyComponent({ id: "owner", preferredLanguage: "es" }, sql)), /Crear mi Legacy Tree/);
+  const guestHtml = await renderFamily(familyComponent(null, sql, "es"));
+  assert.match(guestHtml, /Tu Legacy Tree está esperando a que lo construyas/);
+  assert.match(guestHtml, /Conecta a tus familiares/);
+  assert.doesNotMatch(guestHtml, /Your Legacy Tree is waiting|Connect family members|Build Your Legacy Tree/);
 });
 
 test("print dialog resets, closes on cancel or Escape, and returns focus", () => {
@@ -350,13 +401,14 @@ test("only recognizable relationship labels receive a generation", () => {
   }
 });
 
-function wizard({ userId = "owner", state = {}, search = async () => ({ results: [] }), additionalPeople = [] } = {}) {
+function wizard({ userId = "owner", language = "en", state = {}, search = async () => ({ results: [] }), additionalPeople = [] } = {}) {
   const values = [];
   let index = 0;
   let pending;
   const component = loadModule("app/legacy-tree/family-member-form.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
     react: {
       ...React,
       useState: (initial) => {
@@ -371,6 +423,7 @@ function wizard({ userId = "owner", state = {}, search = async () => ({ results:
   }).default;
   const props = {
     userId,
+    language,
     trees: [
       { id: "first", name: "First", ownerId: "owner", ownerName: "Alex", people: [
         { type: "member", id: "viewer", name: "Viewer", isPartner: true },
@@ -387,6 +440,7 @@ function wizard({ userId = "owner", state = {}, search = async () => ({ results:
     if (!React.isValidElement(node)) return [];
     return [node, ...React.Children.toArray(node.props.children).flatMap(nodes)];
   }
+
   function button(label) {
     const node = nodes().find((item) => item.type === "button" && item.props.children === label);
     assert.ok(node, `Missing button: ${label}`);
@@ -399,6 +453,125 @@ function wizard({ userId = "owner", state = {}, search = async () => ({ results:
   }
   return { render, nodes, button, input, wait: () => pending };
 }
+
+test("Spanish family wizard retains the same submission values", () => {
+  const w = wizard({ language: "es" });
+  assert.match(renderToStaticMarkup(w.render()), /Paso 1 de 5/);
+  assert.match(renderToStaticMarkup(w.render()), /¿Con quién está relacionada esta persona\?/);
+  w.button("Continuar").props.onClick();
+  w.button("Padre").props.onClick();
+  w.button("Continuar").props.onClick();
+  const fields = w.nodes().filter((node) => node.type === "input" && node.props.onChange);
+  fields[0].props.onChange({ target: { value: "Robert" } });
+  fields[1].props.onChange({ target: { value: "Smith" } });
+  w.button("Continuar").props.onClick();
+  w.button("No").props.onClick();
+  w.button("Continuar").props.onClick();
+  assert.equal(w.button("Omitir y añadir").props.value, "yes");
+  assert.ok(w.button("Añadir familiar"));
+  assert.equal(w.input("memberType").props.value, "placeholder");
+  assert.equal(w.input("relationship").props.value, "Father");
+});
+
+test("Spanish family date and milestone forms localize fields, validation, and action responses", async () => {
+  const action = async () => ({});
+  const status = { error: "Enter valid dates, a matching birth year, and a memorial date after birth." };
+  const forms = loadModule("app/family-calendar/calendar-forms.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    react: { ...React, useActionState: () => [status, () => {}, false], useEffect: () => {}, useRef: () => ({ current: null }) },
+    "@/app/actions/family-calendar": {
+      addRelationshipMilestone: action, createCalendarEvent: action, createFamilyBulletin: action,
+      enableCalendarImports: action, saveCalendarProfile: action, saveCalendarReminders: action, saveTreeSourceDate: action,
+    },
+    "@/lib/locales/family-feed": familyFeedLocale,
+    "@/lib/locales/family-calendar": familyCalendarLocale,
+  });
+  const profile = {
+    birthDate: "", birthYear: "", memorialDate: "", shareBirthday: false, shareBirthdayYear: false,
+    shareAnniversary: false, shareMemorialDate: false, shareMilestones: false,
+  };
+  const profileHtml = renderToStaticMarkup(React.createElement(forms.ProfileDates, { profile, open: true, language: "es" }));
+  for (const value of [
+    "Mis fechas familiares y uso compartido", "Cumpleaños completo", "Solo el año de nacimiento",
+    "Visibilidad del cumpleaños para la familia", "Solo mes y día", "Guardar mis fechas",
+    "Introduce fechas válidas, un año de nacimiento coincidente",
+  ]) assert.ok(profileHtml.includes(value), value);
+  assert.doesNotMatch(profileHtml, /My Family Dates|Full Birthday|Birth Year Only|Save My Dates|Enter valid dates/);
+
+  const source = forms.SourceDateEditor({
+    treeId: "tree",
+    record: { id: "connection", name: "Rosa", type: "connection", firstDate: "", secondDate: "", canAnniversary: true, canMilestones: true },
+    language: "es",
+  });
+  const sourceHtml = renderToStaticMarkup(source);
+  for (const value of ["Fecha del aniversario", "Guardar cambios", "Añadir acontecimiento de relación", "Repetir cada año"]) {
+    assert.ok(sourceHtml.includes(value), value);
+  }
+  const title = expandedElements(source).find((element) => element.type === "input" && element.props.name === "title");
+  let titleError = "";
+  title.props.onInvalid({ currentTarget: { setCustomValidity: (value) => { titleError = value; } } });
+  assert.equal(titleError, "Introduce un título para el acontecimiento y una fecha válida.");
+
+  const manager = loadModule("app/legacy-tree/family-dates-manager.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    react: { ...React, useState: () => ["", () => {}], useEffect: () => {} },
+    "@/app/family-calendar/calendar-forms": { ProfileDates: () => null, SourceDateEditor: () => null },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
+    "@/lib/tree-milestones": { milestoneDate: () => "" },
+    "./milestone-forms": { DeleteMilestone: () => null, MilestoneForm: () => null },
+  }).default;
+  const managerHtml = renderToStaticMarkup(React.createElement(manager, {
+    treeId: "tree", userId: "owner", people: [{ id: "owner", type: "user", name: "Owner", canEdit: true }],
+    milestones: [], sources: [], profile, language: "es",
+  }));
+  for (const value of ["Administrar fechas familiares", "¿A quién te gustaría actualizar?", "Selecciona a un familiar", "Familiares"]) {
+    assert.ok(managerHtml.includes(value), value);
+  }
+  assert.doesNotMatch(managerHtml, /Manage Family Dates|Who would you like to update|Select a family member|Family Members/);
+
+  const milestoneForms = loadModule("app/legacy-tree/milestone-forms.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    react: { ...React, useActionState: () => [{ error: "Enter a valid milestone and date. A day without a year must repeat yearly." }, () => {}, false] },
+    "@/app/actions/tree-milestones": { deleteTreeMilestone: action, saveMilestoneAdminConsent: action, saveTreeMilestone: action },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
+  });
+  const milestoneForm = React.createElement(milestoneForms.MilestoneForm, {
+    treeId: "tree", person: { id: "placeholder", type: "placeholder", name: "Rosa", canEdit: true }, language: "es",
+  });
+  const milestoneHtml = renderToStaticMarkup(milestoneForm);
+  for (const value of ["Tipo de acontecimiento", "Cumpleaños", "Acontecimiento familiar personalizado",
+    "Introduce los datos que conozcas", "Añadir acontecimiento", "Introduce un acontecimiento y una fecha válidos"]) {
+    assert.ok(milestoneHtml.includes(value), value);
+  }
+  assert.doesNotMatch(milestoneHtml, /Milestone type|Custom milestone name|Add Milestone|Enter what you know/);
+  const customName = expandedElements(milestoneForm).find((element) => element.type === "input" && element.props.name === "title");
+  let customNameError = "";
+  customName.props.onInvalid({ currentTarget: { setCustomValidity: (value) => { customNameError = value; } } });
+  assert.equal(customNameError, "Introduce un nombre para el acontecimiento personalizado.");
+
+  const panel = loadModule("app/legacy-tree/tree-milestones-panel.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "@/lib/family-calendar-data": {
+      getCalendarEvents: async () => [
+        { id: "birthday", title: "Cumpleaños de Ana", date: "2020-06-05", source: "Legacy Tree™" },
+        { id: "shared", title: "Aniversario de Ana y Luis", date: "--06-12", source: "Connected Lives™" },
+      ],
+      getCalendarSettings: async () => ({ profile }),
+      getEditableCalendarSources: async () => [],
+    },
+    "@/lib/tree-milestones-data": { getTreeMilestones: async () => [] },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
+    "./milestone-forms": { AdminConsent: () => null },
+    "./family-dates-manager": { default: () => null },
+  }).default;
+  const panelHtml = renderToStaticMarkup(await panel({
+    treeId: "tree", userId: "owner", people: [], isAdmin: false, allowAdmin: false, language: "es",
+  }));
+  for (const value of ["Acontecimientos familiares", "Guarda aquí los acontecimientos familiares",
+    "Ver fechas familiares existentes", "Ver fechas familiares compartidas", "5 jun 2020", "12 de junio"]) {
+    assert.ok(panelHtml.includes(value), value);
+  }
+});
 
 test("wizard preserves answers when going back and uses the selected person", () => {
   const w = wizard();

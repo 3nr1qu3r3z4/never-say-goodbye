@@ -11,8 +11,13 @@ import {
 } from "@/lib/billing-catalog";
 import { getAppUrl, getStripe, expectedStripeLivemode } from "@/lib/stripe";
 import { isCheckoutEnabled } from "@/lib/checkout-enabled";
+import type { BillingErrorCode } from "@/lib/locales/billing";
 
-export class BillingError extends Error {}
+export class BillingError extends Error {
+  constructor(message: string, public readonly code: BillingErrorCode) {
+    super(message);
+  }
+}
 
 type BillingAccount = {
   membership: string;
@@ -27,7 +32,7 @@ function isUniqueViolation(error: unknown) {
 async function checkoutPrice(key: BillingProductKey) {
   const product = billingProduct(key);
   const priceId = process.env[stripePriceEnvironmentName(key)];
-  if (!priceId) throw new BillingError(`The ${product.name} price is not configured.`);
+  if (!priceId) throw new BillingError(`The ${product.name} price is not configured.`, "priceNotConfigured");
   let price: Stripe.Price;
   try {
     price = await getStripe().prices.retrieve(priceId);
@@ -36,14 +41,14 @@ async function checkoutPrice(key: BillingProductKey) {
       console.error("Stripe Price verification failed", {
         type: error.type, code: error.code, requestId: error.requestId,
       });
-      throw new BillingError("This purchase is temporarily unavailable.");
+      throw new BillingError("This purchase is temporarily unavailable.", "purchaseUnavailable");
     }
     throw error;
   }
   try {
     assertStripePriceMatches(price, product, expectedStripeLivemode());
   } catch (error) {
-    if (error instanceof Error) throw new BillingError(error.message);
+    if (error instanceof Error) throw new BillingError(error.message, "priceMismatch");
     throw error;
   }
   return { product, priceId };
@@ -58,7 +63,7 @@ async function currentAccount(userId: string): Promise<BillingAccount> {
         WHERE t.original_owner_user_id = u.id OR t.successor_user_id = u.id) AS "hasTransferHistory"
     FROM users u WHERE u.id = ${userId}
   ` as BillingAccount[];
-  if (!account) throw new BillingError("Your account is unavailable.");
+  if (!account) throw new BillingError("Your account is unavailable.", "accountUnavailable");
   return account;
 }
 
@@ -73,7 +78,7 @@ async function existingCheckout(userId: string, key: BillingProductKey) {
   ` as { id: string; productKey: BillingProductKey; sessionId: string | null }[];
   if (!order) return null;
   if (!order.sessionId) {
-    throw new BillingError("Checkout is being prepared. Please try again in a moment.");
+    throw new BillingError("Checkout is being prepared. Please try again in a moment.", "checkoutPreparing");
   }
   let session: Stripe.Response<Stripe.Checkout.Session>;
   try {
@@ -88,7 +93,7 @@ async function existingCheckout(userId: string, key: BillingProductKey) {
           WHERE id = ${order.id} AND status = 'pending'`;
         return null;
       }
-      throw new BillingError("The existing checkout could not be verified. Please try again later.");
+      throw new BillingError("The existing checkout could not be verified. Please try again later.", "checkoutUnverified");
     }
     throw error;
   }
@@ -98,7 +103,7 @@ async function existingCheckout(userId: string, key: BillingProductKey) {
       WHERE id = ${order.id} AND status = 'pending'`;
     return null;
   }
-  throw new BillingError("This checkout is already being processed.");
+  throw new BillingError("This checkout is already being processed.", "checkoutProcessing");
 }
 
 async function stripeCustomer(userId: string, email: string, name: string) {
@@ -119,7 +124,7 @@ async function stripeCustomer(userId: string, email: string, name: string) {
       console.error("Stripe Customer creation failed", {
         type: error.type, code: error.code, requestId: error.requestId,
       });
-      throw new BillingError("Checkout could not be started. Please try again.");
+      throw new BillingError("Checkout could not be started. Please try again.", "checkoutStartFailed");
     }
     throw error;
   }
@@ -138,13 +143,13 @@ export async function createCheckout(user: {
   displayName: string;
 }, key: BillingProductKey) {
   if (!isCheckoutEnabled()) {
-    throw new BillingError("Checkout is temporarily unavailable. Please try again later.");
+    throw new BillingError("Checkout is temporarily unavailable. Please try again later.", "checkoutDisabled");
   }
   const { product, priceId } = await checkoutPrice(key);
   const appUrl = getAppUrl();
   const account = await currentAccount(user.id);
   if (account.membership === "tier-2" || account.membership === "tier-3") {
-    throw new BillingError("Your existing membership needs an account review before it can be changed.");
+    throw new BillingError("Your existing membership needs an account review before it can be changed.", "membershipReview");
   }
 
   const sql = getSql();
@@ -163,16 +168,16 @@ export async function createCheckout(user: {
       const url = await existingCheckout(user.id, currentSubscription.productKey);
       if (url) {
         if (currentSubscription.productKey !== key) {
-          throw new BillingError("Another checkout is already in progress for this account.");
+          throw new BillingError("Another checkout is already in progress for this account.", "otherCheckout");
         }
         return url;
       }
       currentSubscription = undefined;
     } else if (product.billingType === "subscription" || key === "legacy-forever") {
       if (key === "legacy-forever") {
-        throw new BillingError("Cancel your active membership and wait for its current billing period to end before purchasing Legacy Forever.");
+        throw new BillingError("Cancel your active membership and wait for its current billing period to end before purchasing Legacy Forever.", "cancelBeforeForever");
       }
-      throw new BillingError("A paid membership is already active. Cancel it and wait until the current billing period ends before choosing another plan.");
+      throw new BillingError("A paid membership is already active. Cancel it and wait until the current billing period ends before choosing another plan.", "cancelBeforePlan");
     }
   }
 
@@ -184,17 +189,17 @@ export async function createCheckout(user: {
   if (key.startsWith("more-moments-")) {
     if ((key === "more-moments-free" && account.membership !== "free") ||
         (key === "more-moments-legacy-plus" && account.membership !== "legacy-plus")) {
-      throw new BillingError("This More Moments offer is not available for your current membership.");
+      throw new BillingError("This More Moments offer is not available for your current membership.", "offerUnavailable");
     }
   } else {
     if (account.hasLifetimeOwnership || account.membership === "legacy-forever") {
-      throw new BillingError("Your account already has Legacy Forever access.");
+      throw new BillingError("Your account already has Legacy Forever access.", "alreadyForever");
     }
     if (account.hasTransferHistory) {
-      throw new BillingError("Transferred Lifetime ownership requires account review before another purchase.");
+      throw new BillingError("Transferred Lifetime ownership requires account review before another purchase.", "transferReview");
     }
     if (account.membership === key) {
-      throw new BillingError("Your account already has this membership.");
+      throw new BillingError("Your account already has this membership.", "alreadyMember");
     }
   }
 
@@ -215,7 +220,7 @@ export async function createCheckout(user: {
     ` as { id: string }[];
   } catch (error) {
     if (isUniqueViolation(error)) {
-      throw new BillingError("Another checkout is already in progress for this account.");
+      throw new BillingError("Another checkout is already in progress for this account.", "otherCheckout");
     }
     throw error;
   }
@@ -244,7 +249,7 @@ export async function createCheckout(user: {
       console.error("Stripe Checkout session creation failed", {
         type: error.type, code: error.code, requestId: error.requestId,
       });
-      throw new BillingError("Checkout could not be started. Please try again.");
+      throw new BillingError("Checkout could not be started. Please try again.", "checkoutStartFailed");
     }
     throw error;
   }
@@ -252,7 +257,7 @@ export async function createCheckout(user: {
   if (!session.url) {
     await sql`UPDATE billing_orders SET status = 'failed', updated_at = clock_timestamp()
       WHERE id = ${order.id} AND status = 'pending'`;
-    throw new BillingError("Stripe did not provide a Checkout URL.");
+    throw new BillingError("Stripe did not provide a Checkout URL.", "checkoutUrlMissing");
   }
   await sql`UPDATE billing_orders SET checkout_session_id = ${session.id},
       updated_at = clock_timestamp() WHERE id = ${order.id}`;
@@ -285,7 +290,7 @@ export async function cancelMembershipAtPeriodEnd(userId: string) {
     ORDER BY created_at DESC LIMIT 1
   ` as { id: string; subscriptionId: string | null }[];
   if (!order?.subscriptionId) {
-    throw new BillingError("There is no active membership subscription to cancel.");
+    throw new BillingError("There is no active membership subscription to cancel.", "noSubscription");
   }
 
   let subscription: Stripe.Response<Stripe.Subscription>;
@@ -298,7 +303,7 @@ export async function cancelMembershipAtPeriodEnd(userId: string) {
       console.error("Stripe membership cancellation failed", {
         type: error.type, code: error.code, requestId: error.requestId,
       });
-      throw new BillingError("Cancellation could not be requested. Please try again.");
+      throw new BillingError("Cancellation could not be requested. Please try again.", "cancellationFailed");
     }
     throw error;
   }

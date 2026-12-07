@@ -1,15 +1,26 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { cannotOpenUntilEnabled } from "@/lib/cannot-open-until";
 import { getSql } from "@/lib/db";
 import { getTimeCapsuleRecipients } from "@/lib/moment-actions";
 import OwnerControls, { type OwnerMoment } from "./owner-controls";
+import { getRequestLanguage } from "@/lib/request-language";
+import { cannotOpenUntilMessages } from "@/lib/locales/cannot-open-until";
 
 export const instant = false;
 
+export async function generateMetadata(): Promise<Metadata> {
+  const text = cannotOpenUntilMessages[await getRequestLanguage()];
+  const title = text.ownerDetailTitle;
+  const description = text.ownerDetailDescription;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
+
 export default async function TimeCapsulePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
+  const text = cannotOpenUntilMessages[user.preferredLanguage];
   if (!cannotOpenUntilEnabled(user.id)) notFound();
   const { id } = await params;
   const sql = getSql();
@@ -50,9 +61,9 @@ export default async function TimeCapsulePage({ params }: { params: Promise<{ id
   if ("error" in candidates) throw new Error(candidates.error ?? "Recipients could not be loaded.");
   return <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-10 text-slate-100 sm:px-8 sm:py-14">
     <div className="mx-auto max-w-3xl">
-      <Link href="/cannot-open-until" className="text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline">Cannot Open Until™ Moments</Link>
+      <Link href="/cannot-open-until" className="text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline">{text.ownerMoments}</Link>
       <h1 className="mt-8 break-words font-serif text-4xl text-white">{moment.title}</h1>
-      <OwnerControls moment={moment} candidates={candidates} claims={claims as { id: string; name: string }[]} accountTimeZone={user.timeZone} />
+      <OwnerControls moment={moment} candidates={candidates} claims={claims as { id: string; name: string }[]} accountTimeZone={user.timeZone} language={user.preferredLanguage} />
     </div>
   </main>;
 }

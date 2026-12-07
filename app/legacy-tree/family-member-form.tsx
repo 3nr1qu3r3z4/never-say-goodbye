@@ -7,6 +7,8 @@ import {
   type AddFamilyMemberState,
 } from "@/app/actions/family-tree";
 import { positionRelationship } from "@/lib/tree-positioning";
+import type { Language } from "@/lib/language";
+import { legacyTreeTemplate, legacyTreeText } from "@/lib/locales/legacy-tree";
 
 type FamilyTreeOption = {
   id: string;
@@ -37,10 +39,13 @@ function meInTree(tree: FamilyTreeOption, userId: string) {
 export default function FamilyMemberForm({
   trees,
   userId,
+  language,
 }: {
   trees: FamilyTreeOption[];
   userId: string;
+  language: Language;
 }) {
+  const text = (value: string) => legacyTreeText(language, value);
   const [step, setStep] = useState(1);
   const [treeId, setTreeId] = useState(trees[0]?.id ?? "");
   const [reference, setReference] = useState(trees[0] ? meInTree(trees[0], userId) : "");
@@ -61,7 +66,7 @@ export default function FamilyMemberForm({
   const selectedTree = trees.find((tree) => tree.id === treeId);
 
   if (!selectedTree) {
-    return <p className="text-sm text-slate-400">Create or join a Legacy Tree™ before adding family members.</p>;
+    return <p className="text-sm text-slate-400">{text("Create or join a Legacy Tree™ before adding family members.")}</p>;
   }
 
   const people = [
@@ -74,7 +79,7 @@ export default function FamilyMemberForm({
     })),
   ].sort((a, b) => Number(b.isMe) - Number(a.isMe) || a.name.localeCompare(b.name));
   const selectedPerson = people.find((person) => person.value === reference);
-  const relativeName = selectedPerson?.isMe ? "you" : selectedPerson?.name;
+  const relativeName = selectedPerson?.name;
   const selectedRelationship = relationship === "Other" ? otherRelationship.trim() : relationship;
   const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
 
@@ -89,7 +94,7 @@ export default function FamilyMemberForm({
         setResults(response.error ? null : response.results);
       } catch (error) {
         console.error("[family-tree] Moment Maker search failed.", error);
-        setSearchError("Search could not be completed. Please try again.");
+        setSearchError(text("Search could not be completed. Please try again."));
       }
     });
   }
@@ -97,9 +102,9 @@ export default function FamilyMemberForm({
   if (state.success) {
     return (
       <div role="status" className="space-y-4 text-sm text-[color:var(--nsg-accent-light)]">
-        <p>{state.success}</p>
-        {state.treeId && <a href={`#legacy-tree-item-${encodeURIComponent(state.treeId)}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">View My Tree</a>}
-        <p><button type="button" onClick={() => window.location.reload()} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Add another family member</button></p>
+        <p>{text(state.success)}</p>
+        {state.treeId && <a href={`#legacy-tree-item-${encodeURIComponent(state.treeId)}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{text("View My Tree")}</a>}
+        <p><button type="button" onClick={() => window.location.reload()} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">{text("Add another family member")}</button></p>
       </div>
     );
   }
@@ -109,7 +114,7 @@ export default function FamilyMemberForm({
       if (step < 4 || (step === 4 && (!accountChoice || accountChoice === "placeholder" || (accountChoice === "existing" && !selectedAccount)))) event.preventDefault();
     }}>
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400" aria-live="polite">
-        Step {step} of 5
+        {legacyTreeTemplate(language, "Step {step} of 5", { step: String(step) })}
       </p>
       <input type="hidden" name="treeId" value={treeId} />
       <input type="hidden" name="relationshipTo" value={reference} />
@@ -120,10 +125,10 @@ export default function FamilyMemberForm({
 
       {step === 1 && (
         <fieldset>
-          <legend className="font-serif text-xl text-white">Who is this person related to?</legend>
+          <legend className="font-serif text-xl text-white">{text("Who is this person related to?")}</legend>
           {trees.length > 1 && (
             <label className="mt-4 block text-sm text-slate-300">
-              Choose a Legacy Tree™
+              {text("Choose a Legacy Tree™")}
               <select value={treeId} className={fieldClassName} onChange={(event) => {
                 const tree = trees.find((item) => item.id === event.target.value);
                 if (tree) {
@@ -136,11 +141,11 @@ export default function FamilyMemberForm({
             </label>
           )}
           <label className="mt-4 block text-sm text-slate-300">
-            Select Family Member
+            {text("Select Family Member")}
             <select value={reference} onChange={(event) => setReference(event.target.value)} className={fieldClassName}>
               {people.map((person) => (
                 <option key={person.value} value={person.value}>
-                  {person.name}{person.isMe ? " (You)" : person.isPartner ? " (Spouse / Partner)" : ""}
+                  {person.name}{person.isMe ? ` (${text("You")})` : person.isPartner ? ` (${text("Spouse / Partner")})` : ""}
                 </option>
               ))}
             </select>
@@ -150,48 +155,50 @@ export default function FamilyMemberForm({
 
       {step === 2 && (
         <fieldset>
-          <legend className="font-serif text-xl text-white">How is this person related to {relativeName}?</legend>
+          <legend className="font-serif text-xl text-white">{selectedPerson?.isMe
+            ? text("How is this person related to you?")
+            : legacyTreeTemplate(language, "How is this person related to {name}?", { name: relativeName ?? "" })}</legend>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {relationships.map((item) => (
               <button key={item} type="button" aria-pressed={relationship === item}
-                className={choiceClassName} onClick={() => setRelationship(item)}>{item}</button>
+                className={choiceClassName} onClick={() => setRelationship(item)}>{text(item)}</button>
             ))}
           </div>
           {relationship === "Other" && (
             <label className="mt-4 block text-sm text-slate-300">
-              Describe their relationship
+              {text("Describe their relationship")}
               <input value={otherRelationship} maxLength={80} onChange={(event) => setOtherRelationship(event.target.value)} className={fieldClassName} />
             </label>
           )}
           {selectedRelationship && !positionRelationship(selectedRelationship) && (
-            <p className="mt-3 text-sm text-slate-400">This relationship will remain visible for review in the tree.</p>
+            <p className="mt-3 text-sm text-slate-400">{text("This relationship will remain visible for review in the tree.")}</p>
           )}
         </fieldset>
       )}
 
       {step === 3 && (
         <fieldset className="space-y-4">
-          <legend className="font-serif text-xl text-white">What is their name?</legend>
-          <label className="block text-sm text-slate-300">First Name
+          <legend className="font-serif text-xl text-white">{text("What is their name?")}</legend>
+          <label className="block text-sm text-slate-300">{text("First Name")}
             <input value={firstName} maxLength={120} autoComplete="given-name" onChange={(event) => setFirstName(event.target.value)} className={fieldClassName} />
           </label>
-          <label className="block text-sm text-slate-300">Last Name
+          <label className="block text-sm text-slate-300">{text("Last Name")}
             <input value={lastName} maxLength={120} autoComplete="family-name" onChange={(event) => setLastName(event.target.value)} className={fieldClassName} />
           </label>
-          {fullName.length > 120 && <p role="alert" className="text-sm text-rose-300">The full name must be 120 characters or fewer.</p>}
+          {fullName.length > 120 && <p role="alert" className="text-sm text-rose-300">{text("The full name must be 120 characters or fewer.")}</p>}
         </fieldset>
       )}
 
       {step === 4 && (
         <fieldset>
-          <legend className="font-serif text-xl text-white">Do they already have a Never Say Goodbye™ account?</legend>
+          <legend className="font-serif text-xl text-white">{text("Do they already have a Never Say Goodbye™ account?")}</legend>
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <button type="button" aria-pressed={accountChoice === "existing"} className={choiceClassName} onClick={() => setAccountChoice("existing")}>Yes</button>
-            <button type="button" aria-pressed={accountChoice === "placeholder"} className={choiceClassName} onClick={() => setAccountChoice("placeholder")}>No</button>
+            <button type="button" aria-pressed={accountChoice === "existing"} className={choiceClassName} onClick={() => setAccountChoice("existing")}>{text("Yes")}</button>
+            <button type="button" aria-pressed={accountChoice === "placeholder"} className={choiceClassName} onClick={() => setAccountChoice("placeholder")}>{text("No")}</button>
           </div>
           {accountChoice === "existing" && (
             <div className="mt-5 space-y-3">
-              <label className="block text-sm text-slate-300">Find their Moment Maker™ account
+              <label className="block text-sm text-slate-300">{text("Find their Moment Maker™ account")}
                 <input value={searchName} maxLength={100} disabled={searching} onChange={(event) => {
                   setSearchName(event.target.value);
                   setResults(null);
@@ -199,10 +206,10 @@ export default function FamilyMemberForm({
                 }} className={fieldClassName} />
               </label>
               <button type="button" disabled={searching || !searchName.trim()} onClick={searchAccounts} className={buttonClassName}>
-                {searching ? "Searching…" : "Search"}
+                {searching ? text("Searching…") : text("Search")}
               </button>
               {searchError && <p role="alert" className="text-sm text-rose-300">{searchError}</p>}
-              {results && results.length === 0 && <p className="text-sm text-slate-400">No searchable accounts found. Try another name.</p>}
+              {results && results.length === 0 && <p className="text-sm text-slate-400">{text("No searchable accounts found. Try another name.")}</p>}
               {results && results.length > 0 && (
                 <div className="grid gap-2">
                   {results.map((result) => (
@@ -211,37 +218,37 @@ export default function FamilyMemberForm({
                   ))}
                 </div>
               )}
-              <p className="text-xs leading-5 text-slate-400">Adding them to this tree does not create a Connected Lives™ connection or share dates.</p>
+              <p className="text-xs leading-5 text-slate-400">{text("Adding them to this tree does not create a Connected Lives™ connection or share dates.")}</p>
             </div>
           )}
           {accountChoice === "placeholder" && (
-            <p className="mt-4 text-sm text-slate-400">They won&apos;t need an account or receive notifications.</p>
+            <p className="mt-4 text-sm text-slate-400">{text("They won't need an account or receive notifications.")}</p>
           )}
           <button type="button" onClick={() => setAccountChoice("future")} className="mt-4 min-h-11 text-left text-sm text-[color:var(--nsg-accent-light)] underline underline-offset-4">
-            Add a Future Moment Maker™ instead
+            {text("Add a Future Moment Maker™ instead")}
           </button>
-          {accountChoice === "future" && <p className="text-sm text-slate-400">Create a Future Moment Maker™ for this person.</p>}
+          {accountChoice === "future" && <p className="text-sm text-slate-400">{text("Create a Future Moment Maker™ for this person.")}</p>}
         </fieldset>
       )}
 
       {step === 5 && (
         <fieldset className="space-y-4">
-          <legend className="font-serif text-xl text-white">Add More Information <span className="text-sm text-slate-400">(Optional)</span></legend>
-          <label className="block text-sm text-slate-300">Birth Year
+          <legend className="font-serif text-xl text-white">{text("Add More Information")} <span className="text-sm text-slate-400">{text("(Optional)")}</span></legend>
+          <label className="block text-sm text-slate-300">{text("Birth Year")}
             <input type="number" name="birthYear" min="1000" max="9999" step="1" value={birthYear} onChange={(event) => setBirthYear(event.target.value)} className={fieldClassName} />
           </label>
-          <label className="block text-sm text-slate-300">Death Year
+          <label className="block text-sm text-slate-300">{text("Death Year")}
             <input type="number" name="deathYear" min="1000" max="9999" step="1" value={deathYear} onChange={(event) => setDeathYear(event.target.value)} className={fieldClassName} />
           </label>
-          <label className="block text-sm text-slate-300">Notes
+          <label className="block text-sm text-slate-300">{text("Notes")}
             <textarea name="notes" maxLength={1000} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} className={`${fieldClassName} py-3`} />
           </label>
         </fieldset>
       )}
 
-      {state.error && <p role="alert" className="text-sm text-rose-300">{state.error}</p>}
+      {state.error && <p role="alert" className="text-sm text-rose-300">{text(state.error)}</p>}
       <div className="flex flex-wrap gap-3">
-        {step > 1 && <button type="button" disabled={isPending || searching} className={choiceClassName} onClick={() => setStep(step - 1)}>Back</button>}
+        {step > 1 && <button type="button" disabled={isPending || searching} className={choiceClassName} onClick={() => setStep(step - 1)}>{text("Back")}</button>}
         {step < 4 && (
           <button type="button" className={buttonClassName}
             disabled={step === 1 ? !selectedPerson : step === 2 ? !selectedRelationship : !firstName.trim() || !lastName.trim() || fullName.length > 120}
@@ -253,18 +260,18 @@ export default function FamilyMemberForm({
                 setSearchError("");
               }
               setStep(step + 1);
-            }}>Continue</button>
+            }}>{text("Continue")}</button>
         )}
-        {step === 4 && accountChoice === "placeholder" && <button type="button" className={buttonClassName} onClick={() => setStep(5)}>Continue</button>}
+        {step === 4 && accountChoice === "placeholder" && <button type="button" className={buttonClassName} onClick={() => setStep(5)}>{text("Continue")}</button>}
         {step === 4 && (accountChoice === "existing" || accountChoice === "future") && (
           <button type="submit" className={buttonClassName} disabled={isPending || (accountChoice === "existing" && !selectedAccount)}>
-            {isPending ? "Adding…" : "Add Family Member"}
+            {isPending ? text("Adding…") : text("Add Family Member")}
           </button>
         )}
         {step === 5 && (
           <>
-            <button type="submit" className={buttonClassName} disabled={isPending}>{isPending ? "Adding…" : "Add Family Member"}</button>
-            <button type="submit" name="skipDetails" value="yes" formNoValidate className={choiceClassName} disabled={isPending}>Skip and Add</button>
+            <button type="submit" className={buttonClassName} disabled={isPending}>{isPending ? text("Adding…") : text("Add Family Member")}</button>
+            <button type="submit" name="skipDetails" value="yes" formNoValidate className={choiceClassName} disabled={isPending}>{text("Skip and Add")}</button>
           </>
         )}
       </div>

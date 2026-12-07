@@ -64,13 +64,18 @@ test("dashboard displays health metrics without duplicate or visitor cards", asy
     foreverAccounts: 2, activeSubscriptions: 3, pendingOrders: 4,
   };
   let checkoutEnabled = false;
-  const page = loadModule("app/admin-dashboard/page.tsx", {
+  let language = "en";
+  let signups = [{ name: "New Member", email: "member@example.test", createdAt: "2026-01-02T00:00:00Z", complete: true }];
+  const pageModule = loadModule("app/admin-dashboard/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children) },
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+    "@/lib/locales/admin-dashboard": loadModule("lib/locales/admin-dashboard.ts"),
     "@/lib/admin-dashboard-data": { getAdminDashboardData: async () => ({
-      counts, checkoutEnabled, signups: [{ name: "New Member", email: "member@example.test", createdAt: "2026-01-02T00:00:00Z", complete: true }],
+      counts, checkoutEnabled, signups,
     }) },
-  }).default;
+  });
+  const page = pageModule.default;
   let html = renderToStaticMarkup(await page());
   assert.doesNotMatch(html, /Unavailable|Visitor|Conversion|>Registered Users<\/dt>|>Completed Profiles<\/dt>|>Accepted Connections<\/dt>|>Moments Created<\/dt>/);
   assert.match(html, /Accounts Created<\/dt><dd[^>]*>3/);
@@ -87,6 +92,20 @@ test("dashboard displays health metrics without duplicate or visitor cards", asy
   checkoutEnabled = true;
   html = renderToStaticMarkup(await page());
   assert.match(html, /Checkout Status<\/dt><dd[^>]*>Enabled/);
+  language = "es";
+  html = renderToStaticMarkup(await page());
+  assert.match(html, /Panel de administración/);
+  assert.match(html, /Estado de compras<\/dt><dd[^>]*>Activadas/);
+  assert.match(html, /02\/01\/2026/);
+  assert.match(html, /New Member/);
+  assert.doesNotMatch(html, /Admin Dashboard|Recent Signups/);
+  const metadata = await pageModule.generateMetadata();
+  assert.equal(metadata.title, "Panel de administración | Never Say Goodbye");
+  assert.equal(metadata.openGraph.title, metadata.title);
+  assert.equal(metadata.twitter.title, metadata.title);
+  assert.equal(metadata.robots.index, false);
+  signups = [];
+  assert.match(renderToStaticMarkup(await page()), /Aún no hay usuarios registrados/);
 });
 
 test("platform counts, billing status, and analytics retention in PostgreSQL", {

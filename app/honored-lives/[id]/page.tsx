@@ -4,8 +4,14 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import HonoredLifeEditor, { type HonoredLifeDetails, type RelationshipOption } from "./honored-life-editor";
+import { getRequestLanguage } from "@/lib/request-language";
+import { honoredLifeDetailMessages } from "@/lib/locales/honored-life-detail";
 
-export const metadata: Metadata = { title: "Honored Life™ | Never Say Goodbye", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const description = honoredLifeDetailMessages[await getRequestLanguage()].description;
+  const title = "Honored Life™ | Never Say Goodbye";
+  return { title, description, robots: { index: false, follow: false }, openGraph: { title, description }, twitter: { title, description } };
+}
 export const instant = false;
 
 export default async function HonoredLifePage({ params }: { params: Promise<{ id: string }> }) {
@@ -60,7 +66,7 @@ export default async function HonoredLifePage({ params }: { params: Promise<{ id
       <Link href="/honored-lives" className="text-sm text-[color:var(--nsg-accent-light)] hover:underline">← Honored Lives™</Link>
       <h1 className="mt-6 break-words font-serif text-4xl text-white">{life.name}</h1>
       <p className="mt-3 text-slate-400">{life.treeName && `${life.treeName} · `}Honored Life™</p>
-      <HonoredLifeEditor life={details} options={options} />
+      <HonoredLifeEditor life={details} options={options} language={user.preferredLanguage} />
     </div>
   </main>;
 }

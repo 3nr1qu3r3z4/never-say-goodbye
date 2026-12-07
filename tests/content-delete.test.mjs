@@ -19,8 +19,10 @@ function loadModule(relativePath, dependencies) {
   vm.runInNewContext(compiled, {
     exports, console, process, Response,
     require: (name) => {
-      if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
-      return dependencies[name];
+      if (name in dependencies) return dependencies[name];
+      if (name === "@/lib/locales/content-management") return loadModule("lib/locales/content-management.ts", {});
+      if (name === "@/lib/request-language") return { getGuestLanguage: async () => "en" };
+      throw new Error(`Unexpected import: ${name}`);
     },
   });
   return exports;
@@ -33,13 +35,32 @@ test("delete confirmation explains the permanent removal", () => {
     "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/app/actions/content-delete": { deleteManagedMoment() {} },
   }).default;
-  const html = renderToStaticMarkup(React.createElement(Button, { id: "m", name: "Family day" }));
+  const html = renderToStaticMarkup(React.createElement(Button, { id: "m", name: "Family day", language: "en" }));
   for (const text of ["Delete Moment?", "This action permanently deletes the entire Moment and all associated content.",
     "Story", "Photos", "Audio", "Video", "Cannot Open Until™ content", "Future Moment Maker™ content",
     "This action cannot be undone.", "Cancel", "Delete Permanently"]) {
     assert.ok(html.includes(text), text);
   }
   assert.match(html, /aria-label="Delete Family day"/);
+  const spanish = renderToStaticMarkup(React.createElement(Button, { id: "m", name: "Family day", language: "es" }));
+  assert.match(spanish, /aria-label="Eliminar Family day"/);
+  assert.match(spanish, /elimina permanentemente el momento completo/);
+  assert.match(spanish, /Esta acción no se puede deshacer/);
+  assert.match(spanish, /Contenido de Cannot Open Until™/);
+});
+
+test("delete errors respect guest and owner language", async () => {
+  let user = null;
+  const actions = loadModule("app/actions/content-delete.ts", {
+    "@vercel/blob": { del: async () => {} },
+    "next/cache": { revalidatePath() {} },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/db": { getSql: () => { throw new Error("Unexpected database access"); } },
+  });
+  assert.equal((await actions.deleteManagedMoment("moment")).error, "Inicia sesión para eliminar un momento.");
+  user = { id: "owner", preferredLanguage: "es" };
+  assert.equal((await actions.deleteManagedMoment("")).error, "No se encontró este momento.");
 });
 
 test("owner deletion removes active, archived and released Moments and retries failed media cleanup", {
@@ -90,7 +111,7 @@ test("owner deletion removes active, archived and released Moments and retries f
         removed.push(pathname);
       } },
       "next/cache": { revalidatePath: (path) => revalidated.push(path) },
-      "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer } : null },
+      "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer, preferredLanguage: "en" } : null },
       "@/lib/db": { getSql: () => sql },
     });
     const entitlements = loadModule("lib/entitlements.ts", {

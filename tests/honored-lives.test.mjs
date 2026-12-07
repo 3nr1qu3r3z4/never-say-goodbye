@@ -35,6 +35,10 @@ function form(values) {
   return data;
 }
 
+const createLocale = loadModule("lib/locales/honored-life-create.ts", {});
+const detailLocale = loadModule("lib/locales/honored-life-detail.ts", {});
+const profileLocale = loadModule("lib/locales/profile-editor.ts", {});
+
 test("Honored Life form provides the requested fields and explains tree visibility", () => {
   const component = loadModule("app/honored-lives/honored-life-form.tsx", {
     "react/jsx-runtime": jsxRuntime,
@@ -42,10 +46,13 @@ test("Honored Life form provides the requested fields and explains tree visibili
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "@/app/actions/honored-lives": { createHonoredLife: async () => ({}) },
     "@/lib/convert-image": { toSupportedImage: async (file) => file },
+    "@/lib/locales/honored-life-create": createLocale,
+    "@/lib/locales/profile-editor": profileLocale,
   }).default;
   const html = renderToStaticMarkup(React.createElement(component, {
     trees: [{ id: "tree", name: "Family" }],
     placeholders: [{ id: "person", treeId: "tree", name: "Grandmother", relationship: "Grandmother", birthDate: "", birthYear: null, deathYear: null }],
+    language: "en",
   }));
   for (const label of ["Legacy Tree", "Family Placeholder", "Name", "Relationship", "Birth Date", "Passing Date", "Short Story", "Profile Photo"]) {
     assert.ok(html.includes(label), label);
@@ -55,6 +62,99 @@ test("Honored Life form provides the requested fields and explains tree visibili
   assert.match(html, /All members of this tree can see/);
 });
 
+test("Honored Lives list and form localize Spanish without changing authored content", async () => {
+  const deps = {
+    "react/jsx-runtime": jsxRuntime, react: React,
+    "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
+    "@/app/actions/honored-lives": { createHonoredLife: async () => ({}) },
+    "@/lib/convert-image": { toSupportedImage: async (file) => file },
+    "@/lib/locales/honored-life-create": createLocale, "@/lib/locales/profile-editor": profileLocale, "@/lib/locales/honored-life-detail": detailLocale,
+  };
+  const component = loadModule("app/honored-lives/honored-life-form.tsx", deps).default;
+  const html = renderToStaticMarkup(React.createElement(component, {
+    trees: [{ id: "tree", name: "Family" }], placeholders: [], language: "es",
+  }));
+  for (const value of ["Family", "Crear un nuevo familiar sin cuenta", "Nombre", "Relación",
+    "Fecha de nacimiento", "Fecha de fallecimiento", "Foto de perfil", "Crear Honored Life"]) assert.ok(html.includes(value), value);
+  assert.match(html, /Todos los miembros de este árbol pueden ver/);
+  const missingTree = renderToStaticMarkup(React.createElement(component, { trees: [], placeholders: [], language: "es" }));
+  assert.match(missingTree, /El propietario o administrador/);
+  const page = loadModule("app/honored-lives/page.tsx", {
+    "react/jsx-runtime": jsxRuntime, "next/link": deps["next/link"],
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "es" }) },
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/locales/honored-life-create": createLocale,
+    "@/lib/db": { getSql: () => async (strings) => strings.join("").includes("FROM honored_lives h")
+      ? [{ id: "one", name: "Aunt Jane", relationship: "Aunt", treeName: "Family", showOnTree: false, hasTreeEntry: true }] : [] },
+    "./honored-life-form": { default: () => null },
+  });
+  const rendered = renderToStaticMarkup(await page.default());
+  for (const value of ["Mi legado", "Aunt Jane", "Aunt", "Family", "Oculto en Legacy Tree", "Ver Honored Life"]) assert.ok(rendered.includes(value), value);
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.description, /Conserva y administra/);
+  assert.equal(metadata.twitter.description, metadata.description);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.robots.index, false);
+});
+
+test("Honored Life creation returns localized validation errors", async () => {
+  let user = { id: "owner", preferredLanguage: "es" };
+  let saved = false;
+  const actions = loadModule("app/actions/honored-lives.ts", {
+    "node:crypto": crypto, "next/cache": { revalidatePath: () => {} },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/db": { getSql: () => async () => saved ? [{ id: "one" }] : [] },
+    "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
+    "@/lib/profile-photo": loadModule("lib/profile-photo.ts", { "server-only": {} }),
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/locales/honored-life-create": createLocale, "@/lib/locales/profile-editor": profileLocale, "@/lib/locales/honored-life-detail": detailLocale,
+  });
+  assert.match((await actions.createHonoredLife({}, form({}))).error, /Elige un árbol/);
+  const valid = { treeId: "tree", name: "Jane", relationship: "Aunt" };
+  assert.match((await actions.createHonoredLife({}, form({ ...valid, birthDate: "2020-01-01", passingDate: "2019-01-01" }))).error, /Introduce fechas válidas/);
+  assert.match((await actions.createHonoredLife({}, form({ ...valid, photoData: "bad" }))).error, /Elige una imagen JPG/);
+  assert.match((await actions.createHonoredLife({}, form(valid))).error, /No se pudo guardar/);
+  saved = true;
+  assert.match((await actions.createHonoredLife({}, form(valid))).success, /Se añadió el Honored Life/);
+  assert.match((await actions.updateHonoredLife({}, form({}))).error, /Introduce un nombre y una relación/);
+  assert.match((await actions.updateHonoredLife({}, form({ id: "one", name: "Jane", relationship: "Aunt", birthYear: "abc" }))).error, /Introduce fechas y años válidos/);
+  assert.match((await actions.updateHonoredLife({}, form({ id: "one", name: "Jane", relationship: "Aunt", relationshipTo: "bad" }))).error, /Elige una persona disponible/);
+  assert.match((await actions.updateHonoredLife({}, form({ id: "one", name: "Jane", relationship: "Aunt", birthYear: "2000", deathYear: "1999" }))).error, /Comprueba que las fechas/);
+  saved = false;
+  assert.match((await actions.updateHonoredLife({}, form({ id: "one", name: "Jane", relationship: "Aunt" }))).error, /Solo el colaborador/);
+  saved = true;
+  assert.match((await actions.updateHonoredLife({}, form({ id: "one", name: "Jane", relationship: "Aunt" }))).success, /Se guardó el Honored Life/);
+  user = null;
+  assert.match((await actions.createHonoredLife({}, form(valid))).error, /Inicia sesión/);
+});
+
+test("Honored Life form localizes and clears native validation", () => {
+  const component = loadModule("app/honored-lives/honored-life-form.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    react: { useActionState: () => [{}, () => {}, false], useState: (value) => [value, () => {}], useRef: (value) => ({ current: value }) },
+    "next/link": { default: () => null }, "@/app/actions/honored-lives": { createHonoredLife: () => {} },
+    "@/lib/convert-image": {}, "@/lib/locales/honored-life-create": createLocale, "@/lib/locales/profile-editor": profileLocale,
+  }).default;
+  const rootElement = component({ trees: [{ id: "tree", name: "Family" }], placeholders: [], language: "es" });
+  const find = (element, name) => {
+    if (!React.isValidElement(element)) return undefined;
+    if (element.props.name === name) return element;
+    for (const child of React.Children.toArray(element.props.children)) {
+      const found = find(child, name);
+      if (found) return found;
+    }
+  };
+  for (const [name, expected] of [["name", "Introduce un nombre."], ["relationship", "Introduce una relación."], ["birthDate", "Introduce una fecha válida a partir del año 1000."]]) {
+    const field = find(rootElement, name);
+    let validity = "";
+    const target = { value: "", setCustomValidity: (value) => { validity = value; } };
+    field.props.onInvalid({ currentTarget: target });
+    assert.equal(validity, expected);
+    field.props.onChange({ currentTarget: target, target });
+    assert.equal(validity, "");
+  }
+});
+
 test("Honored Life management exposes editing and tree visibility to the contributor", () => {
   const Editor = loadModule("app/honored-lives/[id]/honored-life-editor.tsx", {
     "react/jsx-runtime": jsxRuntime, react: React,
@@ -62,17 +162,77 @@ test("Honored Life management exposes editing and tree visibility to the contrib
     "@/app/actions/honored-lives": { updateHonoredLife: async () => ({}) },
     "@/lib/convert-image": { toSupportedImage: async (file) => file },
     "@/lib/photo-crop": loadModule("lib/photo-crop.ts", {}),
+    "@/lib/locales/honored-life-create": createLocale, "@/lib/locales/honored-life-detail": detailLocale, "@/lib/locales/profile-editor": profileLocale,
   }).default;
   const life = { id: "p", name: "Person", relationship: "Parent", treeId: "tree", treeName: "Family",
     birthDate: null, birthYear: null, deathYear: null, passingDate: null, memorialDate: null, notes: "",
     story: "Memory", photo: "data:image/png;base64,abc", linePartnerType: null, linePartnerId: null,
     showOnTree: true, createdAt: "2026-01-01", contributorName: "Contributor", canEdit: true,
     canManagePosition: true, hasTreeEntry: true, canEditNotes: true };
-  const html = renderToStaticMarkup(React.createElement(Editor, { life, options: [] }));
+  const html = renderToStaticMarkup(React.createElement(Editor, { life, options: [], language: "en" }));
   for (const label of ["Relationship to", "Birth Year", "Passing Date", "Memorial Date", "Short Story", "Family Notes", "Adjust photo", "Show this person on the Legacy Tree", "Save changes"]) assert.ok(html.includes(label), label);
-  const readOnly = renderToStaticMarkup(React.createElement(Editor, { life: { ...life, canEdit: false }, options: [] }));
+  const readOnly = renderToStaticMarkup(React.createElement(Editor, { life: { ...life, canEdit: false }, options: [], language: "en" }));
   assert.match(readOnly, /<fieldset disabled=""/);
   assert.doesNotMatch(readOnly, /Save changes|Adjust photo/);
+});
+
+test("Honored Life detail localizes editing, read-only states and private metadata", async () => {
+  const Editor = loadModule("app/honored-lives/[id]/honored-life-editor.tsx", {
+    "react/jsx-runtime": jsxRuntime, react: React,
+    "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) },
+    "@/app/actions/honored-lives": { updateHonoredLife: async () => ({}) }, "@/lib/convert-image": {},
+    "@/lib/photo-crop": loadModule("lib/photo-crop.ts", {}),
+    "@/lib/locales/honored-life-create": createLocale, "@/lib/locales/honored-life-detail": detailLocale, "@/lib/locales/profile-editor": profileLocale,
+  }).default;
+  const life = { id: "p", name: "Aunt Jane", relationship: "Aunt", treeName: "Family",
+    birthDate: null, birthYear: null, deathYear: null, passingDate: null, memorialDate: null, notes: "",
+    story: "Personal story", photo: "data:image/png;base64,abc", linePartnerType: null, linePartnerId: null,
+    showOnTree: true, createdAt: "2026-01-01", contributorName: null, canEdit: true,
+    canManagePosition: true, hasTreeEntry: true, canEditNotes: true };
+  const html = renderToStaticMarkup(React.createElement(Editor, { life, options: [], language: "es" }));
+  for (const value of ["Aunt Jane", "Personal story", "Relación con", "Año de nacimiento", "Fecha conmemorativa", "Notas familiares", "Ajustar foto", "Guardar cambios", "Compartido por Honored Lives™"]) assert.ok(html.includes(value), value);
+  assert.match(html, /alt="Foto de Aunt Jane"/);
+  const readOnly = renderToStaticMarkup(React.createElement(Editor, { life: { ...life, canEdit: false, canManagePosition: false, hasTreeEntry: false }, options: [], language: "es" }));
+  assert.match(readOnly, /Solo su colaborador puede hacer cambios/);
+  assert.match(readOnly, /Tu homenaje permanece conservado/);
+  assert.doesNotMatch(readOnly, /Guardar cambios/);
+  const page = loadModule("app/honored-lives/[id]/page.tsx", {
+    "react/jsx-runtime": jsxRuntime, "next/link": { default: () => null }, "next/navigation": {},
+    "@/lib/auth": {}, "@/lib/db": {}, "./honored-life-editor": { default: () => null },
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/locales/honored-life-detail": detailLocale,
+  });
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.description, /Consulta un Honored Life/);
+  assert.doesNotMatch(JSON.stringify(metadata), /Aunt Jane|Personal story/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.robots.index, false);
+});
+
+test("Honored Life detail localizes and clears year validation", () => {
+  const component = loadModule("app/honored-lives/[id]/honored-life-editor.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    react: { useActionState: () => [{}, () => {}, false], useState: (value) => [value, () => {}], useRef: (value) => ({ current: value }), useEffect: () => {} },
+    "next/image": { default: () => null }, "@/app/actions/honored-lives": { updateHonoredLife: () => {} },
+    "@/lib/convert-image": {}, "@/lib/photo-crop": loadModule("lib/photo-crop.ts", {}),
+    "@/lib/locales/honored-life-create": createLocale, "@/lib/locales/honored-life-detail": detailLocale, "@/lib/locales/profile-editor": profileLocale,
+  }).default;
+  const element = component({ life: { id: "p", name: "Jane", relationship: "Aunt", story: "", createdAt: "2026-01-01", canEdit: true, canManagePosition: false }, options: [], language: "es" });
+  const find = (node) => {
+    if (!React.isValidElement(node)) return undefined;
+    if (node.props.name === "birthYear") return node;
+    for (const child of React.Children.toArray(node.props.children)) {
+      const found = find(child);
+      if (found) return found;
+    }
+  };
+  const input = find(element);
+  let validity = "";
+  const target = { value: "999", setCustomValidity: (value) => { validity = value; } };
+  input.props.onInvalid({ currentTarget: target });
+  assert.equal(validity, "Introduce un año entre 1000 y 9999.");
+  input.props.onChange({ currentTarget: target, target });
+  assert.equal(validity, "");
 });
 
 test("shared photo crop applies zoom and positioning to the saved square", async () => {
@@ -99,6 +259,7 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/app/family-feed": { default: () => null },
+    "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {}),
     "@/lib/moments-for-us-sort": loadModule("lib/moments-for-us-sort.ts", {
       "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
     }),
@@ -106,6 +267,7 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
   const common = { source: "honored-life", treeId: "tree", story: "Memory", hasPhoto: true, photoRevision: "revision",
     createdAt: "2026-01-01", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null };
   const html = renderToStaticMarkup(React.createElement(Scrapbook, {
+    language: "en",
     moments: [
       { ...common, id: "known", title: "Known", authorId: "admin", authorName: "Contributor" },
       { ...common, id: "legacy", title: "Legacy", authorId: null, authorName: null },
@@ -129,10 +291,30 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
   for (const label of ["Newest First", "Oldest First", "Date Taken", "Date Uploaded"]) {
     assert.ok(html.includes(label), label);
   }
+  const spanish = renderToStaticMarkup(React.createElement(Scrapbook, {
+    language: "es",
+    moments: [
+      { ...common, id: "known", title: "Family day", story: "My memory", authorId: "admin", authorName: "Contributor" },
+      { ...common, id: "legacy", title: "Legacy", authorId: null, authorName: null },
+      { source: "moment", id: "audio", title: "A voice", authorId: "admin", authorName: "Contributor",
+        story: "", hasPhoto: false, hasVideo: false, hasAudio: true, audioRevision: "revision",
+        createdAt: "2026-01-01", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null },
+      { source: "moment", id: "video", title: "Family film", authorId: "admin", authorName: "Contributor",
+        story: "", hasPhoto: false, hasVideo: true, hasAudio: false,
+        createdAt: "2026-01-01", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null },
+    ],
+  }));
+  for (const text of ["Moments for Us.", "Ordenar por", "Más recientes primero", "Family day", "My memory", "Por Contributor", "Honored Lives™", "Foto de Family day", "Volver arriba"]) {
+    assert.ok(spanish.includes(text), text);
+  }
+  assert.doesNotMatch(spanish, /Actions for|Mute user|Muted users/);
+  assert.match(spanish, /aria-label="Audio de A voice"/);
+  assert.match(spanish, /aria-label="Video de Family film"/);
 });
 
-test("scrapbook combines original sources in newest-first order", async () => {
-  const page = loadModule("app/moments-for-us/page.tsx", {
+test("scrapbook combines original sources and localizes sharing metadata", async () => {
+  let enabled = true;
+  const pageModule = loadModule("app/moments-for-us/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
     "@/lib/auth": { requireUser: async () => ({ id: "viewer" }) },
@@ -140,13 +322,21 @@ test("scrapbook combines original sources in newest-first order", async () => {
     "@/lib/moments-for-us": {
       getHonoredMemoriesForUs: async () => [{ id: "honored", source: "honored-life", createdAt: "2026-03-01T00:00:00Z" }],
     },
-    "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
+    "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {}),
     "./scrapbook": { default: () => null },
-  }).default;
-  const element = await page();
+  });
+  const element = await pageModule.default();
   assert.deepEqual(Array.from(element.props.moments, (item) => `${item.source}:${item.id}`), [
     "honored-life:honored", "moment:shared",
   ]);
+  const metadata = await pageModule.generateMetadata();
+  assert.match(metadata.description, /recuerdos compartidos/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.description, metadata.description);
+  enabled = false;
+  await assert.rejects(pageModule.default(), /not found/);
 });
 
 test("scrapbook keeps Family Feed and scroll-to-top controls available for long timelines", () => {
@@ -160,6 +350,7 @@ test("scrapbook keeps Family Feed and scroll-to-top controls available for long 
     "next/link": { default: () => null },
     "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/app/family-feed": { default: FamilyFeed },
+    "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {}),
     "@/lib/moments-for-us-sort": { sortMomentsForUs: (moments) => moments },
   }, {
     window: {
@@ -170,7 +361,7 @@ test("scrapbook keeps Family Feed and scroll-to-top controls available for long 
       scrollTo: (options) => calls.push(options),
     },
   }).default;
-  const content = Scrapbook({ moments: [] }).props.children;
+  const content = Scrapbook({ moments: [], language: "en" }).props.children;
   const nav = content.props.children.find((child) => child?.type === "nav");
   assert.match(nav.props.className, /\bfixed\b/);
   const [feed, button] = nav.props.children;
@@ -288,10 +479,14 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
     const dependencies = {
       "node:crypto": crypto,
       "next/cache": { revalidatePath: () => {} },
-      "@/lib/auth": { getCurrentUser: async () => user },
+      "@/lib/auth": { getCurrentUser: async () => user && ({ ...user, preferredLanguage: "en" }) },
       "@/lib/db": { getSql: () => sql },
       "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
       "@/lib/profile-photo": loadModule("lib/profile-photo.ts", { "server-only": {} }),
+      "@/lib/request-language": { getGuestLanguage: async () => "en" },
+      "@/lib/locales/honored-life-create": createLocale,
+      "@/lib/locales/profile-editor": profileLocale,
+      "@/lib/locales/honored-life-detail": detailLocale,
     };
     const actions = loadModule("app/actions/honored-lives.ts", dependencies);
     const existing = {
@@ -331,10 +526,12 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM family_placeholders WHERE legacy_tree_id = 'tree'")).rows[0].count, 3);
 
     const navigation = { default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children) };
-    const auth = { requireUser: async () => user };
+    const auth = { requireUser: async () => ({ ...user, preferredLanguage: "en" }) };
     const dashboard = loadModule("app/honored-lives/page.tsx", {
       "react/jsx-runtime": jsxRuntime, "next/link": navigation, "@/lib/auth": auth,
       "@/lib/db": dependencies["@/lib/db"], "./honored-life-form": { default: () => null },
+      "@/lib/request-language": { getRequestLanguage: async () => "en" },
+      "@/lib/locales/honored-life-create": createLocale,
     }).default;
     user = { id: "admin" };
     const adminDashboard = renderToStaticMarkup(await dashboard());
@@ -349,6 +546,8 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "next/navigation": { notFound: () => { throw new Error("not found"); } },
       "@/lib/auth": auth, "@/lib/db": dependencies["@/lib/db"],
       "./honored-life-editor": { default: ({ life }) => React.createElement("p", null, life.canEdit ? "editable" : "read-only") },
+      "@/lib/request-language": { getRequestLanguage: async () => "en" },
+      "@/lib/locales/honored-life-detail": detailLocale,
     }).default;
     const detailParams = { params: Promise.resolve({ id: "existing" }) };
     assert.match(renderToStaticMarkup(await detail(detailParams)), /read-only/);
@@ -364,6 +563,7 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "next/image": { default: ({ alt }) => React.createElement("span", { "aria-label": alt }) },
       "@/app/actions/family-tree": { createLegacyTree: async () => {} },
       "@/lib/auth": dependencies["@/lib/auth"],
+      "@/lib/request-language": { getGuestLanguage: async () => "en" },
       "@/lib/db": dependencies["@/lib/db"],
       "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
       "./family-member-form": { default: () => null },
@@ -404,6 +604,9 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "@/lib/family-calendar-data": {},
       "@/lib/tree-milestones-data": {},
       "@/lib/family-activity": {},
+      "@/lib/locales/family-feed": {},
+      "@/lib/locales/family-calendar": loadModule("lib/locales/family-calendar.ts", {}),
+      "@/lib/request-language": {},
     });
     const invalidUpdate = await calendar.saveTreeSourceDate({}, form({
       treeId: "tree", sourceId: sameYearId, sourceType: "placeholder",
@@ -457,10 +660,12 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "@/lib/moment-access": { getMomentsForUs: async () => [] },
       "@/lib/moments-for-us": scrapbook,
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
+      "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {}),
+      "@/lib/request-language": { getGuestLanguage: async () => "en" },
     });
-    user = { id: "outsider" };
+    user = { id: "outsider", preferredLanguage: "en" };
     assert.ok((await mute.muteMomentAuthor("existing", "day", "honored-life")).error);
-    user = { id: "member" };
+    user = { id: "member", preferredLanguage: "en" };
     assert.ok((await mute.muteMomentAuthor("legacy", "day", "honored-life")).error);
     assert.equal((await mute.muteMomentAuthor("existing", "week", "honored-life")).success, true);
     assert.equal((await scrapbook.getHonoredMemoriesForUs("member")).some((item) => item.id === "existing"), true);
