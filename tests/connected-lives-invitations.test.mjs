@@ -4,6 +4,10 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { createRequire } from "node:module";
+import React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -11,7 +15,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 function loadModule(relativePath, dependencies = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), "utf8");
   const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
@@ -33,11 +37,13 @@ function form(values) {
   return data;
 }
 
-function createInvitationHarness({ existingInvitation = false, accept = false } = {}) {
-  const state = { queries: [], sent: [], cookieToken: "A".repeat(43) };
+function createInvitationHarness({ existingInvitation = false, accept = false, executeSql, language = "es", databaseFailure = false } = {}) {
+  const state = { queries: [], sent: [], refreshed: [], cookieToken: "A".repeat(43) };
   const sql = async (strings, ...values) => {
     const text = strings.join("?");
     state.queries.push({ text, values });
+    if (databaseFailure) throw new Error("Database unavailable");
+    if (executeSql) return executeSql(strings, values);
     if (text.includes("WITH valid_invitation AS MATERIALIZED")) {
       return accept ? [{ id: "connection-id" }] : [];
     }
@@ -74,7 +80,7 @@ function createInvitationHarness({ existingInvitation = false, accept = false } 
         throw new Error(`redirect:${url}`);
       },
     },
-    "next/cache": { revalidatePath: () => {} },
+    "next/cache": { revalidatePath: (route) => { state.refreshed.push(route); } },
     "@/lib/account-validation": { emailPattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
     "@/lib/auth": {
       requireUser: async () => accept
@@ -82,13 +88,13 @@ function createInvitationHarness({ existingInvitation = false, accept = false } 
           id: "recipient",
           email: "invitee@example.test",
           displayName: "Invitee",
-          preferredLanguage: "es",
+          preferredLanguage: language,
         }
         : {
           id: "inviter",
           email: "inviter@example.test",
           displayName: "Inviter",
-          preferredLanguage: "es",
+          preferredLanguage: language,
         },
       getCurrentUser: async () => null,
     },
@@ -128,6 +134,110 @@ test("invitation creation rejects self-invites before database access", async ()
   assert.equal(result.error, "No puedes invitar a tu propia dirección de correo electrónico.");
   assert.equal(state.queries.length, 0);
   assert.equal(state.sent.length, 0);
+});
+
+test("clearing invitation history reports localized database errors without reporting success", async () => {
+  for (const language of ["en", "es"]) {
+    const { actions, state } = createInvitationHarness({ databaseFailure: true, language });
+    const result = await actions.clearConnectedLivesInvitationHistory({}, form({ inviterId: "outsider" }));
+    const messages = loadModule("lib/locales/connected-lives-invitation.ts").connectedLivesInvitationMessages[language];
+    assert.equal(result.error, messages.clearHistoryFailed);
+    assert.equal(result.message, undefined);
+    assert.equal(state.refreshed.length, 0);
+  }
+});
+
+test("invitation history switches Grid/List without changing the composition form and localizes clear feedback", () => {
+  for (const language of ["en", "es"]) {
+    let view = "grid";
+    let hasCompleted = true;
+    const clear = async () => ({});
+    const component = loadModule("app/connected-lives/invitation-manager.tsx", {
+      react: {
+        ...React,
+        useState: () => [view, (next) => { view = next; }],
+        useId: () => "clear-hint",
+        useActionState: (action) => [action === clear ? { message: "Cleared" } : {}, action, false],
+      },
+      "react/jsx-runtime": jsxRuntime,
+      "@/app/actions/connected-lives-invitations": {
+        clearConnectedLivesInvitationHistory: clear,
+        createConnectedLivesInvitation: async () => ({}),
+        cancelConnectedLivesInvitation: async () => ({}),
+        resendConnectedLivesInvitation: async () => ({}),
+      },
+      "@/lib/locales/connected-lives-invitation": loadModule("lib/locales/connected-lives-invitation.ts"),
+      "@/lib/locales/connected-lives-links": loadModule("lib/locales/connected-lives-links.ts"),
+    }).default;
+    const invitations = [{ id: "pending", email: "pending@example.test", status: "pending", emailStatus: "sent" }];
+    const render = () => component({ invitations, language, hasCompleted });
+    let tree = render();
+    let html = renderToStaticMarkup(tree);
+    assert.match(html, /<ul class="mt-4 grid gap-4 sm:grid-cols-2"/);
+    assert.match(html, /role="status"[^>]*>Cleared/);
+    assert.match(html, /aria-describedby="clear-hint"/);
+    const header = tree.props.children[0];
+    const buttons = header.props.children[1].props.children[0].props.children;
+    assert.equal(buttons[0].props["aria-pressed"], true);
+    buttons[1].props.onClick();
+    tree = render();
+    html = renderToStaticMarkup(tree);
+    assert.match(html, /<ul class="mt-4 space-y-2"/);
+    assert.match(html, /<input[^>]*required=""[^>]*name="email"/);
+    assert.match(html, /maxLength="500" rows="2"/);
+    assert.match(html, /pending@example\.test/);
+    assert.match(html, language === "es" ? /Cuadrícula[\s\S]*Lista[\s\S]*Limpiar todo/ : /Grid[\s\S]*List[\s\S]*Clear all/);
+    hasCompleted = false;
+    html = renderToStaticMarkup(render());
+    assert.match(html, /disabled="" aria-describedby="clear-hint"/);
+  }
+});
+
+test("clearing persists only for owned completed invitations and preserves connections and sends", {
+  skip: process.env.CONNECTED_LIVES_TEST_PGLITE ? false : "Set CONNECTED_LIVES_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.CONNECTED_LIVES_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db/schema.sql"), "utf8"));
+    const migration = fs.readFileSync(path.join(root, "db/migrations/062_connected_lives_invitation_history.sql"), "utf8");
+    await db.exec("ALTER TABLE connected_lives_invitations DROP COLUMN history_cleared_at");
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      SELECT id, id || '@example.test', 'hash', id, 'Test', id, 'full-name', 'free', '2026', '2026'
+      FROM unnest(ARRAY['inviter', 'recipient', 'outsider']) id;
+      INSERT INTO connected_lives (id, owner_user_id, connected_user_id, display_name, relationship, status, created_at, updated_at)
+      VALUES ('connection', 'inviter', 'recipient', 'Recipient', 'Connected Life', 'accepted', '2026', '2026');
+      INSERT INTO connected_lives_invitations (id, inviter_user_id, invitee_email, invitee_email_normalized, token_hash, status, recipient_user_id, connection_id, expires_at)
+      SELECT status, 'inviter', status || '@example.test', status || '@example.test', status, status, 'recipient',
+        CASE WHEN status = 'accepted' THEN 'connection' END, CURRENT_TIMESTAMP + INTERVAL '1 day'
+      FROM unnest(ARRAY['pending', 'signed_up', 'accepted', 'declined', 'expired', 'cancelled']) status;
+      INSERT INTO connected_lives_invitations (id, inviter_user_id, invitee_email, invitee_email_normalized, token_hash, status, expires_at)
+      VALUES ('other', 'outsider', 'other@example.test', 'other@example.test', 'other', 'declined', CURRENT_TIMESTAMP);
+      INSERT INTO connected_lives_invitation_sends (id, invitation_id, inviter_user_id, token_hash, expires_at, status)
+      VALUES ('send', 'accepted', 'inviter', 'send-token', CURRENT_TIMESTAMP, 'sent');
+    `);
+    const { actions, state } = createInvitationHarness({
+      executeSql: (strings, values) => db.query(strings.reduce((text, part, index) => text + (index ? `$${index}` : "") + part, ""), values).then(({ rows }) => rows),
+    });
+    const result = await actions.clearConnectedLivesInvitationHistory({}, form({ inviterId: "outsider" }));
+    assert.ok(result.message);
+    assert.deepEqual(state.refreshed, ["/connected-lives", "/dashboard"]);
+    const cleared = await db.query("SELECT id FROM connected_lives_invitations WHERE history_cleared_at IS NOT NULL ORDER BY id");
+    assert.deepEqual(cleared.rows.map(({ id }) => id), ["accepted", "cancelled", "declined"]);
+    const visible = await db.query("SELECT id FROM connected_lives_invitations WHERE inviter_user_id = 'inviter' AND history_cleared_at IS NULL ORDER BY id LIMIT 20");
+    assert.deepEqual(visible.rows.map(({ id }) => id), ["expired", "pending", "signed_up"]);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM connected_lives_invitations")).rows[0].count, 7);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM connected_lives_invitation_sends")).rows[0].count, 1);
+    assert.equal((await db.query("SELECT status FROM connected_lives WHERE id = 'connection'")).rows[0].status, "accepted");
+    await actions.clearConnectedLivesInvitationHistory({}, form({}));
+    assert.deepEqual((await db.query("SELECT id FROM connected_lives_invitations WHERE history_cleared_at IS NOT NULL ORDER BY id")).rows, cleared.rows);
+    await assert.rejects(db.query("UPDATE connected_lives_invitations SET history_cleared_at = CURRENT_TIMESTAMP WHERE id = 'pending'"), /check constraint/);
+  } finally {
+    await db.close();
+  }
 });
 
 test("invitation creation prevents a duplicate active invite", async () => {

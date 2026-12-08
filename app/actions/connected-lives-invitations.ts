@@ -26,6 +26,27 @@ function refreshInvitationViews() {
   revalidatePath("/dashboard");
 }
 
+export async function clearConnectedLivesInvitationHistory(): Promise<InvitationActionState> {
+  const user = await requireUser();
+  const messages = connectedLivesInvitationMessages[user.preferredLanguage];
+  try {
+    await getSql()`
+      UPDATE connected_lives_invitations
+      SET history_cleared_at = CURRENT_TIMESTAMP
+      WHERE inviter_user_id = ${user.id}
+        AND status IN ('accepted', 'declined', 'cancelled')
+        AND history_cleared_at IS NULL
+    `;
+  } catch (error) {
+    console.error("[connected-lives-invitations] History clearing failed.", {
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return { error: messages.clearHistoryFailed };
+  }
+  refreshInvitationViews();
+  return { message: messages.historyCleared };
+}
+
 function cleanMessage(value: FormDataEntryValue | null) {
   if (typeof value !== "string") return "";
   return value.trim().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");

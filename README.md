@@ -16,6 +16,15 @@ Rehearse the migration and removal with synthetic accounts in Preview, and
 verify the target and a backup before applying it to production. Apply the
 migration before the application so that the removal function is available.
 
+## Connected Lives invitation history
+
+Apply `062_connected_lives_invitation_history.sql` before deploying invitation
+history controls. Grid/List changes only the presentation. Clear all hides the
+current inviter's accepted, declined, and cancelled invitations across devices.
+It retains invitation records, send history, and existing connections. Pending,
+signed-up, and expired invitations remain visible and unchanged. Validate on the
+isolated Preview database before any separately approved Production rollout.
+
 ## Honored Lives management
 
 Apply migrations through `054_independent_honored_lives.sql` before deploying

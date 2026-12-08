@@ -18,6 +18,13 @@ type Messages = {
   inviteSendFailed: string;
   invitationsTitle: string;
   noInvitations: string;
+  noVisibleInvitations: string;
+  invitationView: string;
+  clearAll: string;
+  clearingHistory: string;
+  clearHistoryHint: string;
+  historyCleared: string;
+  clearHistoryFailed: string;
   statusPending: string;
   statusSignedUp: string;
   statusAccepted: string;
@@ -72,6 +79,13 @@ export const connectedLivesInvitationMessages: Record<Language, Messages> = {
     inviteSendFailed: "The invitation could not be emailed. It is saved and can be resent below.",
     invitationsTitle: "Email Invitations",
     noInvitations: "You have not sent any email invitations.",
+    noVisibleInvitations: "No email invitations to display.",
+    invitationView: "Invitation view",
+    clearAll: "Clear all",
+    clearingHistory: "Clearing…",
+    clearHistoryHint: "Clears accepted, declined, and cancelled invitations from your history only. Pending, signed-up, and expired invitations remain.",
+    historyCleared: "Completed invitations cleared from your history. Existing connections are unchanged.",
+    clearHistoryFailed: "Your invitation history could not be cleared. Please try again.",
     statusPending: "Pending",
     statusSignedUp: "Signed Up",
     statusAccepted: "Accepted",
@@ -124,6 +138,13 @@ export const connectedLivesInvitationMessages: Record<Language, Messages> = {
     inviteSendFailed: "No se pudo enviar el correo. La invitación se guardó y puedes reenviarla abajo.",
     invitationsTitle: "Invitaciones por correo",
     noInvitations: "No has enviado invitaciones por correo.",
+    noVisibleInvitations: "No hay invitaciones por correo para mostrar.",
+    invitationView: "Vista de invitaciones",
+    clearAll: "Limpiar todo",
+    clearingHistory: "Limpiando…",
+    clearHistoryHint: "Solo quita del historial las invitaciones aceptadas, rechazadas y canceladas. Las pendientes, las de personas registradas y las vencidas se conservan.",
+    historyCleared: "Se quitaron del historial las invitaciones finalizadas. Las conexiones existentes no cambiaron.",
+    clearHistoryFailed: "No se pudo limpiar el historial de invitaciones. Inténtalo de nuevo.",
     statusPending: "Pendiente",
     statusSignedUp: "Se registró",
     statusAccepted: "Aceptada",

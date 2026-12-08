@@ -23,7 +23,7 @@ function loadModule(relativePath, dependencies = {}, globals = {}) {
     require: (name) => {
       if (name === "@/lib/locales/connected-lives-links") return loadModule("lib/locales/connected-lives-links.ts");
       if (name === "@/lib/locales/connected-lives-invitation") return loadModule("lib/locales/connected-lives-invitation.ts");
-      if (name === "./invitation-manager") return { default: () => null };
+      if (name === "./invitation-manager") return dependencies[name] ?? { default: () => null };
       if (name === "@/lib/request-language") return dependencies[name] ?? { getRequestLanguage: async () => "en" };
       if (name === "@/app/family-feed" && !(name in dependencies)) return {
         default: () => React.createElement("button", null, "Family Feed™"),
@@ -888,6 +888,7 @@ test("pending incoming requests are highlighted above the directory with visible
     { id: "accepted", status: "accepted", requesterId: "owner", recipientId: "friend", displayName: "Friend" },
   ];
   let language = "en";
+  const invitationQueries = [];
   const pageModule = loadModule("app/connected-lives/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
@@ -895,6 +896,10 @@ test("pending incoming requests are highlighted above the directory with visible
     "@/lib/request-language": { getRequestLanguage: async () => language },
     "@/lib/db": { getSql: () => async (strings) => {
       const query = strings.join("?");
+      if (query.includes("connected_lives_invitations")) {
+        invitationQueries.push(query);
+        return query.includes('AS "hasCompleted"') ? [{ hasCompleted: true }] : [];
+      }
       if (query.includes("FROM connected_lives AS cl")) return rows;
       if (query.includes("FROM notifications")) return [{ id: "notification", actorName: "Sender", type: "connected_lives_request", readAt: null }];
       return [];
@@ -902,6 +907,9 @@ test("pending incoming requests are highlighted above the directory with visible
     "@/lib/connected-lives": relationships,
     "@/app/viewed-family-activity": { default: ({ children }) => children },
     "./connection-response": { default: response },
+    "./invitation-manager": { default: ({ invitations, hasCompleted }) => React.createElement("section", {
+      "data-invitations": invitations.length, "data-can-clear": hasCompleted,
+    }) },
     "./directory": { default: ({ connections, language }) => React.createElement("section", { id: "directory" },
       language === "es" ? "Directorio de Connected Lives" : `Directory: ${connections.length} existing connections`) },
   });
@@ -923,6 +931,10 @@ test("pending incoming requests are highlighted above the directory with visible
   assert.ok(html.indexOf('id="directory"') < html.indexOf('id="future-heading"'));
   assert.ok(html.indexOf('id="directory"') < html.indexOf("Lives Notifications"));
   assert.doesNotMatch(html, /Mark Notifications Read/);
+  assert.match(html, /data-invitations="0" data-can-clear="true"/);
+  assert.match(invitationQueries[0], /history_cleared_at IS NULL[\s\S]*LIMIT 20/);
+  assert.match(invitationQueries[1], /SELECT EXISTS[\s\S]*status IN \('accepted', 'declined', 'cancelled'\)/);
+  assert.doesNotMatch(invitationQueries[1], /LIMIT 20/);
 
   language = "es";
   const spanish = renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) }));

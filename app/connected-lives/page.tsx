@@ -65,7 +65,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
   const activityId = params.activity;
   const invitationText = connectedLivesInvitationMessages[user.preferredLanguage];
   const sql = getSql();
-  const [connectionRows, notificationRows, futureRows, invitationRows] = await Promise.all([
+  const [connectionRows, notificationRows, futureRows, invitationRows, invitationHistoryRows] = await Promise.all([
     sql`
       SELECT cl.id, cl.status,
              cl.owner_user_id AS "requesterId",
@@ -138,9 +138,17 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
                THEN 'expired' ELSE status END AS status,
              email_status AS "emailStatus"
       FROM connected_lives_invitations
-      WHERE inviter_user_id = ${user.id}
+      WHERE inviter_user_id = ${user.id} AND history_cleared_at IS NULL
       ORDER BY created_at DESC
       LIMIT 20
+    `,
+    sql`
+      SELECT EXISTS (
+        SELECT 1 FROM connected_lives_invitations
+        WHERE inviter_user_id = ${user.id}
+          AND status IN ('accepted', 'declined', 'cancelled')
+          AND history_cleared_at IS NULL
+      ) AS "hasCompleted"
     `,
   ]);
   const rows = connectionRows as Connection[];
@@ -232,7 +240,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
             </ul>
           </section>
         )}
-        <InvitationManager invitations={invitations} language={user.preferredLanguage} />
+        <InvitationManager invitations={invitations} hasCompleted={invitationHistoryRows[0]?.hasCompleted === true} language={user.preferredLanguage} />
         <ConnectedLivesDirectory connections={connected} viewerId={user.id} language={user.preferredLanguage} />
 
         <section className="mt-10" aria-labelledby="future-heading">

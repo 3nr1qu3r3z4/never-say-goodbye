@@ -435,6 +435,8 @@ CREATE TABLE IF NOT EXISTS connected_lives_invitations (
   accepted_at TIMESTAMPTZ,
   declined_at TIMESTAMPTZ,
   cancelled_at TIMESTAMPTZ,
+  history_cleared_at TIMESTAMPTZ
+    CHECK (history_cleared_at IS NULL OR status IN ('accepted', 'declined', 'cancelled')),
   sent_at TIMESTAMPTZ,
   last_sent_at TIMESTAMPTZ,
   send_count INTEGER NOT NULL DEFAULT 0 CHECK (send_count >= 0),
