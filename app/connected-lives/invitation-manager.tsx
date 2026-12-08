@@ -92,14 +92,14 @@ export default function InvitationManager({
   };
 
   return (
-    <section className="mt-8 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 sm:p-6" aria-labelledby="invite-moment-maker-heading">
+    <section className="mt-8 max-w-2xl rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 sm:p-6" aria-labelledby="invite-moment-maker-heading">
       <h2 id="invite-moment-maker-heading" className="font-serif text-2xl text-white sm:text-3xl">
         {text.inviteTitle}
       </h2>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">{text.inviteDescription}</p>
-      <form action={formAction} className="mt-5 grid gap-4">
+      <form action={formAction} className="mt-4 grid gap-3">
         <div>
-          <label htmlFor="invitation-email" className="mb-2 block text-sm text-slate-300">
+          <label htmlFor="invitation-email" className="mb-1 block text-sm text-slate-300">
             {text.emailLabel}
           </label>
           <input
@@ -113,14 +113,14 @@ export default function InvitationManager({
           />
         </div>
         <div>
-          <label htmlFor="invitation-message" className="mb-2 block text-sm text-slate-300">
+          <label htmlFor="invitation-message" className="mb-1 block text-sm text-slate-300">
             {text.personalMessageLabel}
           </label>
           <textarea
             id="invitation-message"
             name="personalMessage"
             maxLength={500}
-            rows={3}
+            rows={2}
             className={inputClassName}
           />
           <p className="mt-2 text-xs text-slate-500">{text.personalMessageHint}</p>
@@ -137,7 +137,7 @@ export default function InvitationManager({
         </div>
       </form>
 
-      <div className="mt-8 border-t border-[color:var(--nsg-border)]/10 pt-6">
+      <div className="mt-6 border-t border-[color:var(--nsg-border)]/10 pt-4">
         <h3 className="font-serif text-xl text-white">{text.invitationsTitle}</h3>
         {invitations.length ? (
           <ul className="mt-4 grid gap-4 sm:grid-cols-2">
