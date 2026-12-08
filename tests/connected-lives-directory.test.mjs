@@ -914,7 +914,11 @@ test("pending incoming requests are highlighted above the directory with visible
   assert.match(section, /Alice[\s\S]*?name="requestId" value="in-1"[\s\S]*?>Accept<\/button>[\s\S]*?>Decline<\/button>/);
   assert.match(section, /Bob[\s\S]*?name="requestId" value="in-2"[\s\S]*?>Accept<\/button>[\s\S]*?>Decline<\/button>/);
   assert.doesNotMatch(section, /Other|Friend/);
-  assert.ok(html.indexOf("</h1>") < html.indexOf(section));
+  assert.match(html, /<a href="\/search">Find A Moment Maker<\/a>/);
+  assert.equal((html.match(/href="\/search"/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /Explore the people and families connected to your life/);
+  assert.ok(html.indexOf("</h1>") < html.indexOf('href="/search"'));
+  assert.ok(html.indexOf('href="/search"') < html.indexOf(section));
   assert.ok(html.indexOf(section) < html.indexOf('id="directory"'));
   assert.ok(html.indexOf('id="directory"') < html.indexOf('id="future-heading"'));
   assert.ok(html.indexOf('id="directory"') < html.indexOf("Lives Notifications"));
@@ -924,6 +928,10 @@ test("pending incoming requests are highlighted above the directory with visible
   const spanish = renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) }));
   assert.match(spanish, /Solicitudes de conexión pendientes/);
   assert.match(spanish, /Encontrar un Moment Maker/);
+  assert.equal((spanish.match(/href="\/search"/g) ?? []).length, 1);
+  assert.ok(spanish.indexOf("</h1>") < spanish.indexOf('href="/search"'));
+  assert.ok(spanish.indexOf('href="/search"') < spanish.indexOf('id="requests-heading"'));
+  assert.doesNotMatch(spanish, /Explora a las personas y familias conectadas con tu vida/);
   assert.match(spanish, /Directorio de Connected Lives/);
   assert.match(spanish, /Sender quiere conectar contigo/);
   assert.match((await pageModule.generateMetadata()).description, /Administra tus conexiones/);
@@ -932,6 +940,7 @@ test("pending incoming requests are highlighted above the directory with visible
   language = "en";
   const withoutIncoming = renderToStaticMarkup(await page({ searchParams: Promise.resolve({}) }));
   assert.doesNotMatch(withoutIncoming, /requests-heading|Pending Connection Requests|You do not have any requests to review/);
+  assert.ok(withoutIncoming.indexOf('href="/search"') < withoutIncoming.indexOf('id="directory"'));
   assert.match(withoutIncoming, /Directory: 1 existing connections/);
   assert.match(withoutIncoming, /Requests Sent/);
 });

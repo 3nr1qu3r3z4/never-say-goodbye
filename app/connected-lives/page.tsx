@@ -187,6 +187,12 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
         <h1 className="mt-3 font-serif text-4xl text-white sm:text-5xl">
           {text.title}
         </h1>
+        <Link
+          href="/search"
+          className="mt-4 inline-flex min-h-12 items-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 font-semibold text-[color:var(--nsg-accent-light)] transition hover:bg-[color:var(--nsg-accent)]/10"
+        >
+          {links.find}
+        </Link>
         {params.invitation === "accepted" && (
           <p role="status" className="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-100">
             {invitationText.invitationAccepted}
@@ -226,10 +232,6 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
             </ul>
           </section>
         )}
-        <p className="mt-4 max-w-2xl leading-7 text-slate-400">
-          {text.pageIntro}
-        </p>
-
         <InvitationManager invitations={invitations} language={user.preferredLanguage} />
         <ConnectedLivesDirectory connections={connected} viewerId={user.id} language={user.preferredLanguage} />
 
@@ -332,12 +334,6 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
           </section>
         )}
 
-        <Link
-          href="/search"
-          className="mt-10 inline-flex min-h-12 items-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 font-semibold text-[color:var(--nsg-accent-light)] transition hover:bg-[color:var(--nsg-accent)]/10"
-        >
-          {links.find}
-        </Link>
       </div>
     </main>
   );

@@ -6,7 +6,7 @@ type Messages = {
   notFound: string; ownProfile: string; unavailable: string; alreadyConnected: string;
   alreadyReceived: string; sendFailed: string;
   metadataTitle: string; metadataDescription: string; eyebrow: string; title: string; connectionRequest: string;
-  requestFrom: (name: string) => string; requestBody: (name: string) => string; pageIntro: string;
+  requestFrom: (name: string) => string; requestBody: (name: string) => string;
   futureHeading: string; futureDescription: string; futureMaker: string; awaitingClaim: string; claimed: string;
   viewRecord: string; futureEmpty: string; notificationsHeading: string; notificationRequest: (name: string) => string;
   notificationRequestUnknown: string; notificationAccepted: (name: string) => string; notificationAcceptedUnknown: string;
@@ -47,7 +47,6 @@ export const connectedLivesLinkMessages: Record<Language, Messages> = {
     metadataTitle: "Connected Lives™ | Never Say Goodbye", metadataDescription: "Manage your meaningful Moment Maker connections.",
     eyebrow: "Meaningful relationships", title: "Connected Lives™", connectionRequest: "Connection request",
     requestFrom: (name) => `Connection request from ${name}.`, requestBody: (name) => `${name} would like to connect with you.`,
-    pageIntro: "Explore the people and families connected to your life. Connected Lives™ and Legacy Trees™ work together but are managed separately; connecting does not automatically add someone to your tree.",
     futureHeading: "Future Moment Makers™", futureDescription: "People whose stories are still unfolding, separate from your accepted connections.",
     futureMaker: "Future Moment Maker™", awaitingClaim: "Awaiting Claim", claimed: "Claimed", viewRecord: "View Record",
     futureEmpty: "Future Moment Makers™ you create will appear here.", notificationsHeading: "Lives Notifications",
@@ -109,7 +108,6 @@ export const connectedLivesLinkMessages: Record<Language, Messages> = {
     metadataTitle: "Connected Lives™ | Never Say Goodbye", metadataDescription: "Administra tus conexiones significativas con otros Moment Makers.",
     eyebrow: "Relaciones significativas", title: "Connected Lives™", connectionRequest: "Solicitud de conexión",
     requestFrom: (name) => `Solicitud de conexión de ${name}.`, requestBody: (name) => `${name} quiere conectar contigo.`,
-    pageIntro: "Explora a las personas y familias conectadas con tu vida. Connected Lives™ y Legacy Trees™ funcionan en conjunto, pero se administran por separado; conectar con alguien no lo añade automáticamente a tu árbol.",
     futureHeading: "Future Moment Makers™", futureDescription: "Personas cuyas historias aún se desarrollan, independientes de tus conexiones aceptadas.",
     futureMaker: "Future Moment Maker™", awaitingClaim: "Pendiente de reclamación", claimed: "Reclamado", viewRecord: "Ver registro",
     futureEmpty: "Aquí aparecerán los Future Moment Makers™ que crees.", notificationsHeading: "Notificaciones de Connected Lives",
