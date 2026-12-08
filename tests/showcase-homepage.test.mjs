@@ -1022,6 +1022,38 @@ test("discovery content and video controls render in Spanish", async () => {
   assert.match(player, /aria-label="Reproducir Un mensaje para el futuro"/);
 });
 
+test("discovery ends with the localized digital media rights and no download link", async () => {
+  for (const [language, heading, questions, closing] of [
+    ["en", "Your Content. Your Legacy.", ["Do I own my content?", "Does NSG sell my content?", "Does NSG use my content to train AI?", "Who controls access to my memories?", "Can I download or preserve my content?", "Why does NSG exist?"], "Our responsibility is helping you preserve it."],
+    ["es", "Tu contenido. Tu legado.", ["¿Mi contenido me pertenece?", "¿NSG vende mi contenido?", "¿NSG utiliza mi contenido para entrenar inteligencia artificial?", "¿Quién controla el acceso a mis recuerdos?", "¿Puedo descargar o conservar mi contenido?", "¿Por qué existe NSG?"], "Nuestra responsabilidad es ayudarte a conservarlo."],
+  ]) {
+    const html = await renderOffers({ "@/lib/request-language": { getRequestLanguage: async () => language } });
+    const section = html.match(/<section id="digital-media-rights"[\s\S]*?<\/section>/)?.[0];
+    assert.ok(section);
+    assert.ok(section.includes(heading));
+    assert.equal((section.match(/<article\b/g) ?? []).length, 6);
+    for (const question of questions) assert.ok(section.includes(question));
+    if (language === "en") {
+      for (const text of [
+        "Before you trust NSG with your memories, stories, photos, videos, and family history, we believe you deserve clear answers.",
+        "The content you create and upload to NSG remains yours. Your stories, photos, videos, memories, and family contributions belong to you.",
+        "NSG does not sell your photos, videos, stories, personal memories, or family content.",
+        "Your content is not used to train artificial intelligence models without your explicit permission.",
+        "You decide who can view, contribute to, and participate in the moments, memories, and connections you create.",
+        "NSG is built around preservation, not ownership transfer. Your memories should remain accessible to you and your family.",
+        "Families deserve a place to preserve stories, celebrate lives, maintain connections, and pass meaningful moments from one generation to the next.",
+        "Your content is your legacy.",
+      ]) assert.ok(section.includes(text));
+      assert.deepEqual([...section.matchAll(/<p class="mt-4 font-semibold[^"]*">([^<]+)<\/p>/g)].map(([, answer]) => answer),
+        ["Yes.", "No.", "No.", "You do.", "Yes.", "Because memories matter."]);
+    }
+    assert.ok(section.includes(closing));
+    assert.doesNotMatch(section, /<a\b/);
+    assert.ok(html.indexOf('id="features"') < html.indexOf('id="digital-media-rights"'));
+    assert.match(html.slice(html.indexOf(section) + section.length), /^\s*<\/main>$/);
+  }
+});
+
 test("Cannot Open Until copy describes the feature and explains restricted access where needed", async () => {
   for (const page of [["app", "about", "page.tsx"], ["app", "what-nsg-offers", "page.tsx"], ["app", "help", "page.tsx"]]) {
     const component = loadPage(page);
