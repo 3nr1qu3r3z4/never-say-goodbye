@@ -58,18 +58,17 @@ async function HomepageContent() {
 
         <Image
           src="/logo.png"
-          alt="Never Say Goodbye"
-          width={768}
-          height={768}
-          priority
-          className="mb-0 h-[15.25rem] w-[15.25rem] object-contain sm:h-[19rem] sm:w-[19rem]"
+          alt="Never Say Goodbye logo"
+          width={271}
+          height={276}
+          preload
+          unoptimized
+          className="mb-3"
+          style={{ width: "min(45vw, 16rem)", height: "auto", marginInline: "auto" }}
         />
-        <p className="mt-1 text-[0.65rem] font-medium uppercase tracking-[0.24em] text-[color:var(--nsg-accent)] sm:text-xs">
+        <p className="mt-0 text-[0.65rem] font-medium uppercase tracking-[0.24em] text-[color:var(--nsg-accent)] sm:text-xs">
           {messages.motto}
         </p>
-        <h1 className="mt-1 max-w-4xl font-serif text-5xl leading-[1.08] tracking-tight text-white sm:text-6xl md:text-7xl">
-          {messages.title}
-        </h1>
         <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 font-serif text-xl leading-relaxed text-slate-200 sm:text-2xl md:text-3xl">
           <span>{messages.preserve}</span>
           <span aria-hidden="true" className="text-[color:var(--nsg-accent)]">
