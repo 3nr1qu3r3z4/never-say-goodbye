@@ -1050,7 +1050,7 @@ test("discovery ends with the localized digital media rights and no download lin
     assert.ok(section.includes(closing));
     assert.doesNotMatch(section, /<a\b/);
     assert.ok(html.indexOf('id="features"') < html.indexOf('id="digital-media-rights"'));
-    assert.match(html.slice(html.indexOf(section) + section.length), /^\s*<\/main>$/);
+    assert.match(html.slice(html.indexOf(section) + section.length), /^\s*<footer\b[^>]*>[\s\S]*?<a href="\/"[^>]*>Never Say Goodbye<\/a>[\s\S]*?<\/footer>\s*<\/main>$/);
   }
 });
 
