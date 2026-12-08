@@ -22,6 +22,8 @@ function loadModule(relativePath, dependencies = {}, globals = {}) {
     exports, Date, ...globals,
     require: (name) => {
       if (name === "@/lib/locales/connected-lives-links") return loadModule("lib/locales/connected-lives-links.ts");
+      if (name === "@/lib/locales/connected-lives-invitation") return loadModule("lib/locales/connected-lives-invitation.ts");
+      if (name === "./invitation-manager") return { default: () => null };
       if (name === "@/lib/request-language") return dependencies[name] ?? { getRequestLanguage: async () => "en" };
       if (name === "@/app/family-feed" && !(name in dependencies)) return {
         default: () => React.createElement("button", null, "Family Feed™"),

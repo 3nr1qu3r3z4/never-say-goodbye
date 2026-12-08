@@ -9,6 +9,7 @@ import { membershipPlans, membershipPrice } from "@/lib/membership-plans";
 import type { Language } from "@/lib/language";
 import { signupMessages } from "@/lib/locales/signup";
 import { authMessages } from "@/lib/locales/auth";
+import { connectedLivesInvitationMessages } from "@/lib/locales/connected-lives-invitation";
 
 const inputClassName =
   "min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
@@ -19,9 +20,10 @@ const displayOptions = [
   { value: "custom", label: "customName" },
 ] as const;
 
-export default function SignupForm({ checkoutEnabled, language }: { checkoutEnabled: boolean; language: Language }) {
+export default function SignupForm({ checkoutEnabled, language, invitationEmail }: { checkoutEnabled: boolean; language: Language; invitationEmail?: string }) {
   const messages = signupMessages[language];
   const errors = authMessages[language].errors;
+  const invitationMessages = connectedLivesInvitationMessages[language];
   const [formState, formAction, isPending] = useActionState(signupAction, {});
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
@@ -167,12 +169,19 @@ export default function SignupForm({ checkoutEnabled, language }: { checkoutEnab
                   name="email"
                   type="email"
                   autoComplete="email"
+                  defaultValue={invitationEmail}
+                  readOnly={Boolean(invitationEmail)}
                   placeholder={messages.emailPlaceholder}
                   required
                   onInvalid={(event) => event.currentTarget.setCustomValidity(errors.email)}
                   onInput={(event) => event.currentTarget.setCustomValidity("")}
                   className={inputClassName}
                 />
+                {invitationEmail && (
+                  <p className="mt-2 text-xs text-[color:var(--nsg-accent-light)]">
+                    {invitationMessages.invitationSignupEmail}
+                  </p>
+                )}
               </div>
               <div>
                 <label

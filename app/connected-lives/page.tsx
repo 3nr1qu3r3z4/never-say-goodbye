@@ -9,6 +9,8 @@ import ConnectionResponse from "./connection-response";
 import ConnectedLivesDirectory from "./directory";
 import { connectedLivesLinkMessages } from "@/lib/locales/connected-lives-links";
 import { getRequestLanguage } from "@/lib/request-language";
+import InvitationManager, { type InvitationSummary } from "./invitation-manager";
+import { connectedLivesInvitationMessages } from "@/lib/locales/connected-lives-invitation";
 
 export async function generateMetadata(): Promise<Metadata> {
   const text = connectedLivesLinkMessages[await getRequestLanguage()];
@@ -55,13 +57,15 @@ type LivesNotification = {
   entityId: string;
 };
 
-export default async function ConnectedLivesPage({ searchParams }: { searchParams: Promise<{ activity?: string }> }) {
+export default async function ConnectedLivesPage({ searchParams }: { searchParams: Promise<{ activity?: string; invitation?: string }> }) {
   const user = await requireUser();
   const links = connectedLivesLinkMessages[user.preferredLanguage];
   const text = links;
-  const activityId = (await searchParams).activity;
+  const params = await searchParams;
+  const activityId = params.activity;
+  const invitationText = connectedLivesInvitationMessages[user.preferredLanguage];
   const sql = getSql();
-  const [connectionRows, notificationRows, futureRows] = await Promise.all([
+  const [connectionRows, notificationRows, futureRows, invitationRows] = await Promise.all([
     sql`
       SELECT cl.id, cl.status,
              cl.owner_user_id AS "requesterId",
@@ -127,6 +131,17 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
       WHERE owner_user_id = ${user.id} AND status <> 'archived' AND archived_at IS NULL
       ORDER BY name, id
     `,
+    sql`
+      SELECT id,
+             invitee_email AS "email",
+             CASE WHEN status IN ('pending', 'signed_up') AND expires_at <= CURRENT_TIMESTAMP
+               THEN 'expired' ELSE status END AS status,
+             email_status AS "emailStatus"
+      FROM connected_lives_invitations
+      WHERE inviter_user_id = ${user.id}
+      ORDER BY created_at DESC
+      LIMIT 20
+    `,
   ]);
   const rows = connectionRows as Connection[];
   const notifications = notificationRows as LivesNotification[];
@@ -156,6 +171,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
     ownTags: connection.ownTags,
   }));
   const futureMakers = futureRows as FutureMaker[];
+  const invitations = invitationRows as InvitationSummary[];
   const declined = rows.filter(
     (connection) => connection.status === "declined",
   );
@@ -171,6 +187,16 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
         <h1 className="mt-3 font-serif text-4xl text-white sm:text-5xl">
           {text.title}
         </h1>
+        {params.invitation === "accepted" && (
+          <p role="status" className="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-100">
+            {invitationText.invitationAccepted}
+          </p>
+        )}
+        {params.invitation === "declined" && (
+          <p role="status" className="mt-5 rounded-xl border border-[color:var(--nsg-border)]/15 bg-white/[0.03] p-4 text-sm text-slate-300">
+            {invitationText.invitationDeclined}
+          </p>
+        )}
         {incoming.length > 0 && (
           <section className="mt-6 rounded-2xl border border-[color:var(--nsg-accent)]/50 bg-[color:var(--nsg-accent)]/[0.08] p-5 sm:p-6" aria-labelledby="requests-heading">
             <h2 id="requests-heading" className="flex flex-wrap items-center gap-3 font-serif text-2xl text-white sm:text-3xl">
@@ -204,6 +230,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
           {text.pageIntro}
         </p>
 
+        <InvitationManager invitations={invitations} language={user.preferredLanguage} />
         <ConnectedLivesDirectory connections={connected} viewerId={user.id} language={user.preferredLanguage} />
 
         <section className="mt-10" aria-labelledby="future-heading">

@@ -386,7 +386,7 @@ test("existing email and new username both work as login identifiers", async () 
       "@/lib/db": {
         getSql: () => async (strings, ...values) => {
           calls.push({ text: strings.join("?"), values });
-          return [{ id: "user-1", passwordHash: "stored" }];
+          return [{ id: "user-1", email: "person@example.test", passwordHash: "stored" }];
         },
       },
       "@/lib/password": {
@@ -399,6 +399,11 @@ test("existing email and new username both work as login identifiers", async () 
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
       "@/lib/start-page": { getUserStartPage: async () => enabled ? "/moments-for-us" : "/dashboard" },
       "@/lib/request-language": { getGuestLanguage: async () => "en" },
+      "@/lib/connected-lives-invitations": {
+        getConnectedLivesInvitationFromCookie: async () => null,
+        linkConnectedLivesInvitationToUser: async () => ({ status: "none" }),
+      },
+      "@/lib/locales/connected-lives-invitation": loadModule("lib/locales/connected-lives-invitation.ts"),
       "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
       "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts"),
     });
