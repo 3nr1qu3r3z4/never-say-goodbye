@@ -176,7 +176,10 @@ test("invitation history switches Grid/List without changing the composition for
     assert.match(html, /<ul class="mt-4 grid gap-4 sm:grid-cols-2"/);
     assert.match(html, /role="status"[^>]*>Cleared/);
     assert.match(html, /aria-describedby="clear-hint"/);
-    const header = tree.props.children[0];
+    assert.equal(tree.props.children[0].type, "h2");
+    const header = tree.props.children.at(-1).props.children[0];
+    assert.equal(header.props.children[0].type, "h3");
+    assert.equal(header.props.children[0].props.children, language === "es" ? "Invitaciones por correo" : "Email Invitations");
     const buttons = header.props.children[1].props.children[0].props.children;
     assert.equal(buttons[0].props["aria-pressed"], true);
     buttons[1].props.onClick();

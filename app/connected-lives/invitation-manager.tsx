@@ -101,28 +101,9 @@ export default function InvitationManager({
 
   return (
     <section className="mt-8 max-w-2xl rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 sm:p-6" aria-labelledby="invite-moment-maker-heading">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h2 id="invite-moment-maker-heading" className="font-serif text-2xl text-white sm:text-3xl">
-          {text.inviteTitle}
-        </h2>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <div role="group" aria-label={text.invitationView} className="flex shrink-0 items-center rounded-full border border-[color:var(--nsg-border)]/15 bg-slate-950/60 p-1">
-            {(["grid", "list"] as const).map((option) => (
-              <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)}
-                className={`min-h-10 rounded-full px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)] ${view === option ? "bg-[color:var(--nsg-accent)]/15 text-[color:var(--nsg-accent-light)]" : "text-slate-400 hover:text-white"}`}>
-                {option === "grid" ? viewText.grid : viewText.list}
-              </button>
-            ))}
-          </div>
-          <form action={clearAction}>
-            <button type="submit" disabled={isClearing || !hasCompleted} aria-describedby={clearHintId}
-              className="min-h-10 rounded-full border border-[color:var(--nsg-border)]/15 px-4 text-sm font-semibold text-slate-300 transition hover:border-[color:var(--nsg-border)]/30 hover:text-white disabled:opacity-60">
-              {isClearing ? text.clearingHistory : text.clearAll}
-            </button>
-          </form>
-        </div>
-      </div>
-      <ActionMessage state={clearState} />
+      <h2 id="invite-moment-maker-heading" className="font-serif text-2xl text-white sm:text-3xl">
+        {text.inviteTitle}
+      </h2>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">{text.inviteDescription}</p>
       <form action={formAction} className="mt-4 grid gap-3">
         <div>
@@ -165,7 +146,26 @@ export default function InvitationManager({
       </form>
 
       <div className="mt-6 border-t border-[color:var(--nsg-border)]/10 pt-4">
-        <h3 className="font-serif text-xl text-white">{text.invitationsTitle}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-serif text-xl text-white">{text.invitationsTitle}</h3>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <div role="group" aria-label={text.invitationView} className="flex shrink-0 items-center rounded-full border border-[color:var(--nsg-border)]/15 bg-slate-950/60 p-1">
+              {(["grid", "list"] as const).map((option) => (
+                <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)}
+                  className={`min-h-10 rounded-full px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)] ${view === option ? "bg-[color:var(--nsg-accent)]/15 text-[color:var(--nsg-accent-light)]" : "text-slate-400 hover:text-white"}`}>
+                  {option === "grid" ? viewText.grid : viewText.list}
+                </button>
+              ))}
+            </div>
+            <form action={clearAction}>
+              <button type="submit" disabled={isClearing || !hasCompleted} aria-describedby={clearHintId}
+                className="min-h-10 rounded-full border border-[color:var(--nsg-border)]/15 px-4 text-sm font-semibold text-slate-300 transition hover:border-[color:var(--nsg-border)]/30 hover:text-white disabled:opacity-60">
+                {isClearing ? text.clearingHistory : text.clearAll}
+              </button>
+            </form>
+          </div>
+        </div>
+        <ActionMessage state={clearState} />
         <p id={clearHintId} className="mt-2 text-xs leading-5 text-slate-500">{text.clearHistoryHint}</p>
         {invitations.length ? (
           <ul className={view === "grid" ? "mt-4 grid gap-4 sm:grid-cols-2" : "mt-4 space-y-2"}>
