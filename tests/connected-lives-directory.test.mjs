@@ -426,6 +426,96 @@ test("directory toggles between grid and compact list without losing filters or 
   assert.match(render("es"), /Ninguna conexión coincide con estos filtros/);
 });
 
+function loadYourMoments(react = React, runtime = jsxRuntime) {
+  return loadModule("app/dashboard/your-moments.tsx", {
+    react,
+    "react/jsx-runtime": runtime,
+    "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
+    "@/app/moments/moment-card": { default: ({ moment }) => React.createElement("li", { "data-moment": moment.id }, moment.title) },
+    "@/lib/locales/dashboard": loadModule("lib/locales/dashboard.ts"),
+    "@/lib/locales/dashboard-links": loadModule("lib/locales/dashboard-links.ts"),
+  }).default;
+}
+
+test("Your Moments searches all supplied owned moments, switches views, and restores the full list", () => {
+  for (const language of ["en", "es"]) {
+    const states = [];
+    let stateIndex = 0;
+    let controls = [];
+    const capture = (factory) => (type, props, key) => {
+      if (type === "button" || type === "input") controls.push({ elementType: type, ...props });
+      return factory(type, props, key);
+    };
+    const component = loadYourMoments({
+      useId: () => "moment-search",
+      useMemo: (calculate) => calculate(),
+      useState(initial) {
+        const index = stateIndex++;
+        if (!(index in states)) states[index] = initial;
+        return [states[index], (value) => { states[index] = value; }];
+      },
+    }, { ...jsxRuntime, jsx: capture(jsxRuntime.jsx), jsxs: capture(jsxRuntime.jsxs) });
+    const text = loadModule("lib/locales/dashboard.ts").dashboardMessages[language];
+    const moments = [
+      { id: "title", title: "Summer Picnic", story: "", tags: "", writtenMessage: null },
+      { id: "story", title: "A story", story: "We remember SUMMER PICNIC together", tags: "", writtenMessage: null },
+      { id: "tags", title: "Some tags", story: "", tags: "summer picnic, cousins", writtenMessage: null },
+      { id: "message", title: "A message", story: "", tags: "", writtenMessage: "Summer picnic memory" },
+      { id: "literal", title: "100%_real", story: "", tags: "", writtenMessage: null },
+      { id: "split", title: "Summer", story: "picnic in a separate field", tags: "", writtenMessage: null },
+      { id: "older", title: "Old memory", story: "", tags: "", writtenMessage: "Older sunset story" },
+    ];
+    const render = (items = moments) => {
+      stateIndex = 0;
+      controls = [];
+      return renderToStaticMarkup(React.createElement(component, { moments: items, language }));
+    };
+    const button = (label) => controls.find((control) => control.elementType === "button" && control.children === label);
+    const search = (value) => {
+      controls.find((control) => control.elementType === "input").onChange({ target: { value } });
+      return render();
+    };
+    let html = render();
+    assert.equal((html.match(/data-moment=/g) ?? []).length, 7);
+    assert.match(html, /lg:grid-cols-2/);
+    assert.doesNotMatch(html, /<input|Clear|Borrar/);
+    button(text.list).onClick();
+    assert.match(render(), /<ul class="mt-5 space-y-3"/);
+    button(text.grid).onClick();
+    render();
+    button(text.search).onClick();
+    html = render();
+    assert.match(html, /aria-expanded="true" aria-controls="moment-search"/);
+    assert.ok(html.includes(text.searchPlaceholder));
+    html = search(" SUMMER PICNIC ");
+    assert.equal((html.match(/data-moment=/g) ?? []).length, 4);
+    assert.match(html, /<ul class="mt-5 space-y-3"/);
+    assert.ok(html.includes(text.momentResults(4)));
+    assert.doesNotMatch(html, /data-moment="split"/);
+    button(text.grid).onClick();
+    html = render();
+    assert.match(html, /lg:grid-cols-2/);
+    assert.equal((html.match(/data-moment=/g) ?? []).length, 4);
+    html = search("older sunset");
+    assert.equal((html.match(/data-moment=/g) ?? []).length, 1);
+    assert.match(html, /data-moment="older"/);
+    html = search("%_");
+    assert.equal((html.match(/data-moment=/g) ?? []).length, 1);
+    assert.match(html, /data-moment="literal"/);
+    html = search("no match");
+    assert.equal((html.match(/data-moment=/g) ?? []).length, 0);
+    assert.ok(html.includes(text.noMatchingMoments));
+    html = search("   ");
+    assert.equal((html.match(/data-moment=/g) ?? []).length, 7);
+    search("summer picnic");
+    button(text.search).onClick();
+    html = render();
+    assert.doesNotMatch(html, /<input/);
+    assert.equal((html.match(/data-moment=/g) ?? []).length, 7);
+    assert.ok(render([]).includes(text.noShared.replace(/'/g, "&#x27;")));
+  }
+});
+
 function loadDashboard(data, founder = false, familyActivity = [], bulletins = [], preview = {}) {
   const page = loadModule("app/dashboard/page.tsx", {
     react: React,
@@ -443,7 +533,7 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
     "@/lib/account-data": { getDashboardData: async () => data },
     "@/lib/birthday-reminder": { shouldRemindAboutBirthday: async () => Boolean(preview.birthdayReminder) },
     "@/app/actions/birthday-reminder": { dismissBirthdayReminder: async () => {} },
-    "@/lib/moment-access": { getRecentOwnMoments: async (id) => {
+    "@/lib/moment-access": { getOwnMoments: async (id) => {
       assert.equal(id, "owner");
       return preview.ownMoments ?? [];
     }, getRecentFamilyActivity: async (id) => {
@@ -468,7 +558,7 @@ function loadDashboard(data, founder = false, familyActivity = [], bulletins = [
       getOwnSuccessor: async () => preview.successor ?? null,
       hasTransferredSuccessor: async () => false,
     },
-    "@/app/moments/moment-card": { default: ({ moment }) => React.createElement("li", null, moment.title) },
+    "./your-moments": { default: loadYourMoments() },
     "@/lib/frequent-visits": { frequentVisitsEnabled: () => false },
     "@/lib/activity-time": loadModule("lib/activity-time.ts"),
     "./clear-recent-activity": loadModule("app/dashboard/clear-recent-activity.tsx", {

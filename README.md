@@ -553,9 +553,16 @@ status was not recorded. Existing Shared Moment deletion remains permanent.
 ## My Legacy
 
 The signed-in landing page at `/dashboard` brings together the owner's profile,
-recent Shared Moments, family activity, accepted connections, and tree links.
+owned Shared Moments, family activity, accepted connections, and tree links.
 Quick Actions include the Legacy Tree and Family Calendar, and the profile card
 links to profile settings, including Email Preferences.
+Your Moments has Grid/List and a minimal in-section search. Search matches a
+literal word or phrase, case-insensitively, in titles, stories, tags, or written
+messages across all eligible Shared Moments owned by the signed-in user.
+Entering a search switches to a list; clearing it or closing Search restores
+all eligible moments. Personal Moments, drafts, archived moments, and
+access-code-protected moments remain outside this section. No records are
+created, cleared, or duplicated by these controls.
 Other Moment types do not yet have viewing pages. Profile editing, appearance,
 privacy controls, and the owner profile preview remain on their existing pages.
 

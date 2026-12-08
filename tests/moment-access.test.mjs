@@ -957,6 +957,8 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.deepEqual(Array.from(await access.getAccessibleMoments("outsider"), (moment) => moment.id), []);
     assert.deepEqual(Array.from(await access.getRecentOwnMoments("author"), (moment) => moment.id).sort(), ["connections", "family", "private", "public"]);
     assert.deepEqual(Array.from(await access.getRecentOwnMoments("relative"), (moment) => moment.id), []);
+    assert.deepEqual(Array.from(await access.getOwnMoments("author"), (moment) => moment.id).sort(), ["connections", "family", "private", "public"]);
+    assert.deepEqual(Array.from(await access.getOwnMoments("relative"), (moment) => moment.id), []);
     assert.deepEqual(Array.from(await access.searchAccessibleMoments("accepted", "connection message"), (moment) => moment.id), ["connections"]);
     assert.deepEqual(Array.from(await access.searchAccessibleMoments("pending", "connection message"), (moment) => moment.id), []);
     assert.deepEqual(Array.from(await access.searchAccessibleMoments("relative", "family story"), (moment) => moment.id), ["family"]);
@@ -1095,6 +1097,7 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.equal(recent.length, 5);
     assert.equal((await discoveryFor("accepted")).length, 14);
     assert.equal((await access.getRecentOwnMoments("author")).length, 5);
+    assert.equal((await access.getOwnMoments("author")).length, 16);
     assert.equal(recent[0], "recent-12");
     assert.equal(recent[4], "recent-8");
     await db.exec("DELETE FROM moments WHERE id LIKE 'recent-%'");

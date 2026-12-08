@@ -6,14 +6,14 @@ import { getDashboardData } from "@/lib/account-data";
 import { requireUser } from "@/lib/auth";
 import { isFounder } from "@/lib/admin";
 import { frequentVisitsEnabled, getFrequentVisitSections } from "@/lib/frequent-visits";
-import { getRecentFamilyActivity, getRecentOwnMoments } from "@/lib/moment-access";
+import { getRecentFamilyActivity, getOwnMoments } from "@/lib/moment-access";
 import { getTimeCapsuleActivity, getUnreadFamilyFeedActivity } from "@/lib/family-activity";
 import { getPersonalMoments } from "@/lib/personal-moments";
 import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 import { getFamilyBulletins } from "@/lib/family-calendar-data";
 import { getLegacyConnections, getLegacyProfile } from "@/lib/my-legacy-data";
 import { canManageSuccessor, getOwnSuccessor, hasTransferredSuccessor } from "@/lib/successor";
-import MomentCard from "@/app/moments/moment-card";
+import YourMoments from "./your-moments";
 import SignupWelcome from "./signup-welcome";
 import FrequentVisits from "./frequent-visits";
 import { FamilyFeedLink } from "@/app/family-feed";
@@ -48,7 +48,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     getDashboardData(user),
     getLegacyProfile(user.id),
     getLegacyConnections(user.id),
-    getRecentOwnMoments(user.id),
+    getOwnMoments(user.id),
     getRecentFamilyActivity(user.id),
     getFamilyBulletins(user.id, null),
     successorEnabled ? getOwnSuccessor(user.id) : Promise.resolve(null),
@@ -266,18 +266,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
         </section>
 
-        <section aria-labelledby="your-moments-heading">
-          <h2 id="your-moments-heading" className="font-serif text-2xl text-white sm:text-3xl">{text.yourMoments}</h2>
-          <p className="mt-2 text-sm text-slate-400">{text.recentShared}</p>
-          {ownMoments.length ? (
-            <ul className="mt-5 grid gap-3 lg:grid-cols-2">
-              {ownMoments.map((moment) => <MomentCard key={moment.id} moment={moment} language={user.preferredLanguage} />)}
-            </ul>
-          ) : <p className="mt-5 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-sm text-slate-400">{text.noShared}</p>}
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/moments" className={`mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>{links.viewSharedMoments}</a>
-          <Link href="/personal-moments" className={`ml-5 mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline ${actionFocusClassName}`}>{text.viewPersonal}</Link>
-        </section>
+        <YourMoments moments={ownMoments} language={user.preferredLanguage} />
 
         <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <section aria-labelledby="connections-preview-heading" className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5">

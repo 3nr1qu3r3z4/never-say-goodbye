@@ -5,7 +5,9 @@ type Messages = {
   visibility: string; private: string; searchable: string; public: string; making: string; personalReceived: string; capsuleReceived: string; newSuffix: string;
   shoutOut: string; newShared: (description: string) => string; video: string; photo: string; audio: string; message: string; memory: string;
   noNew: string; start: string; requests: (count: number) => string; updates: (count: number) => string;
-  quick: string; appearance: string; membership: string; yourMoments: string; recentShared: string; noShared: string; viewPersonal: string;
+  quick: string; appearance: string; membership: string; yourMoments: string; ownShared: string; noShared: string; viewPersonal: string;
+  momentView: string; grid: string; list: string; search: string; searchMoments: string; searchPlaceholder: string;
+  noMatchingMoments: string; momentResults: (count: number) => string;
   personal: string; drafts: string; noConnections: string; viewConnections: string; snapshot: string; viewCount: (label: string, value: number) => string;
   profileIntro: string; admin: string; growing: string; recent: string; noActivity: string; transferred: string; planning: string; successorIntro: string;
   notAssigned: string; chooseAnother: string; manageSuccessor: string; assignSuccessor: string; footerFirst: string; footerSecond: string;
@@ -26,7 +28,10 @@ export const dashboardMessages: Record<Language, Messages> = {
     noNew: "No new moments yet.", start: "Create a memory, share a photo, or upload a video to start building your family's story.",
     requests: (count) => `${count} ${count === 1 ? "New Request" : "New Requests"}`, updates: (count) => `${count} ${count === 1 ? "New Update" : "New Updates"}`,
     quick: "Quick Actions", appearance: "Appearance", membership: "Membership & Usage", yourMoments: "Your Moments",
-    recentShared: "Your recent Shared Moments appear here.", noShared: "You haven't published a Shared Moment yet.", viewPersonal: "View Personal Moments",
+    ownShared: "Your Shared Moments appear here.", noShared: "You haven't published a Shared Moment yet.", viewPersonal: "View Personal Moments",
+    momentView: "Moment view", grid: "Grid", list: "List", search: "Search", searchMoments: "Search your moments",
+    searchPlaceholder: "Type a word or phrase", noMatchingMoments: "No moments match this word or phrase.",
+    momentResults: (count) => `${count} ${count === 1 ? "moment" : "moments"} found.`,
     personal: "Personal Moments", drafts: "Drafts", noConnections: "Your accepted connections will appear here.", viewConnections: "View Connected Lives™",
     snapshot: "My Legacy Snapshot", viewCount: (label, value) => `View ${label}, ${value}`, profileIntro: "Update how your Moment Maker profile appears.", admin: "Admin Dashboard",
     growing: "The story keeps growing", recent: "Recent Activity", noActivity: "Your recent moments and connections will appear here.",
@@ -49,7 +54,10 @@ export const dashboardMessages: Record<Language, Messages> = {
     noNew: "Aún no hay momentos nuevos.", start: "Crea un recuerdo, comparte una foto o sube un video para comenzar a construir la historia de tu familia.",
     requests: (count) => `${count} ${count === 1 ? "solicitud nueva" : "solicitudes nuevas"}`, updates: (count) => `${count} ${count === 1 ? "actualización nueva" : "actualizaciones nuevas"}`,
     quick: "Acciones rápidas", appearance: "Apariencia", membership: "Membresía y uso", yourMoments: "Tus momentos",
-    recentShared: "Aquí aparecen tus momentos compartidos recientes.", noShared: "Aún no has publicado un momento compartido.", viewPersonal: "Ver momentos personales",
+    ownShared: "Aquí aparecen tus momentos compartidos.", noShared: "Aún no has publicado un momento compartido.", viewPersonal: "Ver momentos personales",
+    momentView: "Vista de momentos", grid: "Cuadrícula", list: "Lista", search: "Buscar", searchMoments: "Busca en tus momentos",
+    searchPlaceholder: "Escribe una palabra o frase", noMatchingMoments: "Ningún momento coincide con esta palabra o frase.",
+    momentResults: (count) => `${count} ${count === 1 ? "momento encontrado" : "momentos encontrados"}.`,
     personal: "Momentos personales", drafts: "Borradores", noConnections: "Aquí aparecerán tus conexiones aceptadas.", viewConnections: "Ver Connected Lives™",
     snapshot: "Resumen de mi legado", viewCount: (label, value) => `Ver ${label}, ${value}`, profileIntro: "Actualiza cómo aparece tu perfil de Moment Maker.", admin: "Panel de administración",
     growing: "La historia sigue creciendo", recent: "Actividad reciente", noActivity: "Aquí aparecerán tus momentos y conexiones recientes.",
