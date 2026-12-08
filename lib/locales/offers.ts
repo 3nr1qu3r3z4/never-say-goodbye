@@ -19,7 +19,7 @@ export const offersMessages: Record<Language, OffersMessages> = {
   en: {
     heading: "What NSG Offers", futureHeading: "❤️ A Message For The Future",
     futureIntro: "Imagine recording a message today that your child won't open until they turn 18.",
-    capsule: "(NSG Time Capsule)", restricted: "Create a Moment for a recipient to open at a chosen future time. Access is currently limited to approved accounts.",
+    capsule: "(NSG Time Capsule)", restricted: "Create a Moment for a recipient to open at a chosen future time.",
     legacyWithLove: "A legacy made with love", howItWorks: "How It Works",
     steps: [
       { title: "Record Your Story", description: "Capture the stories, wisdom, and little moments that make a life uniquely yours." },
@@ -59,7 +59,7 @@ export const offersMessages: Record<Language, OffersMessages> = {
   es: {
     heading: "Lo que ofrece NSG", futureHeading: "❤️ Un mensaje para el futuro",
     futureIntro: "Imagina grabar hoy un mensaje que tu hijo o hija no abrirá hasta cumplir 18 años.",
-    capsule: "(Cápsula del tiempo de NSG)", restricted: "Crea un momento para que un destinatario lo abra en una fecha futura elegida. Por ahora, el acceso está limitado a cuentas aprobadas.",
+    capsule: "(Cápsula del tiempo de NSG)", restricted: "Crea un momento para que un destinatario lo abra en una fecha futura elegida.",
     legacyWithLove: "Un legado creado con amor", howItWorks: "Cómo funciona",
     steps: [
       { title: "Graba tu historia", description: "Conserva las historias, la sabiduría y los pequeños momentos que hacen única tu vida." },

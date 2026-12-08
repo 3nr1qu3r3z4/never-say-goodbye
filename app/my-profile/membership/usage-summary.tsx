@@ -84,7 +84,6 @@ export default function MembershipUsage({ report, planName, themes, subscription
           <div>
             <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{messages.currentPlan}</dt>
             <dd className="mt-2 font-serif text-xl text-white">{planName}</dd>
-            {grandfathered && <dd className="mt-2 text-sm font-semibold text-[color:var(--nsg-accent-light)]">{messages.grandfathered}</dd>}
           </div>
           <div>
             <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{messages.themes}</dt>
@@ -106,11 +105,7 @@ export default function MembershipUsage({ report, planName, themes, subscription
       <section aria-labelledby="usage-heading" className="mt-6 rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 shadow-2xl shadow-black/20 sm:p-8">
         <h2 id="usage-heading" className="font-serif text-2xl text-white">{messages.usage}</h2>
         <p className="mt-3 text-sm leading-6 text-slate-300">
-          {grandfathered
-            ? messages.betaLimits
-            : report.enforcementEnabled
-              ? messages.enforced
-              : messages.betaReference}
+          {messages.usageIntro}
         </p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <UsageCard label={messages.photos} quota={report.photos} grandfathered={grandfathered} language={language} />

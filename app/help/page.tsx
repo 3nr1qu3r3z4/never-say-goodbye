@@ -68,16 +68,13 @@ async function HelpContent() {
                   </details>
                 ))}
               </div>
-              <div className="mt-4 rounded-xl border border-dashed border-[color:var(--nsg-border)]/20 px-4 py-5 text-sm text-slate-500">
-                {messages.screenshot} {section.screenshot}
-              </div>
               <Link href={section.href} className={`mt-3 ${linkClassName}`}>{section.link} <span aria-hidden="true" className="ml-2">→</span></Link>
             </section>
           ))}
 
           <section id="membership" aria-labelledby="membership-heading" className={sectionClassName}>
             <h2 id="membership-heading" className="font-serif text-2xl text-white">{messages.membership}</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-400">{messages.freeStart} {checkoutEnabled ? messages.paidEnabled : messages.paidDisabled} {messages.beta}</p>
+            <p className="mt-3 text-sm leading-6 text-slate-400">{messages.freeStart} {checkoutEnabled ? messages.paidEnabled : messages.paidDisabled}</p>
             <p className="mt-3 text-sm leading-6 text-slate-400">{messages.transfer}</p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {membershipPlans.map((plan) => (

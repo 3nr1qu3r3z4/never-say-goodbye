@@ -7,9 +7,24 @@ import { BillingError, cancelMembershipAtPeriodEnd, createCheckout } from "@/lib
 import { isBillingProductKey } from "@/lib/billing-catalog";
 import { BillingConfigurationError } from "@/lib/stripe";
 import { getGuestLanguage } from "@/lib/request-language";
-import { billingMessages, spanishBillingConfigurationErrors, spanishBillingErrors } from "@/lib/locales/billing";
+import type { Language } from "@/lib/language";
+import { billingMessages, customerBillingConfigurationErrors, customerBillingErrors } from "@/lib/locales/billing";
 
 export type BillingActionState = { error?: string; success?: string };
+
+function billingFailure(error: unknown, language: Language): BillingActionState {
+  if (error instanceof BillingError) {
+    if (error.code in customerBillingErrors.en) {
+      console.error("Billing action failed", { code: error.code, message: error.message });
+    }
+    return { error: customerBillingErrors[language][error.code] ?? error.message };
+  }
+  if (error instanceof BillingConfigurationError) {
+    console.error("Billing configuration failed", { code: error.code, message: error.message });
+    return { error: customerBillingConfigurationErrors[language][error.code] };
+  }
+  throw error;
+}
 
 export async function beginCheckout(
   _state: BillingActionState,
@@ -26,9 +41,7 @@ export async function beginCheckout(
   try {
     url = await createCheckout(user, product);
   } catch (error) {
-    if (error instanceof BillingError) return { error: language === "en" ? error.message : spanishBillingErrors[error.code] };
-    if (error instanceof BillingConfigurationError) return { error: language === "en" ? error.message : spanishBillingConfigurationErrors[error.code] };
-    throw error;
+    return billingFailure(error, language);
   }
   redirect(url);
 }
@@ -50,8 +63,6 @@ export async function cancelMembership(
       .format(new Date(periodEnd * 1000));
     return { success: messages.cancellationSuccess(date) };
   } catch (error) {
-    if (error instanceof BillingError) return { error: language === "en" ? error.message : spanishBillingErrors[error.code] };
-    if (error instanceof BillingConfigurationError) return { error: language === "en" ? error.message : spanishBillingConfigurationErrors[error.code] };
-    throw error;
+    return billingFailure(error, language);
   }
 }

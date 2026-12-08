@@ -63,7 +63,7 @@ test("signup requires terms and the existing visibility agreement on the server"
   data.set("visibilityAcknowledgment", "on");
   for (const membership of ["legacy-plus", "family-legacy", "legacy-forever", "tier-2", "tier-3"]) {
     data.set("membership", membership);
-    assert.match((await actions.signupAction({}, data)).error, /Only Free Legacy membership/);
+    assert.match((await actions.signupAction({}, data)).error, /Create your account with Free Legacy/);
     assert.equal(queries, 0);
   }
   data.set("membership", "free");

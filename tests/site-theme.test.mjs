@@ -142,7 +142,7 @@ test("invalid or unauthenticated theme changes cannot write and missing users re
   assert.equal(missing.revalidated.length, 0);
 });
 
-test("appearance presents accessible selections and explains beta and future plan access", () => {
+test("appearance labels actual account access without beta or future rollout promises", () => {
   const Appearance = loadModule("app/my-profile/appearance.tsx", {
     "react/jsx-runtime": jsxRuntime,
     react: React,
@@ -150,11 +150,11 @@ test("appearance presents accessible selections and explains beta and future pla
     "@/lib/site-themes": themes,
   }).default;
   const html = renderToStaticMarkup(React.createElement(Appearance, {
-    selectedTheme: "ocean", availableThemes: themes.siteThemes.map((theme) => theme.id), themeEnforced: false, language: "en",
+    selectedTheme: "ocean", availableThemes: themes.siteThemes.map((theme) => theme.id), language: "en",
   }));
-  assert.match(html, /All themes are available during beta/);
-  assert.match(html, /Available with Legacy Plus/);
-  assert.match(html, /Available with Family Legacy/);
+  assert.match(html, /Choose a theme available for your account/);
+  assert.equal((html.match(/Included with your account/g) ?? []).length, themes.siteThemes.length);
+  assert.doesNotMatch(html, /beta|After beta|Available with|🔒/i);
   assert.doesNotMatch(html, /future theme packs/i);
   for (const theme of themes.siteThemes) {
     assert.ok(html.includes(theme.name));
@@ -170,17 +170,20 @@ test("appearance presents accessible selections and explains beta and future pla
   assert.match(ocean, /checked=""/);
   assert.doesNotMatch(html, /disabled=""/);
   const restricted = renderToStaticMarkup(React.createElement(Appearance, {
-    selectedTheme: "sunset", availableThemes: ["classic"], themeEnforced: true, language: "en",
+    selectedTheme: "sunset", availableThemes: ["classic"], language: "en",
   }));
   assert.match(restricted, /current theme remains in place/);
+  assert.match(restricted, /Available with Family Legacy/);
+  assert.doesNotMatch(restricted, /beta|future availability/i);
   assert.match(restricted, /<input(?=[^>]*disabled="")(?=[^>]*value="sunset")[^>]*>/);
   assert.match(restricted, /<input(?![^>]*disabled="")(?=[^>]*value="classic")[^>]*>/);
   const spanish = renderToStaticMarkup(React.createElement(Appearance, {
-    selectedTheme: "sunset", availableThemes: ["classic"], themeEnforced: true, language: "es",
+    selectedTheme: "sunset", availableThemes: ["classic"], language: "es",
   }));
   assert.match(spanish, /Apariencia/);
   assert.match(spanish, /Sunset Memories/);
   assert.match(spanish, /Disponible con Family Legacy y planes superiores/);
+  assert.doesNotMatch(spanish, /beta|Después de la versión/i);
   assert.match(spanish, /Guardar tema del sitio/);
   assert.match(spanish, /<input(?=[^>]*disabled="")(?=[^>]*value="sunset")[^>]*>/);
 });

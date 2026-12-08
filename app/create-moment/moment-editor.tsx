@@ -96,7 +96,7 @@ const config: Record<
   "cannot-open-until": {
     title: "Cannot Open Until™",
     icon: "⏳",
-    subtitle: "Save a message with a future date or milestone. Timed opening and recipient access are currently limited to approved accounts.",
+    subtitle: "Save a message with a future date or milestone.",
     prompt: "What would you like to tell them when that day arrives?",
   },
   "future-moment-maker": {
@@ -540,7 +540,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
               </label>
               {!personalRecipientSelected && <p className="mt-2 text-sm text-slate-400">{t("Select a recipient before creating your Moment.")}</p>}
             </section>
-          ) : <p role="status" className={sectionClassName}>{t("Personal Moment sending is being prepared. You can continue saving drafts, but sending is not available yet.")}</p>)}
+          ) : <p role="status" className={sectionClassName}>{t("Personal Moment sending is not available for this account. You can continue saving drafts.")}</p>)}
           {kind === "cannot-open-until" && timeCapsuleEnabled && (
             <section aria-labelledby="recipient-heading" className={sectionClassName}>
               <StepHeading number="01" id="recipient-heading" title={t("Who is this for?")} />
@@ -676,16 +676,16 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   {(option.value === "video" || option.value === "voice") && !uploadedMediaEnabled && (
                     <span className="text-xs text-slate-400">
                       {kind === "personal" && personalSendingEnabled
-                        ? t("(Not available for sending yet)")
+                        ? t("(Not available for sending)")
                         : kind === "cannot-open-until"
-                          ? t("(Available to approved accounts)")
-                          : t("(Shared Moments and approved Cannot Open Until™ accounts only)")}
+                          ? t("(Not available for this account)")
+                          : t("(Available for Shared Moments only)")}
                     </span>
                   )}
                 </label>
               ))}
             </fieldset>
-            {kind === "personal" && personalSendingEnabled && !personalMediaEnabled && <p className="mt-3 text-sm text-slate-400">{t("Photos, audio, and video are not available for Personal Moment sending yet. Existing media drafts remain saved; remove media before sending.")}</p>}
+            {kind === "personal" && personalSendingEnabled && !personalMediaEnabled && <p className="mt-3 text-sm text-slate-400">{t("Photos, audio, and video are not available for Personal Moment sending with this account. Existing media drafts remain saved; remove media before sending.")}</p>}
 
             {contentOptions
               .filter(
@@ -805,7 +805,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
 
           {kind === "personal" && (accessCodeSaved || draft.accessCodeRequired) && (
             <p role="status" className={`${sectionClassName} text-sm text-amber-300`}>
-              This draft has an access code and cannot be sent yet. Its saved protection is retained.
+              This draft has an access code and cannot be sent. Its saved protection is retained.
             </p>
           )}
           {kind !== "personal" && <section aria-labelledby="purpose-heading" className={sectionClassName}>

@@ -19,6 +19,7 @@ function load(file, dependencies, env = {}) {
   }).outputText;
   const exports = {};
   vm.runInNewContext(code, { exports, process: { env }, Buffer, Error, Request, Response, Headers, console, require: (name) => {
+    if (name === "@/lib/locales/moment-editor" && !(name in dependencies)) return load("lib\\locales\\moment-editor.ts", {});
     if (name === "@/lib/locales/personal-list" && !(name in dependencies)) return load("lib\\locales\\personal-list.ts", {});
     if (name === "@/lib/locales/cannot-open-until" && !(name in dependencies)) return load("lib\\locales\\cannot-open-until.ts", {});
     if (name === "@/lib/request-language" && !(name in dependencies)) return { getRequestLanguage: async () => "en" };

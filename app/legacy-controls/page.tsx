@@ -431,20 +431,6 @@ export default async function LegacyControlsPage({
               </div>
             </div>
 
-            <div className="mt-7 rounded-xl border border-[color:var(--nsg-accent)]/25 bg-white/[0.02] p-4 sm:p-5">
-              <h3 className="font-serif text-lg text-white">
-                {messages.mergeHeading}
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-slate-400">
-                {messages.mergeDescription}
-              </p>
-              <button
-                type="button"
-                className="mt-4 inline-flex min-h-11 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 px-5 py-2.5 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:border-[color:var(--nsg-accent)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
-              >
-                {messages.mergeButton}
-              </button>
-            </div>
           </section>
 
           <button

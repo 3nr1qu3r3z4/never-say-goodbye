@@ -22,8 +22,8 @@ function timeZoneMessages() {
   return exports;
 }
 
-function claimMessages() {
-  const code = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "locales", "cannot-open-until.ts"), "utf8"), {
+function claimMessages(name = "cannot-open-until") {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "locales", `${name}.ts`), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText;
   const exports = {};
@@ -66,6 +66,7 @@ test("restricted actions distinguish sign-in from approved-account access", asyn
     "@/lib/membership-quota": { membershipQuotaError: () => null },
     "@/lib/request-language": { getGuestLanguage: async () => "en" },
     "@/lib/locales/cannot-open-until": claimMessages(),
+    "@/lib/locales/cannot-open-until-owner": claimMessages("cannot-open-until-owner"),
   };
   function load(file) {
     const code = ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {
@@ -90,7 +91,7 @@ test("restricted actions distinguish sign-in from approved-account access", asyn
     user = null;
     assert.match((await action()).error, /Sign in/);
     user = { id: "unapproved", preferredLanguage: "en" };
-    assert.match((await action()).error, /currently limited to approved accounts/);
+    assert.match((await action()).error, /not available for this account/);
   }
 });
 
@@ -108,6 +109,7 @@ test("claim responses use the guest or account language without changing claim v
     "@/lib/membership-quota": {},
     "@/lib/request-language": { getGuestLanguage: async () => "es" },
     "@/lib/locales/cannot-open-until": claimMessages(),
+    "@/lib/locales/cannot-open-until-owner": claimMessages("cannot-open-until-owner"),
   };
   const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "actions", "cannot-open-until.ts"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
@@ -121,7 +123,7 @@ test("claim responses use the guest or account language without changing claim v
   assert.match((await exports.requestTimeCapsuleClaim({}, form)).error, /Inicia sesión/);
   user = { id: "recipient", preferredLanguage: "es" };
   allowed = false;
-  assert.match((await exports.requestTimeCapsuleClaim({}, form)).error, /cuentas aprobadas/);
+  assert.match((await exports.requestTimeCapsuleClaim({}, form)).error, /no está disponible para esta cuenta/);
   allowed = true;
   assert.match((await exports.requestTimeCapsuleClaim({}, form)).error, /no es válido/);
   form.set("token", "a".repeat(43));
@@ -309,29 +311,32 @@ test("local time errors follow account language without accepting a language ove
   assert.equal(queries, 1);
 });
 
-test("deployment status checks account access and reports missing migrations", async () => {
-  const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "cannot-open-until", "preview", "page.tsx"), "utf8"), {
+test("internal deployment status requires founder authorization before querying migrations", async () => {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "admin-dashboard", "cannot-open-until", "page.tsx"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   let allowed = false;
+  let queries = 0;
   let language = "en";
   let versions = ["030_cannot_open_until", "031_cannot_open_until_media", "032_cannot_open_until_commit_guard"];
   const exports = {};
   const deps = {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
-    "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "founder", preferredLanguage: language }) },
-    "@/lib/cannot-open-until": { cannotOpenUntilPreviewEnabled: (id) => allowed && id === "founder" },
-    "@/lib/db": { getSql: () => async () => versions.map((version) => ({ version })) },
+    "@/lib/admin": { requireFounder: async () => {
+      if (!allowed) throw new Error("not found");
+      return { id: "founder", preferredLanguage: language };
+    } },
+    "@/lib/db": { getSql: () => async () => { queries++; return versions.map((version) => ({ version })); } },
     "@/lib/request-language": { getRequestLanguage: async () => language },
-    "@/lib/locales/cannot-open-until": claimMessages(),
+    "@/lib/locales/cannot-open-until-admin": claimMessages("cannot-open-until-admin"),
   };
   vm.runInNewContext(code, { exports, process: { env: {} }, require: (name) => {
     if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
     return deps[name];
   } });
   await assert.rejects(exports.default(), /not found/);
+  assert.equal(queries, 0);
   allowed = true;
   let html = renderToStaticMarkup(await exports.default());
   assert.match(html, /033_time_capsule_recipients: Missing/);
@@ -352,8 +357,37 @@ test("deployment status checks account access and reports missing migrations", a
   assert.match(metadata.title, /Estado de implementación/);
   assert.equal(metadata.openGraph.title, metadata.title);
   assert.equal(metadata.twitter.description, metadata.description);
+  assert.equal(metadata.robots.index, false);
   versions = [];
   assert.match(renderToStaticMarkup(await exports.default()), /Instala las migraciones faltantes/);
+});
+
+test("old diagnostics route preserves its allowlist but redirects customers away from operational details", async () => {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "cannot-open-until", "preview", "page.tsx"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  let allowed = false, founder = false, user = { id: "viewer" };
+  const exports = {};
+  const deps = {
+    "next/navigation": {
+      notFound: () => { throw new Error("not found"); },
+      redirect: (href) => { throw new Error(`redirect: ${href}`); },
+    },
+    "@/lib/auth": { requireUser: async () => { if (!user) throw new Error("sign in"); return user; } },
+    "@/lib/admin": { isFounder: () => founder },
+    "@/lib/cannot-open-until": { cannotOpenUntilPreviewEnabled: () => allowed },
+  };
+  vm.runInNewContext(code, { exports, require: (name) => {
+    if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
+    return deps[name];
+  } });
+  await assert.rejects(exports.default(), /^Error: not found$/);
+  allowed = true;
+  await assert.rejects(exports.default(), /^Error: redirect: \/cannot-open-until$/);
+  founder = true;
+  await assert.rejects(exports.default(), /^Error: redirect: \/admin-dashboard\/cannot-open-until$/);
+  user = null;
+  await assert.rejects(exports.default(), /^Error: sign in$/);
 });
 
 test("intended recipients receive locked Moments and claims require owner approval", {
@@ -721,13 +755,13 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.doesNotMatch(html, /not yet available|approved accounts/i);
   const publicHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "cannot-open-until", timeCapsuleEnabled: false }));
   assert.doesNotMatch(publicHtml, /Who is this for\?/);
-  assert.match(publicHtml, /Available to approved accounts/);
+  assert.match(publicHtml, /Not available for this account/);
   assert.doesNotMatch(publicHtml, /Shared Moments only/);
-  assert.match(publicHtml, /Timed opening and recipient access are currently limited to approved accounts/);
+  assert.doesNotMatch(publicHtml, /approved accounts|beta|rollout/i);
   assert.match(publicHtml, /Publish Moment/);
   const personalHtml = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal" }));
-  assert.match(personalHtml, /Shared Moments and approved Cannot Open Until™ accounts only/);
-  assert.match(personalHtml, /sending is being prepared/);
+  assert.match(personalHtml, /Available for Shared Moments only/);
+  assert.match(personalHtml, /sending is not available for this account/);
   assert.doesNotMatch(personalHtml, /Require Access Code|Create an access code/);
   assert.doesNotMatch(personalHtml, /purpose-heading|This Personal Moment stays private/);
   const personalPreview = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", personalSendingEnabled: true }));
@@ -736,14 +770,14 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.match(personalPreview, /Who would you like to send this to\?/);
   assert.match(personalPreview, /Select a recipient before creating your Moment/);
   assert.match(personalPreview, /id="moment-title" required="" disabled=""/);
-  assert.match(personalPreview, /Photos, audio, and video are not available for Personal Moment sending yet/);
+  assert.match(personalPreview, /Photos, audio, and video are not available for Personal Moment sending with this account/);
   assert.doesNotMatch(personalPreview, /Require Access Code/);
   assert.doesNotMatch(personalPreview, /Access-code-protected drafts cannot be sent/);
   assert.doesNotMatch(personalPreview, /purpose-heading/);
   assert.match(personalPreview, /Send Moment/);
   types.initialMomentDraft = { ...types.initialMomentDraft, accessCodeRequired: true };
   const protectedPersonal = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", personalSendingEnabled: true }));
-  assert.match(protectedPersonal, /This draft has an access code and cannot be sent yet/);
+  assert.match(protectedPersonal, /This draft has an access code and cannot be sent/);
   assert.doesNotMatch(protectedPersonal, /Require Access Code/);
   types.initialMomentDraft = { ...types.initialMomentDraft, accessCodeRequired: false };
   types.initialMomentDraft = { ...types.initialMomentDraft, timeCapsuleReleaseMode: "delay" };
@@ -760,6 +794,7 @@ test("send feedback distinguishes success, claim, failure and an uncertain respo
       }).outputText;
       const exports = {};
       vm.runInNewContext(code, { exports, ...globals, require: (name) => {
+        if (name === "@/lib/locales/moment-editor") return load("lib\\locales\\moment-editor.ts", {});
         if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
         return deps[name];
       } });

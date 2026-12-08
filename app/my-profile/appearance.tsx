@@ -6,10 +6,9 @@ import { siteThemes, type SiteTheme } from "@/lib/site-themes";
 import type { Language } from "@/lib/language";
 import { appearanceMessages } from "@/lib/locales/appearance";
 
-export default function Appearance({ selectedTheme, availableThemes, themeEnforced, language }: {
+export default function Appearance({ selectedTheme, availableThemes, language }: {
   selectedTheme: SiteTheme;
   availableThemes: readonly SiteTheme[];
-  themeEnforced: boolean;
   language: Language;
 }) {
   const messages = appearanceMessages[language];
@@ -20,9 +19,7 @@ export default function Appearance({ selectedTheme, availableThemes, themeEnforc
     <section id="appearance" className="mt-9 scroll-mt-6 rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 shadow-2xl shadow-black/20 sm:mt-11 sm:p-9" aria-labelledby="appearance-heading">
       <h2 id="appearance-heading" className="font-serif text-2xl text-white">{messages.heading}</h2>
       <p className="mt-2 text-sm leading-6 text-slate-300">
-        {themeEnforced
-          ? messages.enforced
-          : messages.beta}
+        {messages.intro}
       </p>
       <form action={action} className="mt-6">
         <fieldset disabled={pending}>
@@ -42,9 +39,9 @@ export default function Appearance({ selectedTheme, availableThemes, themeEnforc
                 </span>
                 <span className="mt-3 text-xs text-slate-300">
                   {selection === theme.id ? messages.selected : messages.select}
-                  {theme.futurePlan && (themeEnforced
-                    ? messages.available(theme.futurePlan)
-                    : messages.afterBeta(theme.futurePlan))}
+                  {availableThemes.includes(theme.id)
+                    ? messages.included
+                    : theme.futurePlan ? messages.available(theme.futurePlan) : ""}
                 </span>
               </label>
             ))}

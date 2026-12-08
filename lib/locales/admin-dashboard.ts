@@ -1,7 +1,7 @@
 import type { Language } from "@/lib/language";
 
 type Messages = {
-  title: string; back: string; intro: string; provisioning: string; overview: string;
+  title: string; back: string; intro: string; provisioning: string; diagnostics: string; overview: string;
   accounts: string; profiles: string; firstMoments: string; connections: string; photos: string; overviewHelp: string;
   billing: string; checkout: string; enabled: string; disabled: string; forever: string; subscriptions: string;
   orders: string; billingHelp: string; signups: string; noSignups: string; name: string; email: string;
@@ -12,7 +12,7 @@ type Messages = {
 export const adminDashboardMessages: Record<Language, Messages> = {
   en: {
     title: "Admin Dashboard", back: "← My Legacy", intro: "Platform health and founder controls.",
-    provisioning: "Legacy Forever Provisioning", overview: "Founder Overview", accounts: "Accounts Created",
+    provisioning: "Legacy Forever Provisioning", diagnostics: "Cannot Open Until™ Diagnostics", overview: "Founder Overview", accounts: "Accounts Created",
     profiles: "Profiles Completed", firstMoments: "First Moments Created", connections: "Connected Lives Established",
     photos: "Current Profile Photos", overviewHelp: "Current accounts and profiles are counted. A completed profile has a photo and a non-empty bio. First Moments counts members with at least one published Moment; established connections are accepted connections.",
     billing: "Billing Status", checkout: "Checkout Status", enabled: "Enabled", disabled: "Disabled",
@@ -26,7 +26,7 @@ export const adminDashboardMessages: Record<Language, Messages> = {
   },
   es: {
     title: "Panel de administración", back: "← Mi legado", intro: "Estado de la plataforma y controles de la fundación.",
-    provisioning: "Asignación de Legacy Forever", overview: "Resumen de la fundación", accounts: "Cuentas creadas",
+    provisioning: "Asignación de Legacy Forever", diagnostics: "Diagnóstico de Cannot Open Until™", overview: "Resumen de la fundación", accounts: "Cuentas creadas",
     profiles: "Perfiles completados", firstMoments: "Primeros momentos creados", connections: "Connected Lives establecidas",
     photos: "Fotos de perfil actuales", overviewHelp: "Se cuentan las cuentas y los perfiles actuales. Un perfil completo tiene una foto y una biografía no vacía. Los primeros momentos cuentan a los miembros con al menos un momento publicado; las conexiones establecidas son las aceptadas.",
     billing: "Estado de facturación", checkout: "Estado de compras", enabled: "Activadas", disabled: "Desactivadas",

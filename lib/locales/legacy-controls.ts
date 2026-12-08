@@ -12,7 +12,7 @@ type Messages = {
   contributeQuestion: string; contributeHeading: string; contributeIntro: string; treeQuestion: string;
   onlyMe: string; onlyMeDescription: string; approved: string; approvedDescription: string;
   connectedDescription: string; familyContributions: string; connectedContributions: string;
-  requireApproval: string; mergeHeading: string; mergeDescription: string; mergeButton: string;
+  requireApproval: string;
   saveButton: string; previewHeading: string; previewDescription: string; previewButton: string;
 };
 
@@ -23,7 +23,7 @@ export const legacyControlsMessages: Record<Language, Messages> = {
     savedToAccount: "Your visibility and contribution choices are saved to your Moment Maker account.",
     saved: "Legacy Controls™ saved successfully.", invalidSettings: "Choose valid Legacy Controls settings.", startHeading: "Default Start Page",
     startIntro: "Choose where you go after signing in. This does not change who can see your content.",
-    startLabel: "Start page", startUnavailable: "Moments for Us™ is not available yet. Until it is available, that choice opens My Legacy™.",
+    startLabel: "Start page", startUnavailable: "Moments for Us™ is unavailable. This start-page choice opens My Legacy™.",
     discoverQuestion: "Can people find me?", discoverHeading: "👁 Discoverability",
     discoverIntro: "Control whether other people can find your Moment Maker profile.", visibility: "Profile Visibility",
     privateLabel: "Private", privateDescription: "Only approved connections can find me.",
@@ -40,9 +40,8 @@ export const legacyControlsMessages: Record<Language, Messages> = {
     approved: "Approved Contributors", approvedDescription: "Approved contributors may help manage and update your Legacy Tree™.",
     connectedDescription: "Connected Lives™ may help manage and update your Legacy Tree™.",
     familyContributions: "Allow family members to contribute moments", connectedContributions: "Allow Connected Lives™ to contribute moments",
-    requireApproval: "Require approval before moments are added", mergeHeading: "🤝 Merge Moment Makers™",
-    mergeDescription: "A future option to combine two Moment Makers into a shared Legacy Tree™. This feature is not available yet.",
-    mergeButton: "Merge Legacy Trees", saveButton: "Save Legacy Controls™", previewHeading: "👁 Preview My Public Profile",
+    requireApproval: "Require approval before moments are added",
+    saveButton: "Save Legacy Controls™", previewHeading: "👁 Preview My Public Profile",
     previewDescription: "See your profile exactly as visitors will see it.", previewButton: "Preview My Profile",
   },
   es: {
@@ -51,7 +50,7 @@ export const legacyControlsMessages: Record<Language, Messages> = {
     savedToAccount: "Tus opciones de visibilidad y contribución se guardan en tu cuenta de Moment Maker.",
     saved: "Legacy Controls™ se guardó correctamente.", invalidSettings: "Elige opciones válidas para Legacy Controls™.", startHeading: "Página de inicio predeterminada",
     startIntro: "Elige a dónde ir después de iniciar sesión. Esto no cambia quién puede ver tu contenido.",
-    startLabel: "Página de inicio", startUnavailable: "Moments for Us™ aún no está disponible. Hasta que lo esté, esta opción abre My Legacy™.",
+    startLabel: "Página de inicio", startUnavailable: "Moments for Us™ no está disponible. Esta opción de página de inicio abre My Legacy™.",
     discoverQuestion: "¿Pueden encontrarme otras personas?", discoverHeading: "👁 Visibilidad en búsquedas",
     discoverIntro: "Controla si otras personas pueden encontrar tu perfil de Moment Maker.", visibility: "Visibilidad del perfil",
     privateLabel: "Privado", privateDescription: "Solo las conexiones aprobadas pueden encontrarme.",
@@ -68,9 +67,8 @@ export const legacyControlsMessages: Record<Language, Messages> = {
     approved: "Colaboradores aprobados", approvedDescription: "Los colaboradores aprobados pueden ayudar a administrar y actualizar tu Legacy Tree™.",
     connectedDescription: "Las personas de Connected Lives™ pueden ayudar a administrar y actualizar tu Legacy Tree™.",
     familyContributions: "Permitir que familiares aporten momentos", connectedContributions: "Permitir que las personas de Connected Lives™ aporten momentos",
-    requireApproval: "Exigir aprobación antes de añadir momentos", mergeHeading: "🤝 Unir Moment Makers™",
-    mergeDescription: "En el futuro podrás combinar dos Moment Makers en un Legacy Tree™ compartido. Esta función aún no está disponible.",
-    mergeButton: "Unir dos Legacy Tree", saveButton: "Guardar Legacy Controls™", previewHeading: "👁 Vista previa de mi perfil público",
+    requireApproval: "Exigir aprobación antes de añadir momentos",
+    saveButton: "Guardar Legacy Controls™", previewHeading: "👁 Vista previa de mi perfil público",
     previewDescription: "Mira tu perfil tal como lo verán los visitantes.", previewButton: "Ver vista previa de mi perfil",
   },
 };

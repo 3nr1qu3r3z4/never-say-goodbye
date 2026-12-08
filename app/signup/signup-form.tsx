@@ -395,7 +395,7 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
                 {messages.membershipHeading}
               </h2>
               <p className="mt-3 text-sm leading-6 text-slate-400">
-                {checkoutEnabled ? messages.checkoutEnabled : messages.checkoutDisabled} {messages.grandfathered}{" "}
+                {checkoutEnabled ? messages.checkoutEnabled : messages.checkoutDisabled}{" "}
                 <Link href="/pricing" className="font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">{messages.compare}</Link>
               </p>
             </div>

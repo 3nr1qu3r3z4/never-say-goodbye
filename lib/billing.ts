@@ -41,7 +41,7 @@ async function checkoutPrice(key: BillingProductKey) {
       console.error("Stripe Price verification failed", {
         type: error.type, code: error.code, requestId: error.requestId,
       });
-      throw new BillingError("This purchase is temporarily unavailable.", "purchaseUnavailable");
+      throw new BillingError("This purchase could not be started. Please try again.", "purchaseUnavailable");
     }
     throw error;
   }
@@ -143,7 +143,7 @@ export async function createCheckout(user: {
   displayName: string;
 }, key: BillingProductKey) {
   if (!isCheckoutEnabled()) {
-    throw new BillingError("Checkout is temporarily unavailable. Please try again later.", "checkoutDisabled");
+    throw new BillingError("Paid purchases are unavailable. You can continue using your current membership.", "checkoutDisabled");
   }
   const { product, priceId } = await checkoutPrice(key);
   const appUrl = getAppUrl();

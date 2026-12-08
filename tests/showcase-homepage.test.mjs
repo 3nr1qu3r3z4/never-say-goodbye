@@ -400,8 +400,7 @@ test("Help Center presents current guides, limitations and support contact", asy
     assert.match(html, new RegExp(`<section id="${id}"`));
     assert.match(html, new RegExp(`href="#${id}"`));
   }
-  assert.equal((html.match(/Screenshot Coming Soon:/g) ?? []).length, 7);
-  assert.match(html, /Screenshot Coming Soon: Adding a story, photo, video, or audio/);
+  assert.doesNotMatch(html, /Screenshot Coming Soon|beta|enforcement enabled|approved accounts/i);
   assert.match(html, /<details/);
   assert.match(html, /Searchable Only or Public/);
   assert.match(html, /choose Upload Profile Photo on My Profile[\s\S]*choose Save Photo/);
@@ -428,7 +427,7 @@ test("Spanish help preserves privacy, media and subscription guidance", async ()
   assert.match(html, /Centro de ayuda/);
   assert.match(html, /Los marcadores no son cuentas/);
   assert.match(html, /100 MiB/);
-  assert.match(html, /Las compras de pago no están disponibles temporalmente/);
+  assert.match(html, /Las compras de pago no están disponibles/);
   assert.match(html, /no puede volver a transferir esa membresía/);
   assert.match(html, /No envíes tu contraseña/);
   assert.match(html, /Elige Crea tu legado/);
@@ -522,7 +521,7 @@ test("Spanish pricing preserves limits and suppresses purchase prompts for Forev
   const disabled = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], null, {
     ...overrides, "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
   })());
-  assert.match(disabled, /compras de membresías de pago no están disponibles temporalmente/i);
+  assert.match(disabled, /compras de membresías de pago no están disponibles/i);
   assert.doesNotMatch(disabled, /data-product=|Inicia sesión para comprar/);
 });
 
@@ -562,13 +561,13 @@ test("stopped checkout removes purchase actions and availability promises from p
   const overrides = { "@/lib/checkout-enabled": { isCheckoutEnabled: () => false } };
   for (const user of [null, { membership: "free" }, { membership: "legacy-plus" }, { membership: "legacy-forever" }]) {
     const html = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], user, overrides)());
-    assert.match(html, /temporarily unavailable/);
+    assert.match(html, /purchases are unavailable/);
     assert.doesNotMatch(html, /data-product=|Sign in to purchase|Create a free account to purchase|renew your membership at any time/i);
     assert.match(html, /Legacy Plus/);
   }
   const helpPage = loadPage(["app", "help", "page.tsx"], null, overrides);
   const help = renderToStaticMarkup(await helpPage().props.children.type());
-  assert.match(help, /Paid purchases are temporarily unavailable/);
+  assert.match(help, /Paid purchases are unavailable/);
   assert.doesNotMatch(help, /Purchase after sign-in|purchase paid plans through secure checkout/i);
 });
 
@@ -829,11 +828,11 @@ test("signup starts with Free Legacy and explains paid plans are available after
   assert.match(html, /Available after signup/);
   assert.doesNotMatch(html, /Paid plans are coming soon/);
   const stopped = renderToStaticMarkup(React.createElement(Signup, { checkoutEnabled: false, language: "en" }));
-  assert.match(stopped, /Paid purchases are temporarily unavailable/);
+  assert.match(stopped, /Start preserving your story with Free Legacy/);
   assert.doesNotMatch(stopped, /purchase a paid plan after signing in|Available after signup/);
   const spanish = renderToStaticMarkup(React.createElement(Signup, { checkoutEnabled: false, language: "es" }));
   assert.match(spanish, /Información de la cuenta/);
-  assert.match(spanish, /Las compras de pago no están disponibles temporalmente/);
+  assert.match(spanish, /Empieza a conservar tu historia con Free Legacy/);
   assert.match(spanish, /Tu año de nacimiento permanece privado/);
   assert.match(spanish, /Gratis para siempre/);
 });
@@ -1015,7 +1014,7 @@ test("discovery feature cards explain each feature and retain their links", asyn
 test("discovery content and video controls render in Spanish", async () => {
   const html = await renderOffers({ "@/lib/request-language": { getRequestLanguage: async () => "es" } });
   assert.match(html, /Lo que ofrece NSG/);
-  assert.match(html, /acceso está limitado a cuentas aprobadas/);
+  assert.doesNotMatch(html, /cuentas aprobadas|beta|lanzamiento público/i);
   assert.match(html, /href="\/connected-lives"/);
   const video = loadPage(["app", "homepage-video.tsx"]);
   const player = renderToStaticMarkup(React.createElement(video, { language: "es" }));
@@ -1028,7 +1027,7 @@ test("Cannot Open Until copy describes the feature and explains restricted acces
     const result = component();
     const html = renderToStaticMarkup(result.type === React.Suspense ? await result.props.children.type() : result);
     assert.doesNotMatch(html, /Timed unlocking and delivery are not yet available|Cannot Open Until™ unlocks.*not yet available/);
-    assert.match(html, /access is currently limited to approved accounts/i);
+    assert.doesNotMatch(html, /approved accounts|beta|enforc|rollout/i);
   }
   const page = loadPage(["app", "create-moment", "page.tsx"], null, {
     "@/lib/auth": { requireUser: async () => ({ id: "viewer", preferredLanguage: "en" }) },
@@ -1042,7 +1041,7 @@ test("Cannot Open Until copy describes the feature and explains restricted acces
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
   });
   const restricted = renderToStaticMarkup(await restrictedPage());
-  assert.match(restricted, /Timed opening and recipient access are currently limited to approved accounts/);
+  assert.match(restricted, /Scheduled delivery is not available for this account/);
 });
 
 test("Spanish moment creation retains access restrictions and destinations", async () => {
@@ -1052,7 +1051,7 @@ test("Spanish moment creation retains access restrictions and destinations", asy
   });
   const html = renderToStaticMarkup(await page());
   assert.match(html, /Crear un momento/);
-  assert.match(html, /limitados a cuentas aprobadas/);
+  assert.match(html, /La entrega programada no está disponible para esta cuenta/);
   assert.match(html, /href="\/create-moment\/cannot-open-until"/);
   assert.match(html, /Future Moment Maker™/);
 });
@@ -1109,6 +1108,7 @@ test("Cannot Open Until creation route requires authentication and opens the cor
   const editor = () => null;
   const route = ["app", "create-moment", "cannot-open-until", "page.tsx"];
   const authenticatedPage = loadPage(route, null, {
+    "@/lib/locales/moment-editor": loadLocale("moment-editor"),
     "@/lib/auth": { requireUser: async () => ({ id: "viewer" }) },
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: (id) => id === "viewer" },
     "../moment-editor": { default: editor },
@@ -1119,6 +1119,7 @@ test("Cannot Open Until creation route requires authentication and opens the cor
   assert.equal(element.props.timeCapsuleEnabled, true);
 
   const guestPage = loadPage(route, null, {
+    "@/lib/locales/moment-editor": loadLocale("moment-editor"),
     "@/lib/auth": { requireUser: async () => { throw new Error("redirect to login"); } },
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
     "../moment-editor": { default: editor },

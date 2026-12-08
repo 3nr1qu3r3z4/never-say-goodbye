@@ -59,22 +59,22 @@ test("Legacy Controls offers three distinct destinations and explains the disabl
     assert.match(select, /value="moments-for-us"/);
     assert.match(select, /value="my-legacy"/);
     assert.match(select, /value="family-tree" selected=""/);
-    assert.match(html, /Until it is available, that choice opens My Legacy/);
+    assert.match(html, /This start-page choice opens My Legacy/);
     enabled = true;
-    assert.doesNotMatch(await render(), /Until it is available/);
+    assert.doesNotMatch(await render(), /This start-page choice opens My Legacy/);
     language = "es";
     enabled = false;
     const spanish = await render("1");
     assert.match(spanish, /Página de inicio predeterminada/);
     assert.match(spanish, /Esto no cambia quién puede ver tu contenido/);
     assert.match(spanish, /Legacy Controls™ se guardó correctamente/);
-    assert.match(spanish, /Moments for Us™ aún no está disponible/);
+    assert.match(spanish, /Moments for Us™ no está disponible/);
     assert.match(spanish, /value="family-tree" selected=""/);
     assert.match(spanish, /Solo visible en búsquedas/);
     assert.match(spanish, /Solo las conexiones aprobadas pueden encontrarme/);
     assert.match(spanish, /Nadie se añadirá automáticamente a tu Legacy Tree™/);
     assert.match(spanish, /Permitir que los visitantes soliciten acceso a momentos privados/);
-    assert.match(spanish, /Esta función aún no está disponible/);
+    assert.doesNotMatch(spanish, /Esta función aún no está disponible|Unir dos Legacy Tree|Unir Moment Makers/);
     assert.match(spanish, /Guardar Legacy Controls™/);
     assert.match(spanish, /name="messageLanguage" value="es"/);
     for (const value of ["private", "searchable", "public", "owner", "approved-contributors", "connected-lives"]) {

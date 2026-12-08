@@ -67,6 +67,7 @@ test("billing actions localize validation, typed failures and cancellation witho
   class BillingError extends Error { constructor(message, code) { super(message); this.code = code; } }
   class BillingConfigurationError extends Error { constructor(message, code) { super(message); this.code = code; } }
   let user = null, checkoutError = null, cancelError = null;
+  const logged = [];
   const actions = loadModule("app/actions/billing.ts", {
     "next/cache": { revalidatePath() {} },
     "next/navigation": { redirect: (url) => { throw new Error(`redirect: ${url}`); } },
@@ -80,7 +81,7 @@ test("billing actions localize validation, typed failures and cancellation witho
     "@/lib/stripe": { BillingConfigurationError },
     "@/lib/request-language": { getGuestLanguage: async () => "es" },
     "@/lib/locales/billing": billingMessages,
-  });
+  }, { console: { error: (...args) => logged.push(args) } });
   const form = new FormData();
   form.set("product", "legacy-plus");
   assert.match((await actions.beginCheckout({}, form)).error, /Inicia sesión/);
@@ -91,7 +92,8 @@ test("billing actions localize validation, typed failures and cancellation witho
   checkoutError = new BillingError("Your account already has Legacy Forever access.", "alreadyForever");
   assert.match((await actions.beginCheckout({}, form)).error, /ya tiene acceso a Legacy Forever/);
   checkoutError = new BillingConfigurationError("Payments are not configured yet.", "notConfigured");
-  assert.match((await actions.beginCheckout({}, form)).error, /pagos aún no están configurados/);
+  assert.match((await actions.beginCheckout({}, form)).error, /pagos no están disponibles/i);
+  assert.equal(logged.at(-1)[1].code, "notConfigured");
   checkoutError = null;
   await assert.rejects(actions.beginCheckout({}, form), /redirect: https/);
   assert.match((await actions.cancelMembership({}, form)).error, /Confirma la cancelación/);
@@ -101,6 +103,14 @@ test("billing actions localize validation, typed failures and cancellation witho
   cancelError = null;
   assert.match((await actions.cancelMembership({}, form)).success, /Tu membresía terminará el.*2027/);
   user.preferredLanguage = "en";
+  checkoutError = new BillingConfigurationError("The return URL must use HTTPS.", "insecureReturnUrl");
+  assert.match((await actions.beginCheckout({}, form)).error, /contact support/);
+  assert.equal(logged.at(-1)[1].message, checkoutError.message);
+  checkoutError = new BillingError("The Stripe Price is not configured.", "priceNotConfigured");
+  assert.match((await actions.beginCheckout({}, form)).error, /contact support/);
+  assert.equal(logged.at(-1)[1].code, "priceNotConfigured");
+  checkoutError = new Error("unexpected failure");
+  await assert.rejects(actions.beginCheckout({}, form), /unexpected failure/);
   checkoutError = new BillingError("Your account already has Legacy Forever access.", "alreadyForever");
   assert.equal((await actions.beginCheckout({}, form)).error, checkoutError.message);
 });

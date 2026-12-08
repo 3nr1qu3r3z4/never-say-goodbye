@@ -12,9 +12,6 @@ type Messages = {
   photoFor: (title: string) => string; videoFor: (title: string) => string; audioFor: (title: string) => string;
   videoUnsupported: string; audioUnsupported: string; tags: string; timeArrived: string; checkAvailability: string;
   opensIn: (days: number, hours: number, minutes: number, seconds: number) => string; countdownExplanation: string; checkEarly: string;
-  deploymentTitle: string; deploymentDescription: string; realAccounts: string; rollout: string; enabled: string; disabled: string;
-  rolloutExplanation: string; migrationRecords: string; installed: string; missing: string; migrationExplanation: string; manageMoments: string;
-  recipientInbox: string; installMigrations: string;
 };
 
 export const cannotOpenUntilMessages: Record<Language, Messages> = {
@@ -30,7 +27,7 @@ export const cannotOpenUntilMessages: Record<Language, Messages> = {
     claimGuest: "Sign in or create an account, then open the private claim link again.", signIn: "Sign in", signUp: "Create account",
     claimIntro: "Request this Moment using your account. The sender must confirm your identity before you can view it.",
     sending: "Sending…", requestClaim: "Request claim", claimSignIn: "Sign in to request this claim.",
-    restricted: "Cannot Open Until™ is currently limited to approved accounts.", invalidClaim: "This claim link is invalid or expired.",
+    restricted: "Cannot Open Until™ is not available for this account.", invalidClaim: "This claim link is invalid or expired.",
     claimSent: "Your request was sent. The Moment owner must confirm your identity before access is granted.",
     inboxTitle: "Received Cannot Open Until™ Moments", inboxDescription: "View Cannot Open Until™ Moments shared with you.",
     sharedMoments: "Shared Moments", inboxIntro: "Moments shared with you appear here. Their contents remain private until they are released.",
@@ -42,12 +39,7 @@ export const cannotOpenUntilMessages: Record<Language, Messages> = {
     videoUnsupported: "Your browser does not support video playback.", audioUnsupported: "Your browser does not support audio playback.", tags: "Tags",
     timeArrived: "The open time has arrived.", checkAvailability: "Check availability",
     opensIn: (days, hours, minutes, seconds) => `Opens in ${days}d ${hours}h ${minutes}m ${seconds}s`,
-    countdownExplanation: "Countdown uses this device's clock. Access is checked by the server.", checkEarly: "Check for early release",
-    deploymentTitle: "Cannot Open Until™ Deployment Status", deploymentDescription: "Review Cannot Open Until™ deployment status.",
-    realAccounts: "This environment uses real accounts and saves real Moments.", rollout: "Public rollout", enabled: "enabled", disabled: "disabled",
-    rolloutExplanation: "Recipients and claimants must also be approved accounts while it is disabled.", migrationRecords: "Database migration records",
-    installed: "Installed", missing: "Missing", migrationExplanation: "Status reflects the migration records in the database used by this application.",
-    manageMoments: "Manage Moments", recipientInbox: "Recipient inbox", installMigrations: "Install the missing migrations before using Cannot Open Until™.",
+    countdownExplanation: "Countdown uses this device's clock. The scheduled release time determines when this Moment can be opened.", checkEarly: "Check for early release",
   },
   es: {
     ownerTitle: "Cannot Open Until™", ownerDescription: "Administra tus momentos conservados Cannot Open Until™.",
@@ -61,7 +53,7 @@ export const cannotOpenUntilMessages: Record<Language, Messages> = {
     claimGuest: "Inicia sesión o crea una cuenta y después vuelve a abrir el enlace privado de reclamación.", signIn: "Iniciar sesión", signUp: "Crear cuenta",
     claimIntro: "Solicita este momento con tu cuenta. El remitente debe confirmar tu identidad antes de que puedas verlo.",
     sending: "Enviando…", requestClaim: "Solicitar reclamación", claimSignIn: "Inicia sesión para solicitar esta reclamación.",
-    restricted: "Cannot Open Until™ está limitado actualmente a cuentas aprobadas.", invalidClaim: "Este enlace de reclamación no es válido o ha caducado.",
+    restricted: "Cannot Open Until™ no está disponible para esta cuenta.", invalidClaim: "Este enlace de reclamación no es válido o ha caducado.",
     claimSent: "Se envió tu solicitud. El propietario del momento debe confirmar tu identidad antes de concederte acceso.",
     inboxTitle: "Momentos Cannot Open Until™ recibidos", inboxDescription: "Consulta los momentos Cannot Open Until™ compartidos contigo.",
     sharedMoments: "Momentos compartidos", inboxIntro: "Los momentos compartidos contigo aparecen aquí. Su contenido permanece privado hasta que se libera.",
@@ -73,11 +65,6 @@ export const cannotOpenUntilMessages: Record<Language, Messages> = {
     videoUnsupported: "Tu navegador no admite la reproducción de video.", audioUnsupported: "Tu navegador no admite la reproducción de audio.", tags: "Etiquetas",
     timeArrived: "Ha llegado la hora de apertura.", checkAvailability: "Comprobar disponibilidad",
     opensIn: (days, hours, minutes, seconds) => `Se abre en ${days} d ${hours} h ${minutes} min ${seconds} s`,
-    countdownExplanation: "La cuenta regresiva usa el reloj de este dispositivo. El servidor comprueba el acceso.", checkEarly: "Comprobar si se liberó antes",
-    deploymentTitle: "Estado de implementación de Cannot Open Until™", deploymentDescription: "Consulta el estado de implementación de Cannot Open Until™.",
-    realAccounts: "Este entorno utiliza cuentas reales y guarda momentos reales.", rollout: "Lanzamiento público", enabled: "activado", disabled: "desactivado",
-    rolloutExplanation: "Mientras esté desactivado, los destinatarios y quienes reclamen también deben tener cuentas aprobadas.", migrationRecords: "Registros de migración de la base de datos",
-    installed: "Instalada", missing: "Faltante", migrationExplanation: "El estado refleja los registros de migración de la base de datos utilizada por esta aplicación.",
-    manageMoments: "Administrar momentos", recipientInbox: "Bandeja de destinatarios", installMigrations: "Instala las migraciones faltantes antes de usar Cannot Open Until™.",
+    countdownExplanation: "La cuenta regresiva usa el reloj de este dispositivo. La fecha de liberación programada determina cuándo se puede abrir este momento.", checkEarly: "Comprobar si se liberó antes",
   },
 };

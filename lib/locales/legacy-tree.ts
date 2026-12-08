@@ -208,7 +208,7 @@ const spanishMessages: Record<string, string> = {
   "Enter a family name of 80 characters or fewer.": "Escribe un nombre familiar de 80 caracteres o menos.",
   "Choose whether to include relationship labels.": "Elige si quieres incluir las etiquetas de relación.",
   "Tree not found.": "No se encontró el árbol.",
-  "This tree contains characters not yet supported in PDF exports.": "Este árbol contiene caracteres que todavía no se admiten en las exportaciones a PDF.",
+  "This tree contains characters not supported in PDF exports.": "Este árbol contiene caracteres que no se admiten en las exportaciones a PDF.",
   "Sign in to export a family tree.": "Inicia sesión para exportar un árbol familiar.",
   "Household": "Hogar",
   "Additional Family": "Familia adicional",

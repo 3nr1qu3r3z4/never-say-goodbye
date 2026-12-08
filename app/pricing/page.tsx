@@ -37,7 +37,7 @@ export default async function PricingPage() {
             <section key={plan.id} className={`flex min-w-0 flex-col rounded-3xl border bg-white/[0.03] p-6 ${plan.mostPopular ? "border-[color:var(--nsg-accent)]/70 shadow-lg shadow-[color:var(--nsg-accent)]/10" : "border-[color:var(--nsg-border)]/10"}`}>
               <div className="flex flex-wrap gap-2">
                 {plan.mostPopular && <span className="rounded-full bg-[color:var(--nsg-accent)]/20 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">{messages.popular}</span>}
-                {!plan.available && plan.billing === "free" && <span className="rounded-full border border-[color:var(--nsg-border)]/15 px-3 py-1 text-xs font-semibold text-slate-300">{messages.comingSoon}</span>}
+                {!plan.available && plan.billing === "free" && <span className="rounded-full border border-[color:var(--nsg-border)]/15 px-3 py-1 text-xs font-semibold text-slate-300">{messages.unavailable}</span>}
               </div>
               <h2 className="mt-4 font-serif text-2xl text-white">{plan.name}</h2>
               <p className="mt-2 text-xl font-semibold text-[color:var(--nsg-accent-light)]">{membershipPrice(plan, { free: prices.priceFree, monthly: prices.priceMonthly, oneTime: prices.priceOneTime })}</p>
@@ -46,7 +46,7 @@ export default async function PricingPage() {
                 {localizedPlanFeatures(plan, language).map((feature) => (
                   <li key={feature.text} className="flex gap-2">
                     <span aria-hidden="true" className="text-[color:var(--nsg-accent)]">{feature.planned ? "◷" : "✓"}</span>
-                    <span>{feature.text}{feature.planned && <span className="text-slate-400"> ({messages.comingSoon})</span>}</span>
+                    <span>{feature.text}{feature.planned && <span className="text-slate-400"> ({messages.unavailable})</span>}</span>
                   </li>
                 ))}
               </ul>

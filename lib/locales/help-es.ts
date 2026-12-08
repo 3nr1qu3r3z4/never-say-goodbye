@@ -65,7 +65,7 @@ export const spanishGuides = [
         "Para eliminar tu propio momento compartido, abre su menú de tres puntos, elige Eliminar momento y confirma. La eliminación es permanente.",
         "Para archivar, restaurar o eliminar permanentemente un momento completo, abre Mi perfil → Membresía y uso → Administrar contenido. Archivar oculta la historia y los archivos y los excluye del uso; restaurar los devuelve. La eliminación no se puede deshacer.",
       ] },
-      { question: "¿Se pueden abrir y compartir todos los tipos de momentos?", answer: "Los momentos compartidos pueden abrirse por su audiencia autorizada. Los momentos Cannot Open Until™ pueden abrirse por su destinatario en la fecha elegida; actualmente el acceso está limitado a cuentas aprobadas. El desbloqueo de momentos protegidos y el acceso de destinatarios a momentos independientes de Future Moment Maker™ aún no están disponibles." },
+      { question: "¿Se pueden abrir y compartir todos los tipos de momentos?", answer: "Los momentos compartidos pueden abrirse por su audiencia autorizada. Los momentos Cannot Open Until™ pueden abrirse por su destinatario en la fecha elegida. El desbloqueo de momentos protegidos y el acceso de destinatarios a momentos independientes de Future Moment Maker™ no están disponibles." },
     ],
   },
   {
@@ -81,7 +81,7 @@ export const spanishGuides = [
     questions: [
       { question: "¿Qué es Moments in the Making?", answer: "Esta tarjeta de My Legacy muestra hasta cinco elementos recientes: momentos compartidos accesibles de tus Connected Lives™ aceptados y personas de un Legacy Tree™ compartido, y mensajes familiares de tus árboles. Identifica fotos, videos, audio y mensajes escritos cargados cuando están presentes." },
       { question: "¿Cómo veo una actividad y por qué podría faltar alguna?", answer: "Elige Ver momento o Ver mensaje familiar en un elemento. Solo aparecen los elementos que estás autorizado a ver actualmente; la configuración de audiencia, la relación o pertenencia al árbol, la eliminación o el límite de cinco elementos pueden afectar lo que ves. No se incluyen borradores ni otros tipos de momentos." },
-      { question: "¿Cómo funcionan los mensajes familiares?", answer: "Abre Family Feed™ desde cualquier parte de la experiencia con sesión iniciada, excepto perfiles públicos, páginas promocionales y ejemplos. Selecciona un Legacy Tree™ y comparte una nota breve de hasta 300 caracteres. Los miembros actuales de ese árbol pueden leer y compartir mensajes. Aún no se envían correos de estos mensajes." },
+      { question: "¿Cómo funcionan los mensajes familiares?", answer: "Abre Family Feed™ desde cualquier parte de la experiencia con sesión iniciada, excepto perfiles públicos, páginas promocionales y ejemplos. Selecciona un Legacy Tree™ y comparte una nota breve de hasta 300 caracteres. Los miembros actuales de ese árbol pueden leer y compartir mensajes. No se envían correos de estos mensajes." },
       { question: "¿Cómo funcionan las actualizaciones familiares?", answer: "En Family Calendar™, elige un evento próximo para ver sus actualizaciones y publicar una nueva. Los miembros actuales de ese Legacy Tree™ también pueden encontrar y abrir actualizaciones en Family Feed™, incluidas las de otros árboles a los que pertenecen. Las actualizaciones permanecen con la fecha de ese evento y no se repiten en ocasiones posteriores." },
     ],
   },

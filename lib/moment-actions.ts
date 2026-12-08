@@ -160,7 +160,7 @@ export async function getFamilyPlaceholders() {
 export async function getTimeCapsuleRecipients() {
   const user = await getCurrentUser();
   if (!user) return { error: "Sign in to use Cannot Open Until™." };
-  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is currently limited to approved accounts." };
+  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is not available for this account." };
   const sql = getSql();
   const [current, future, placeholders] = await sql.transaction([
     sql`SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
@@ -188,7 +188,7 @@ export async function getTimeCapsuleRecipients() {
 export async function getPersonalMomentRecipients() {
   const user = await getCurrentUser();
   if (!user) return { error: "Sign in to choose a recipient." };
-  if (!personalMomentSendingEnabled(user.id)) return { error: "Personal Moment sending is not available yet." };
+  if (!personalMomentSendingEnabled(user.id)) return { error: "Personal Moment sending is not available for this account." };
   const sql = getSql();
   const [connections, family] = await sql.transaction([
     sql`SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
@@ -262,7 +262,7 @@ export async function saveMomentDraft(
     return { error: "This draft is no longer available. Save it again as a new draft." };
   }
   if (kind === "personal" && personalMomentSendingEnabled(user.id) && existing?.accessCodeHash && !draft.accessCodeRequired) {
-    return { error: "This protected draft cannot be changed to an unprotected draft yet. Your saved draft is unchanged." };
+    return { error: "This protected draft cannot be changed to an unprotected draft. Your saved draft is unchanged." };
   }
 
   let accessCodeHash: string | null = null;
@@ -323,17 +323,17 @@ export async function publishMoment(
   if (!validDateTaken(draft.dateTaken)) return { error: "Choose a valid date taken." };
   if (kind === "personal") {
     if (!personalMomentSendingEnabled(user.id)) {
-      return { error: "Personal Moment sending is not available yet. You can save your draft." };
+      return { error: "Personal Moment sending is not available for this account. You can save your draft." };
     }
     if (!draft.personalRecipientId || !["connection", "family"].includes(draft.personalRecipientKind ?? "")) {
       return { error: "Choose one available recipient for this Personal Moment." };
     }
     if (draft.accessCodeRequired || draft.accessCode || draft.familyPlaceholderId) {
-      return { error: "Personal Moments with access codes or placeholders cannot be sent yet. Your draft has not been changed." };
+      return { error: "Personal Moments with access codes or placeholders cannot be sent. Your draft has not been changed." };
     }
     if (!personalMomentMediaEnabled(user.id) && (draft.content.some((content) => content !== "written") ||
         draft.photoData || draft.videoUploadId || draft.audioUploadId)) {
-      return { error: "Personal Moment media sending is not available yet. Your draft has not been changed." };
+      return { error: "Personal Moment media sending is not available for this account. Your draft has not been changed." };
     }
   }
   const uploadedMediaEnabled = kind === "shared" || (kind === "cannot-open-until" && cannotOpenUntilEnabled(user.id)) ||
@@ -436,7 +436,7 @@ export async function publishMoment(
     return { error: "This draft is no longer available. Save it and try again." };
   }
   if (kind === "personal" && savedDraft?.accessCodeHash) {
-    return { error: "This saved draft has an access code and cannot be sent yet. Your draft has not been changed." };
+    return { error: "This saved draft has an access code and cannot be sent. Your draft has not been changed." };
   }
 
   let accessCodeHash: string | null = null;

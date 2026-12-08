@@ -4,7 +4,7 @@ import { signupMessages } from "@/lib/locales/signup";
 
 type PricingMessages = {
   eyebrow: string; heading: string; explore: string; choose: string;
-  popular: string; comingSoon: string; viewUsage: string; createFree: string;
+  popular: string; unavailable: string; viewUsage: string; createFree: string;
   choosePlan: (name: string) => string; signIn: string; information: string; billing: string;
   cancel: string; memoriesYours: string; cancelDetails: string; cancelHeading: string;
   accountActive: string; memoriesPreserved: string; accessible: string; renew: string;
@@ -17,16 +17,16 @@ export const pricingMessages: Record<Language, PricingMessages> = {
   en: {
     eyebrow: "A legacy for every family", heading: "Membership Plans & Pricing", explore: "Explore membership plans and benefits.",
     choose: "Choose the plan that feels right for your story.",
-    popular: "⭐ Most Popular", comingSoon: "Coming Soon", viewUsage: "View Membership & Usage", createFree: "Create a Free Account",
+    popular: "⭐ Most Popular", unavailable: "Unavailable", viewUsage: "View Membership & Usage", createFree: "Create a Free Account",
     choosePlan: (name) => `Choose ${name}`, signIn: "Sign in to purchase", information: "Membership Information",
     billing: "Memberships are billed securely through Stripe. Monthly memberships remain active through the end of the billing period when cancelled.",
     cancel: "Cancel Anytime", memoriesYours: "Your memories remain yours.",
     cancelDetails: "You may cancel Legacy Plus™ or Family Legacy™ at any time. Membership benefits remain active through the end of the current billing period.",
     cancelHeading: "What Happens When I Cancel?", accountActive: "Your account remains active.", memoriesPreserved: "Your memories remain preserved.",
     accessible: "Your Legacy Tree™, Connected Lives™, Family Calendar™, Stories, Photos, Shared Moments™, Personal Moments™, and Audio Moments™ remain accessible according to your membership level and permissions.",
-    renew: "You may renew your membership at any time.", purchasesUnavailable: "Paid membership purchases are temporarily unavailable.",
+    renew: "You may renew your membership at any time.", purchasesUnavailable: "Paid membership purchases are unavailable. Your current membership remains accessible.",
     overLimit: "If Your Content Exceeds Free Legacy™ Limits",
-    preserved: "Existing content remains preserved and accessible. When limits are enforced, accounts cannot add new content in a category above their limit.",
+    preserved: "Existing content remains preserved and accessible. Adding content is subject to your account's available allowances.",
     upgrade: "Eligible accounts can upgrade their membership or purchase More Moments™ for videos.",
     neverDelete: "NSG will never automatically delete preserved memories because a paid membership has ended.",
     extraPrompt: "Need room for additional memories without changing plans?", videos: "Videos", oneTime: "One-Time",
@@ -39,16 +39,16 @@ export const pricingMessages: Record<Language, PricingMessages> = {
   es: {
     eyebrow: "Un legado para cada familia", heading: "Planes y precios de membresía", explore: "Explora los planes de membresía y sus beneficios.",
     choose: "Elige el plan adecuado para tu historia.",
-    popular: "⭐ Más popular", comingSoon: "Próximamente", viewUsage: "Ver membresía y uso", createFree: "Crear una cuenta gratuita",
+    popular: "⭐ Más popular", unavailable: "No disponible", viewUsage: "Ver membresía y uso", createFree: "Crear una cuenta gratuita",
     choosePlan: (name) => `Elegir ${name}`, signIn: "Inicia sesión para comprar", information: "Información de membresía",
     billing: "Las membresías se facturan de forma segura mediante Stripe. Al cancelarse, las membresías mensuales permanecen activas hasta el final del período de facturación.",
     cancel: "Cancela cuando quieras", memoriesYours: "Tus recuerdos siguen siendo tuyos.",
     cancelDetails: "Puedes cancelar Legacy Plus™ o Family Legacy™ en cualquier momento. Los beneficios permanecen activos hasta el final del período de facturación actual.",
     cancelHeading: "¿Qué sucede cuando cancelo?", accountActive: "Tu cuenta permanece activa.", memoriesPreserved: "Tus recuerdos permanecen conservados.",
     accessible: "Tu Legacy Tree™, Connected Lives™, Family Calendar™, historias, fotos, momentos compartidos, momentos personales y momentos de audio siguen siendo accesibles según tu nivel de membresía y permisos.",
-    renew: "Puedes renovar tu membresía en cualquier momento.", purchasesUnavailable: "Las compras de membresías de pago no están disponibles temporalmente.",
+    renew: "Puedes renovar tu membresía en cualquier momento.", purchasesUnavailable: "Las compras de membresías de pago no están disponibles. Puedes seguir accediendo a tu membresía actual.",
     overLimit: "Si tu contenido supera los límites de Free Legacy™",
-    preserved: "El contenido existente permanece conservado y accesible. Cuando se aplican límites, las cuentas no pueden añadir contenido en una categoría que supere su límite.",
+    preserved: "El contenido existente permanece conservado y accesible. Puedes añadir contenido según la capacidad disponible de tu cuenta.",
     upgrade: "Las cuentas elegibles pueden mejorar su membresía o comprar More Moments™ para videos.",
     neverDelete: "NSG nunca eliminará automáticamente los recuerdos conservados porque haya terminado una membresía de pago.",
     extraPrompt: "¿Necesitas espacio para más recuerdos sin cambiar de plan?", videos: "videos", oneTime: "pago único",

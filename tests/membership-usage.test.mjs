@@ -85,7 +85,8 @@ test("usage indicators apply the exact 80% and 95% thresholds without implying e
   const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Legacy Plus", themes: ["Classic NSG", "Ocean Breeze"] }));
   assert.match(html, /Legacy Plus/);
   assert.match(html, /Classic NSG · Ocean Breeze/);
-  assert.match(html, /No plan limits are enforced during beta/);
+  assert.match(html, /Drafts and archived Moments do not count/);
+  assert.doesNotMatch(html, /beta|enforc|rollout/i);
   assert.doesNotMatch(card(html, "Photos"), /Approaching|Near plan|At or above/);
   assert.match(card(html, "Stories"), /Near plan allowance/);
   assert.match(card(html, "Audio Moments"), /Approaching plan allowance/);
@@ -98,10 +99,10 @@ test("usage indicators apply the exact 80% and 95% thresholds without implying e
   assert.doesNotMatch(html, /Grandfathered Beta Access/);
 });
 
-test("grandfathered accounts retain unlimited beta access and do not receive quota warnings", () => {
+test("grandfathered accounts retain unlimited access without operational notices or quota warnings", () => {
   const html = renderToStaticMarkup(React.createElement(Usage, { report: report("grandfathered"), planName: "Free Legacy", themes: ["Classic NSG"] }));
-  assert.match(html, /Grandfathered Beta Access/);
-  assert.match(html, /beta access has no plan-based limits/);
+  assert.doesNotMatch(html, /beta|grandfathered|enforc|rollout/i);
+  assert.match(html, /Published Moments count toward usage/);
   assert.match(card(html, "Stories"), /No plan-based limit.*Plan reference: 500/);
   assert.doesNotMatch(html, /Approaching plan allowance|Near plan allowance|At or above plan allowance|role="progressbar"/);
 });
@@ -179,7 +180,7 @@ test("stopped checkout removes video purchase and upgrade actions without hiding
       report: data, planName: plan, themes: [], checkoutEnabled: false,
       subscription: { status: "active", cancelAtPeriodEnd: false },
     }));
-    assert.match(html, /Paid purchases are temporarily unavailable/);
+    assert.match(html, /Paid purchases are unavailable/);
     assert.doesNotMatch(html, /data-product=|Upgrade to|Additional Videos/);
     assert.match(html, /Cancel membership/);
   }
@@ -216,7 +217,7 @@ test("membership page requires authentication and loads only the signed-in accou
   const page = pageModule.default;
   const html = renderToStaticMarkup(await page());
   assert.match(html, /Legacy Plus/);
-  assert.match(html, /Paid purchases are temporarily unavailable/);
+  assert.match(html, /Paid purchases are unavailable/);
   assert.match(html, /href="\/my-profile\/membership\/content"[^>]*>Manage Content/);
   assert.deepEqual(calls, [["entitlements", "owner"], ["usage", "owner"], ["billing", "owner"]]);
   assert.match((await pageModule.generateMetadata()).title, /Membership & Usage/);
@@ -236,9 +237,9 @@ test("Spanish usage preserves grandfathering and checkout restrictions", () => {
   const html = renderToStaticMarkup(React.createElement(Usage, {
     report: data, planName: "Free Legacy", themes: [], language: "es", checkoutEnabled: false,
   }));
-  assert.match(html, /Acceso beta adquirido/);
+  assert.doesNotMatch(html, /beta|adquirido|enforc|rollout/i);
   assert.match(html, /Sin límite basado en el plan/);
-  assert.match(html, /Las compras de pago no están disponibles temporalmente/);
+  assert.match(html, /Las compras de pago no están disponibles/);
   assert.match(html, /Momentos de audio/);
   assert.doesNotMatch(html, /Audio Moments/);
   assert.doesNotMatch(html, /role="progressbar"|data-product=/);

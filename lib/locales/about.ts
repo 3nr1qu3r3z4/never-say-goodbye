@@ -39,7 +39,7 @@ export const aboutMessages: Record<Language, AboutMessages> = {
         { title: "❤️ Connected Lives™", description: "Meaningful connections between family members, close friends, mentors, and the people who matter most." },
         { title: "🌳 Legacy Tree™", description: "Build and preserve family relationships across generations, including Future Moment Makers™ and Family Placeholders." },
         { title: "✨ Future Moment Makers™", description: "Create moments today for people whose stories are still unfolding." },
-        { title: "⏳ Cannot Open Until™", description: "Create a Moment for a recipient to open at a chosen future time. Access is currently limited to approved accounts." },
+        { title: "⏳ Cannot Open Until™", description: "Create a Moment for a recipient to open at a chosen future time." },
         { title: "🖼 Legacy Frame™", description: "Bring moments into the home through a dedicated display designed for family memories." },
       ] },
       { title: "What We Believe", paragraphs: [

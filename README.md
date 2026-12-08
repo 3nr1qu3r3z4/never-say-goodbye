@@ -349,7 +349,8 @@ npm run dev -- --port 3001
 
 Replace the example IDs with the actual `users.id` values from the same
 database, and do not commit environment files. Sign in as the founder and visit
-`http://localhost:3001/cannot-open-until/preview`. The page shows whether
+`http://localhost:3001/admin-dashboard/cannot-open-until`. This page requires
+founder authorization and shows whether
 required migration records 030–034 and 044 are installed in the connected database; install any
 missing migrations in order before testing. To check migration 033 directly:
 
@@ -538,7 +539,12 @@ is available to every family.
 Signed-in members can open Membership & Usage from My Profile to see their
 current plan, available themes, and published-content usage. Plan allowances
 are enforced for eligible accounts when quota enforcement is enabled.
-Grandfathered accounts retain their beta access rather than quota warnings.
+Grandfathered accounts retain their existing access without quota warnings.
+Customer copy describes account capabilities and usage, never internal
+review statuses or switches. The occurrence/action inventory is in
+[Post-beta product audit](./POST_BETA_PRODUCT_AUDIT.md). The former allowlisted
+`/cannot-open-until/preview` route redirects founders to the admin diagnostics
+and other allowlisted users to their ordinary Moment management page.
 Migration 027 must be applied before this page can load membership information.
 
 Apply migration 028 before deploying content management. Members can open

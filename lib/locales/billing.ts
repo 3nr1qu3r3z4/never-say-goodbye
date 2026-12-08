@@ -28,15 +28,15 @@ export const billingMessages: Record<Language, BillingMessages> = {
 };
 
 export const spanishBillingErrors = {
-  priceNotConfigured: "El precio de este producto no está configurado.",
-  purchaseUnavailable: "Esta compra no está disponible temporalmente.",
-  priceMismatch: "La configuración del precio de Stripe no coincide con este producto.",
+  priceNotConfigured: "No se pudo iniciar esta compra. Comunícate con asistencia.",
+  purchaseUnavailable: "No se pudo iniciar esta compra. Inténtalo de nuevo.",
+  priceMismatch: "No se pudo iniciar esta compra. Comunícate con asistencia.",
   accountUnavailable: "Tu cuenta no está disponible.",
   checkoutPreparing: "Se está preparando el pago. Inténtalo de nuevo en un momento.",
   checkoutUnverified: "No se pudo verificar el pago existente. Inténtalo de nuevo más tarde.",
   checkoutProcessing: "Este pago ya se está procesando.",
   checkoutStartFailed: "No se pudo iniciar el pago. Inténtalo de nuevo.",
-  checkoutDisabled: "El pago no está disponible temporalmente. Inténtalo de nuevo más tarde.",
+  checkoutDisabled: "Las compras de pago no están disponibles. Puedes seguir usando tu membresía actual.",
   membershipReview: "Tu membresía actual necesita una revisión de la cuenta antes de poder cambiarla.",
   otherCheckout: "Ya hay otro pago en curso para esta cuenta.",
   cancelBeforeForever: "Cancela tu membresía activa y espera a que termine el período de facturación actual antes de comprar Legacy Forever.",
@@ -45,18 +45,38 @@ export const spanishBillingErrors = {
   alreadyForever: "Tu cuenta ya tiene acceso a Legacy Forever.",
   transferReview: "La titularidad vitalicia transferida requiere una revisión de la cuenta antes de otra compra.",
   alreadyMember: "Tu cuenta ya tiene esta membresía.",
-  checkoutUrlMissing: "Stripe no proporcionó un enlace de pago.",
+  checkoutUrlMissing: "No se pudo iniciar el pago. Inténtalo de nuevo.",
   noSubscription: "No hay una suscripción de membresía activa que cancelar.",
   cancellationFailed: "No se pudo solicitar la cancelación. Inténtalo de nuevo.",
 } as const;
 
 export const spanishBillingConfigurationErrors = {
-  notConfigured: "Los pagos aún no están configurados.",
-  invalidReturnUrl: "La dirección de retorno del pago no es válida.",
-  insecureReturnUrl: "La dirección de retorno del pago debe usar HTTPS.",
-  webhookNotConfigured: "El webhook de pagos no está configurado.",
-  invalidKeyMode: "La clave de Stripe tiene un modo no válido.",
+  notConfigured: "Los pagos no están disponibles. Comunícate con asistencia.",
+  invalidReturnUrl: "No se pudo iniciar el pago. Comunícate con asistencia.",
+  insecureReturnUrl: "No se pudo iniciar el pago. Comunícate con asistencia.",
+  webhookNotConfigured: "Los pagos no están disponibles. Comunícate con asistencia.",
+  invalidKeyMode: "Los pagos no están disponibles. Comunícate con asistencia.",
 } as const;
 
 export type BillingErrorCode = keyof typeof spanishBillingErrors;
 export type BillingConfigurationErrorCode = keyof typeof spanishBillingConfigurationErrors;
+
+export const customerBillingErrors: Record<Language, Partial<Record<BillingErrorCode, string>>> = {
+  en: {
+    priceNotConfigured: "This purchase could not be started. Please contact support.",
+    priceMismatch: "This purchase could not be started. Please contact support.",
+    checkoutUrlMissing: "Checkout could not be started. Please try again.",
+  },
+  es: spanishBillingErrors,
+};
+
+export const customerBillingConfigurationErrors: Record<Language, Record<BillingConfigurationErrorCode, string>> = {
+  en: {
+    notConfigured: "Payments are unavailable. Please contact support.",
+    invalidReturnUrl: "Checkout could not be started. Please contact support.",
+    insecureReturnUrl: "Checkout could not be started. Please contact support.",
+    webhookNotConfigured: "Payments are unavailable. Please contact support.",
+    invalidKeyMode: "Payments are unavailable. Please contact support.",
+  },
+  es: spanishBillingConfigurationErrors,
+};

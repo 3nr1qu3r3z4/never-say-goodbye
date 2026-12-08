@@ -93,7 +93,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   } catch (error) {
     if (error instanceof UnsupportedTreeCharacterError) {
       console.error("[legacy-tree-pdf] A tree contains a character unsupported by the PDF fonts.");
-      return new Response(text("This tree contains characters not yet supported in PDF exports."), { status: 422, headers: privateHeaders });
+      return new Response(text("This tree contains characters not supported in PDF exports."), { status: 422, headers: privateHeaders });
     }
     throw error;
   }

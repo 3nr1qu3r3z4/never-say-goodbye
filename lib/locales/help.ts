@@ -5,7 +5,7 @@ import { spanishGuides } from "@/lib/locales/help-es";
 type HelpMessages = {
   eyebrow: string; title: string; intro: string; tagline: string; topics: string;
   membership: string; support: string; ideas: string; important: string; importantText: string;
-  screenshot: string; freeStart: string; paidEnabled: string; paidDisabled: string; beta: string;
+  freeStart: string; paidEnabled: string; paidDisabled: string;
   transfer: string; popular: string; freeAvailable: string; paidAvailable: string; purchasesUnavailable: string;
   compare: string; supportBefore: string; supportAfter: string; supportInstructions: string;
   forgotBefore: string; forgot: string; forgotAfter: string; ideasIntro: string; ideasBefore: string; ideasAfter: string; closing: string;
@@ -17,12 +17,11 @@ export const helpMessages: Record<Language, HelpMessages> = {
     tagline: "Life gets busy. Family shouldn't have to wait.", topics: "Help Center topics",
     membership: "Membership Plans", support: "Support & Account Help", ideas: "Have an Idea?", important: "Important:",
     importantText: "To be found in Search or added as an existing member of a Legacy Tree™, set your profile to Searchable Only or Public. After connecting and being added to the tree, you can return it to Private. Public Moment visibility also depends on this setting.",
-    screenshot: "📷 Screenshot Coming Soon:", freeStart: "New accounts start with Free Legacy.",
-    paidEnabled: "Existing members can purchase paid plans through secure checkout.", paidDisabled: "Paid purchases are temporarily unavailable.",
-    beta: "Plan limits are not enforced during beta by default.",
+    freeStart: "New accounts start with Free Legacy.",
+    paidEnabled: "Existing members can purchase paid plans through secure checkout.", paidDisabled: "Paid purchases are unavailable. You can continue using your current membership.",
     transfer: "Legacy Forever includes one Lifetime Membership transfer. After the transfer, the recipient cannot transfer that membership again.",
     popular: "⭐ Most Popular", freeAvailable: "Available for new accounts", paidAvailable: "Purchase after sign-in",
-    purchasesUnavailable: "Purchases temporarily unavailable", compare: "Compare plans and current features",
+    purchasesUnavailable: "Purchases unavailable", compare: "Compare plans and current features",
     supportBefore: "For bugs, account problems, or media issues, contact", supportAfter: ".",
     supportInstructions: "When contacting support, include your email address, device type, a description of the issue, and screenshots if available. Do not send your password.",
     forgotBefore: "Forgot your password? Use", forgot: "Forgot Password", forgotAfter: "to request a reset. For other account issues, contact support.",
@@ -35,12 +34,11 @@ export const helpMessages: Record<Language, HelpMessages> = {
     tagline: "La vida se llena de ocupaciones. La familia no debería tener que esperar.", topics: "Temas del centro de ayuda",
     membership: "Planes de membresía", support: "Ayuda y asistencia para la cuenta", ideas: "¿Tienes una idea?", important: "Importante:",
     importantText: "Para que te encuentren en la búsqueda o te añadan como miembro existente de un Legacy Tree™, configura tu perfil como Solo visible en búsquedas o Público. Después de conectarte y ser añadido al árbol, puedes volver a configurarlo como Privado. La visibilidad pública de los momentos también depende de esta opción.",
-    screenshot: "📷 Captura de pantalla próximamente:", freeStart: "Las cuentas nuevas comienzan con Free Legacy.",
-    paidEnabled: "Los miembros existentes pueden comprar planes de pago mediante el proceso seguro.", paidDisabled: "Las compras de pago no están disponibles temporalmente.",
-    beta: "Por defecto, los límites del plan no se aplican durante la versión beta.",
+    freeStart: "Las cuentas nuevas comienzan con Free Legacy.",
+    paidEnabled: "Los miembros existentes pueden comprar planes de pago mediante el proceso seguro.", paidDisabled: "Las compras de pago no están disponibles. Puedes seguir usando tu membresía actual.",
     transfer: "Legacy Forever incluye una transferencia de membresía vitalicia. Después de la transferencia, el destinatario no puede volver a transferir esa membresía.",
     popular: "⭐ Más popular", freeAvailable: "Disponible para cuentas nuevas", paidAvailable: "Compra después de iniciar sesión",
-    purchasesUnavailable: "Compras no disponibles temporalmente", compare: "Comparar planes y funciones actuales",
+    purchasesUnavailable: "Compras no disponibles", compare: "Comparar planes y funciones actuales",
     supportBefore: "Para errores, problemas de cuenta o archivos multimedia, contacta a", supportAfter: ".",
     supportInstructions: "Al contactar con asistencia, incluye tu correo electrónico, tipo de dispositivo, una descripción del problema y capturas de pantalla si están disponibles. No envíes tu contraseña.",
     forgotBefore: "¿Olvidaste tu contraseña? Usa", forgot: "Olvidé mi contraseña", forgotAfter: "para solicitar un restablecimiento. Para otros problemas de cuenta, contacta con asistencia.",

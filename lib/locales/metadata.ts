@@ -12,7 +12,7 @@ export const metadataMessages: Record<Language, Record<LocalizedPage, PageMetada
     drafts: { title: "My Drafts | Never Say Goodbye", description: "Continue the moments and messages you have saved." },
     login: { title: "Sign In | Never Say Goodbye", description: "Sign in to your Moment Maker account." },
     signup: { title: "Become A Moment Maker™ | Never Say Goodbye", description: "Start preserving the moments, stories, and connections that matter most." },
-    pricing: { title: "Membership Plans & Pricing | Never Say Goodbye", description: "Explore Never Say Goodbye membership options and approved pricing." },
+    pricing: { title: "Membership Plans & Pricing | Never Say Goodbye", description: "Explore Never Say Goodbye membership options, pricing, and benefits." },
     billingReturn: { title: "Payment Status | Never Say Goodbye", description: "Check the status of your Never Say Goodbye payment." },
     membership: { title: "Membership & Usage | Never Say Goodbye", description: "See your membership and content usage." },
     manageContent: { title: "Manage Content | Never Say Goodbye", description: "Manage your moments and Future Moment Makers." },

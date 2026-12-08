@@ -135,7 +135,7 @@ export const englishGuides = [
       },
       {
         question: "Can every Moment type be opened and shared?",
-        answer: "Shared Moments can be opened by their permitted audience. Cannot Open Until™ Moments can be opened by their recipient at the chosen time; access is currently limited to approved accounts. Protected Moment unlocks and standalone Future Moment Maker™ Moment recipient access are not yet available.",
+        answer: "Shared Moments can be opened by their permitted audience. Cannot Open Until™ Moments can be opened by their recipient at the chosen time. Protected Moment unlocking and standalone Future Moment Maker™ Moment recipient access are unavailable.",
       },
     ],
   },
@@ -177,7 +177,7 @@ export const englishGuides = [
       },
       {
         question: "How do Family Shout-Outs work?",
-        answer: "Open Family Feed™ from anywhere in the signed-in experience, except public profiles, marketing, and example pages. Select a Legacy Tree™ and share a quick note of up to 300 characters. Current members of that tree can read and share shout-outs. Shout-out emails are not sent yet.",
+        answer: "Open Family Feed™ from anywhere in the signed-in experience, except public profiles, marketing, and example pages. Select a Legacy Tree™ and share a quick note of up to 300 characters. Current members of that tree can read and share shout-outs. Shout-out emails are not sent.",
       },
       {
         question: "How do Family Updates work?",

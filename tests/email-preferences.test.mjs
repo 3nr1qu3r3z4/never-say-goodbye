@@ -72,7 +72,8 @@ test("preferences page displays account email and defaults all options to checke
     async (_strings, userId) => { assert.equal(userId, "alice"); return []; },
   );
   const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({}) }));
-  assert.match(html, /Email notifications are not enabled yet/);
+  assert.match(html, /Activity notification emails are unavailable/);
+  assert.doesNotMatch(html, /future release|not enabled yet/i);
   assert.match(html, /readOnly=""[^>]*value="alice@example.test"/);
   assert.equal((html.match(/type="checkbox"/g) ?? []).length, 6);
   assert.equal((html.match(/checked=""/g) ?? []).length, 6);
@@ -84,7 +85,8 @@ test("Spanish preferences preserve option names and disabled notification notice
   const page = loadPage(async () => ({ id: "alice", email: "alice@example.test", preferredLanguage: "es" }), async () => [], "es");
   const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({ saved: "1" }) }));
   assert.match(html, /lang="es"/);
-  assert.match(html, /Las notificaciones por correo electrónico aún no están activadas/);
+  assert.match(html, /Los correos de notificaciones de actividad no están disponibles/);
+  assert.doesNotMatch(html, /versión futura|aún no están activadas/);
   assert.match(html, /Preferencias de correo electrónico guardadas correctamente/);
   assert.match(html, /Nuevo momento de audio compartido/);
   assert.doesNotMatch(html, /Audio Moment/);

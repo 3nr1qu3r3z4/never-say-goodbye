@@ -145,7 +145,7 @@ test("Checkout is disabled by default and cannot reuse or create a session when 
   for (const setting of [undefined, "false", "TRUE"]) {
     env.STRIPE_CHECKOUT_ENABLED = setting;
     for (const key of catalog.billingProductKeys) {
-      await assert.rejects(billing.createCheckout(user, key), /Checkout is temporarily unavailable/);
+      await assert.rejects(billing.createCheckout(user, key), /Paid purchases are unavailable/);
     }
   }
 });

@@ -702,7 +702,7 @@ test("Spanish calendar dialogs localize form labels and native validation", () =
   });
   const html = renderToStaticMarkup(forms.CalendarActions({ treeId: "tree", reminders: {}, language: "es" }));
   for (const value of ["Añadir evento familiar", "Nombre del evento", "Reunión familiar", "Repetir cada año",
-    "Configuración de recordatorios", "Las notificaciones aún no se envían", "1 semana antes"]) assert.ok(html.includes(value), value);
+    "Configuración de recordatorios", "Las notificaciones de recordatorios no están disponibles", "1 semana antes"]) assert.ok(html.includes(value), value);
   for (const [name, expected] of [["title", "Introduce un nombre para el evento."], ["date", "Introduce una fecha válida."]]) {
     const input = inputs.find((entry) => entry.name === name);
     let validity = "";
@@ -728,7 +728,7 @@ test("Spanish calendar event and reminder responses retain authorization checks"
   assert.match((await actions.createCalendarEvent({}, form(event))).error, /Debes pertenecer/);
   allowed = true;
   assert.match((await actions.createCalendarEvent({}, form(event))).success, /Se añadió el evento familiar/);
-  assert.match((await actions.saveCalendarReminders({}, form({}))).success, /Las notificaciones aún no están disponibles/);
+  assert.match((await actions.saveCalendarReminders({}, form({}))).success, /Las notificaciones de recordatorios no están disponibles/);
 });
 
 test("calendar no longer renders shout-outs in its page content", async () => {
