@@ -89,7 +89,7 @@ test("acceptance requires a supported relationship before writing", async () => 
 });
 
 test("acceptance stores each type only for the pending recipient", async () => {
-  for (const relationshipType of ["family", "close_friend", "mentor", "other"]) {
+  for (const relationshipType of ["family", "sibling", "close_friend", "mentor", "other"]) {
     const { actions, calls } = createActions([{ requesterId: "requester" }]);
     const result = await actions.respondToConnectedLivesRequest(
       {},

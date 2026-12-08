@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { catchError, type ErrorInfo } from "next/error";
 import {
   respondToConnectedLivesRequest,
   type ConnectionActionResult,
@@ -9,7 +10,39 @@ import RelationshipOptions from "./relationship-options";
 import type { Language } from "@/lib/language";
 import { connectedLivesLinkMessages } from "@/lib/locales/connected-lives-links";
 
+const ConnectionResponseBoundary = catchError(function ResponseError(
+  { language }: { language: Language },
+  { error, retry }: ErrorInfo,
+) {
+  const text = connectedLivesLinkMessages[language];
+  useEffect(() => {
+    console.error("Connected Lives response failed.", error);
+  }, [error]);
+  return (
+    <div role="alert" className="mt-4 text-sm text-rose-300">
+      <p>{text.responseFailed}</p>
+      <button type="button" onClick={retry} className="mt-3 min-h-11 underline">
+        {text.refreshResponse}
+      </button>
+    </div>
+  );
+});
+
 export default function ConnectionResponse({
+  requestId,
+  language = "en",
+}: {
+  requestId: string;
+  language?: Language;
+}) {
+  return (
+    <ConnectionResponseBoundary language={language}>
+      <ConnectionResponseForm requestId={requestId} language={language} />
+    </ConnectionResponseBoundary>
+  );
+}
+
+function ConnectionResponseForm({
   requestId,
   language = "en",
 }: {

@@ -69,6 +69,7 @@ test("relationship editor requires confirmation before removing a connection", (
 
 test("Connected Lives request, relationship, and tag controls localize in Spanish", () => {
   const options = loadModule("app/connected-lives/relationship-options.tsx", {
+    react: React,
     "react/jsx-runtime": jsxRuntime,
     "@/lib/connected-lives": relationships,
   }).default;
@@ -84,6 +85,7 @@ test("Connected Lives request, relationship, and tag controls localize in Spanis
   };
   const response = loadModule("app/connected-lives/connection-response.tsx", {
     react: React, "react/jsx-runtime": jsxRuntime, "@/app/actions/connected-lives": actions,
+    "next/error": { catchError: () => ({ children }) => children },
     "./relationship-options": { default: () => null },
   }).default;
   const responseHtml = renderToStaticMarkup(React.createElement(response, { requestId: "request", language: "es" }));
@@ -111,6 +113,33 @@ test("Connected Lives request, relationship, and tag controls localize in Spanis
   assert.match(tagsHtml, /Administrar etiquetas compartidas/);
   assert.match(tagsHtml, /Etiquetas sobre Ana/);
   assert.match(tagsHtml, /Añadir etiqueta/);
+});
+
+test("relationship validation is group-wide, localized, and clears on selection", () => {
+  for (const [language, message] of [
+    ["en", "Choose how you know this person."],
+    ["es", "Indica qué relación tienes con esta persona."],
+  ]) {
+    let invalid = false;
+    const jsx = (type, props) => ({ type, props });
+    const options = loadModule("app/connected-lives/relationship-options.tsx", {
+      react: { useId: () => "error-id", useState: () => [invalid, (value) => { invalid = value; }] },
+      "react/jsx-runtime": { jsx, jsxs: jsx },
+      "@/lib/connected-lives": relationships,
+    }).default;
+    let tree = options({ language });
+    tree.props.onInvalid();
+    tree = options({ language });
+    const children = tree.props.children;
+    assert.equal(children.find((child) => child?.props?.role === "alert").props.children, message);
+    const radios = children[1].props.children.map((label) => label.props.children[0]);
+    assert.ok(radios.every((radio) => radio.props.required && radio.props["aria-describedby"] === "error-id"));
+    assert.ok(radios.every((radio) => !radio.props.onInvalid && !radio.props.onChange));
+    tree.props.onChange();
+    tree = options({ language });
+    assert.equal(tree.props.children.some((child) => child?.props?.role === "alert"), false);
+    assert.ok(tree.props.children[1].props.children.every((label) => !label.props.children[0].props["aria-describedby"]));
+  }
 });
 
 test("removal dialog opens and cancels without submitting, and cannot close while pending", () => {
@@ -848,6 +877,7 @@ test("pending incoming requests are highlighted above the directory with visible
   const response = loadModule("app/connected-lives/connection-response.tsx", {
     react: React,
     "react/jsx-runtime": jsxRuntime,
+    "next/error": { catchError: () => ({ children }) => children },
     "@/app/actions/connected-lives": { respondToConnectedLivesRequest: async () => ({}) },
     "./relationship-options": { default: () => null },
   }).default;

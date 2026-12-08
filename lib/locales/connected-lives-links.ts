@@ -24,6 +24,7 @@ type Messages = {
   saveRelationship: string; removeConnection: string; removeConnectionTitle: string; removeConnectionDescription: string;
   cancel: string; removing: string; confirm: string; accept: string; decline: string; relationshipUpdated: string;
   validRelationship: string; relationshipUnavailable: string; validResponse: string; chooseRelationship: string;
+  responseFailed: string; refreshResponse: string;
   requestUnavailable: string; requestAccepted: string; requestDeclinedResponse: string; acceptedMessage: (name: string) => string; declinedMessage: string;
   connectionRemoved: string; validConnection: string; connectionRemoveUnavailable: string; noTags: string;
   addSharedTag: string; tagPlaceholder: string; adding: string; addTag: string; manageSharedTags: string;
@@ -77,6 +78,8 @@ export const connectedLivesLinkMessages: Record<Language, Messages> = {
     relationshipUpdated: "Relationship updated.", validRelationship: "Choose a valid relationship type.",
     relationshipUnavailable: "This connection is no longer available to update.", validResponse: "Choose a valid response to this connection request.",
     chooseRelationship: "Choose how you know this person.", requestUnavailable: "This request is no longer available to respond to.",
+    responseFailed: "We could not confirm your response. Refresh to check whether the request was accepted before trying again.",
+    refreshResponse: "Refresh",
     requestAccepted: "Connected Lives™ request accepted.", requestDeclinedResponse: "Connected Lives™ request declined.",
     acceptedMessage: (name) => `You are now connected with ${name}.`, declinedMessage: "Connection request declined.",
     connectionRemoved: "Connection removed.", validConnection: "Choose a valid connection.",
@@ -137,6 +140,8 @@ export const connectedLivesLinkMessages: Record<Language, Messages> = {
     relationshipUpdated: "Se actualizó la relación.", validRelationship: "Elige un tipo de relación válido.",
     relationshipUnavailable: "Esta conexión ya no está disponible para actualizarla.", validResponse: "Elige una respuesta válida a esta solicitud de conexión.",
     chooseRelationship: "Indica qué relación tienes con esta persona.", requestUnavailable: "Esta solicitud ya no está disponible para responder.",
+    responseFailed: "No pudimos confirmar tu respuesta. Actualiza la página para comprobar si se aceptó la solicitud antes de volver a intentarlo.",
+    refreshResponse: "Actualizar",
     requestAccepted: "Se aceptó la solicitud de Connected Lives™.", requestDeclinedResponse: "Se rechazó la solicitud de Connected Lives™.",
     acceptedMessage: (name) => `Ahora tienes una conexión con ${name}.`, declinedMessage: "Se rechazó la solicitud de conexión.",
     connectionRemoved: "Se eliminó la conexión.", validConnection: "Elige una conexión válida.",
