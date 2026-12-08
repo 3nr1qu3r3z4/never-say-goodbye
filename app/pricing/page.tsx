@@ -32,10 +32,6 @@ export default async function PricingPage() {
           <h1 className="mt-4 font-serif text-4xl text-white sm:text-5xl">{messages.heading}</h1>
           <p className="mt-4 leading-7 text-slate-300">{isForeverMember || !checkoutEnabled ? messages.explore : messages.choose}</p>
         </header>
-        <div className="mx-auto mt-8 max-w-4xl rounded-2xl border border-[color:var(--nsg-accent)]/30 bg-[color:var(--nsg-accent)]/[0.07] p-5 text-sm leading-6 text-slate-200">
-          {isForeverMember ? messages.forever : checkoutEnabled ? messages.enabled : messages.disabled} {messages.grandfathered}
-          {" "}{messages.limits}
-        </div>
         <div id="membership-plans" className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
           {membershipPlans.map((plan) => (
             <section key={plan.id} className={`flex min-w-0 flex-col rounded-3xl border bg-white/[0.03] p-6 ${plan.mostPopular ? "border-[color:var(--nsg-accent)]/70 shadow-lg shadow-[color:var(--nsg-accent)]/10" : "border-[color:var(--nsg-border)]/10"}`}>

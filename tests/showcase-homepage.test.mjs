@@ -493,7 +493,7 @@ test("Spanish Help references the labels used by localized profile and Moment co
 
 test("Legacy Forever members see plan information without purchase or upgrade prompts", async () => {
   const forever = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-forever" })());
-  assert.match(forever, /Your account has Legacy Forever membership/);
+  assert.doesNotMatch(forever, /Your account has Legacy Forever membership/);
   assert.match(forever, /Legacy Plus/);
   assert.match(forever, /Family Legacy/);
   assert.doesNotMatch(forever, /data-product=|Sign in to purchase|Choose the plan|upgrade|Need room/i);
@@ -517,12 +517,12 @@ test("Spanish pricing preserves limits and suppresses purchase prompts for Forev
   assert.match(free, /Ilimitados Future Moment Makers™/);
   assert.match(free, /data-product="legacy-plus"/);
   const forever = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-forever" }, overrides)());
-  assert.match(forever, /Tu cuenta tiene la membresía Legacy Forever/);
+  assert.doesNotMatch(forever, /Tu cuenta tiene la membresía Legacy Forever/);
   assert.doesNotMatch(forever, /data-product=|Inicia sesión para comprar|Mejorar membresía/);
   const disabled = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], null, {
     ...overrides, "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
   })());
-  assert.match(disabled, /compras de pago no están disponibles temporalmente/i);
+  assert.match(disabled, /compras de membresías de pago no están disponibles temporalmente/i);
   assert.doesNotMatch(disabled, /data-product=|Inicia sesión para comprar/);
 });
 
@@ -537,6 +537,25 @@ test("pricing metadata follows the request language for search and sharing", asy
   assert.equal(metadata.twitter.title, metadata.title);
   language = "en";
   assert.match((await page.generateMetadata()).title, /Membership Plans/);
+});
+
+test("pricing places plan cards directly after the header without a membership-status panel", async () => {
+  for (const [language, user, checkoutEnabled] of [
+    ["en", { membership: "legacy-forever" }, true],
+    ["es", { membership: "free" }, true],
+    ["en", null, false],
+  ]) {
+    const page = await loadPage(["app", "pricing", "page.tsx"], user, {
+      "@/lib/request-language": { getRequestLanguage: async () => language },
+      "@/lib/checkout-enabled": { isCheckoutEnabled: () => checkoutEnabled },
+    })();
+    const children = page.props.children.props.children;
+    assert.equal(children[0].type, "header");
+    assert.equal(children[1].props.id, "membership-plans");
+    const html = renderToStaticMarkup(page);
+    assert.doesNotMatch(html, /Your account has Legacy Forever membership|Existing grandfathered beta access is unchanged|Plan limits apply to eligible accounts when enforcement is enabled|Cannot Open Until™ access is currently limited to approved accounts/);
+    assert.doesNotMatch(html, /Tu cuenta tiene la membresía Legacy Forever|El acceso de los usuarios beta existentes se mantiene sin cambios|Los límites de los planes se aplican a las cuentas elegibles cuando se activa su aplicación|El acceso a Cannot Open Until™ está limitado actualmente a cuentas aprobadas/);
+  }
 });
 
 test("stopped checkout removes purchase actions and availability promises from pricing and help", async () => {
@@ -564,14 +583,13 @@ test("pricing preserves approved plans and exposes available purchase paths", as
     "250 Videos", "1,000 Videos",
     "Printable Legacy Tree™ PDF Export", "Successor Assignment",
   ]) assert.ok(html.includes(text), text);
-  assert.match(html, /Existing grandfathered beta access is unchanged/);
-  assert.match(html, /secure checkout/);
+  assert.doesNotMatch(html, /Existing grandfathered beta access is unchanged/);
   assert.doesNotMatch(html, /Up to (5|10) Family Profiles/);
   assert.doesNotMatch(html, /Automatic Family Reminders/i);
   for (const text of ["2 Cannot Open Until™ Messages", "25 Cannot Open Until™ Messages"]) {
     assert.ok(!html.includes(`${text}<span class="text-slate-400"> (Coming Soon)</span>`), text);
   }
-  assert.match(html, /Cannot Open Until™ access is currently limited to approved accounts/);
+  assert.doesNotMatch(html, /Cannot Open Until™ access is currently limited to approved accounts/);
   assert.match(html, /Sunset Memories, Lavender Fields and Country Cottage Themes/);
   assert.match(html, /one-time transfer; the recipient cannot transfer again/);
   assert.match(html, /Cancel Anytime/);

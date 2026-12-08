@@ -3,8 +3,7 @@ import type { MembershipPlan } from "@/lib/membership-plans";
 import { signupMessages } from "@/lib/locales/signup";
 
 type PricingMessages = {
-  eyebrow: string; heading: string; explore: string; choose: string; forever: string;
-  enabled: string; disabled: string; grandfathered: string; limits: string;
+  eyebrow: string; heading: string; explore: string; choose: string;
   popular: string; comingSoon: string; viewUsage: string; createFree: string;
   choosePlan: (name: string) => string; signIn: string; information: string; billing: string;
   cancel: string; memoriesYours: string; cancelDetails: string; cancelHeading: string;
@@ -17,11 +16,7 @@ type PricingMessages = {
 export const pricingMessages: Record<Language, PricingMessages> = {
   en: {
     eyebrow: "A legacy for every family", heading: "Membership Plans & Pricing", explore: "Explore membership plans and benefits.",
-    choose: "Choose the plan that feels right for your story.", forever: "Your account has Legacy Forever membership.",
-    enabled: "New members start with a free account. Sign in to purchase a paid plan through secure checkout.",
-    disabled: "New members start with a free account. Paid purchases are temporarily unavailable.",
-    grandfathered: "Existing grandfathered beta access is unchanged.",
-    limits: "Plan limits apply to eligible accounts when enforcement is enabled. Cannot Open Until™ access is currently limited to approved accounts.",
+    choose: "Choose the plan that feels right for your story.",
     popular: "⭐ Most Popular", comingSoon: "Coming Soon", viewUsage: "View Membership & Usage", createFree: "Create a Free Account",
     choosePlan: (name) => `Choose ${name}`, signIn: "Sign in to purchase", information: "Membership Information",
     billing: "Memberships are billed securely through Stripe. Monthly memberships remain active through the end of the billing period when cancelled.",
@@ -43,11 +38,7 @@ export const pricingMessages: Record<Language, PricingMessages> = {
   },
   es: {
     eyebrow: "Un legado para cada familia", heading: "Planes y precios de membresía", explore: "Explora los planes de membresía y sus beneficios.",
-    choose: "Elige el plan adecuado para tu historia.", forever: "Tu cuenta tiene la membresía Legacy Forever.",
-    enabled: "Los nuevos miembros comienzan con una cuenta gratuita. Inicia sesión para comprar un plan de pago mediante el proceso seguro.",
-    disabled: "Los nuevos miembros comienzan con una cuenta gratuita. Las compras de pago no están disponibles temporalmente.",
-    grandfathered: "El acceso de los usuarios beta existentes se mantiene sin cambios.",
-    limits: "Los límites de los planes se aplican a las cuentas elegibles cuando se activa su aplicación. El acceso a Cannot Open Until™ está limitado actualmente a cuentas aprobadas.",
+    choose: "Elige el plan adecuado para tu historia.",
     popular: "⭐ Más popular", comingSoon: "Próximamente", viewUsage: "Ver membresía y uso", createFree: "Crear una cuenta gratuita",
     choosePlan: (name) => `Elegir ${name}`, signIn: "Inicia sesión para comprar", information: "Información de membresía",
     billing: "Las membresías se facturan de forma segura mediante Stripe. Al cancelarse, las membresías mensuales permanecen activas hasta el final del período de facturación.",
