@@ -5,13 +5,21 @@ Date: 2026-12-08. Scope: English and Spanish application-owned customer copy.
 ## Release boundary
 
 This implementation is for founder review in Preview only. Production remains
-at the previously approved Dashboard/pricing release. No database migrations,
-environment changes, payment activation, membership reassignment, notification
-activation, or changes to Moment authorization are part of this work.
+at the previously approved Dashboard/pricing release, `60370a1`. No Production
+database migrations, environment changes, payment activation, membership
+reassignment, notification activation, or changes to Moment authorization are
+part of this work.
 
 The founder separately approved moving operational diagnostics behind the
 existing founder-admin authorization. The old allowlisted diagnostics URL
 preserves its allowlist and redirects non-admin users to Moment management.
+
+During verification, the Preview database was found to lack migrations 058 and
+059. The founder separately approved applying the existing migration files only
+to the controlled Preview project and branch. Both markers and the billing
+tables are now verified present; billing orders and webhook events remain empty.
+Membership & Usage now loads successfully. No migration file was changed and
+checkout was not activated.
 
 ## Audit method and result
 
@@ -156,6 +164,27 @@ is used to replace those tests.
 
 Local validation passed: 171 focused tests passed, 14 optional PostgreSQL tests
 skipped, and no failures. TypeScript, targeted ESLint and whitespace checks passed.
+
+The Git-associated Preview build is Ready. Browser checks passed at desktop
+1440px and mobile 390px widths:
+
+- Signed-in Spanish Membership & Usage, Appearance, Pricing, Help, Legacy
+  Controls, Email Preferences, Moment-type selection, Connected Lives, Family
+  Calendar, and Shared/Personal/Cannot Open Until editors.
+- Guest Pricing, Help and Signup in both English and Spanish; all 25 Help
+  answers were also expanded and checked in each language.
+- No audited operational-copy matches or horizontal overflow were found.
+  Pricing retains four membership cards, and signup retains its disabled paid
+  choices. No accounts, Moments, invitations or payments were created.
+- The shared non-founder account cannot view admin diagnostics; the old
+  diagnostics URL also denies that non-allowlisted account. Authorized founder
+  rendering and allowlisted redirects are covered by automated tests, not a
+  live founder-session check.
+
+An internal Next.js current-time prerendering diagnostic recurred on background
+POST requests even after the membership page loaded successfully. It is retained
+for a separate framework-feedback review, not presented to customers or claimed
+to be resolved by the Preview migrations.
 
 Review the implementation in the existing branch Preview:
 
