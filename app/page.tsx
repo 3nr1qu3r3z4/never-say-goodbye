@@ -56,25 +56,25 @@ async function HomepageContent() {
           className="absolute inset-x-0 bottom-0 -z-10 h-px bg-gradient-to-r from-transparent via-[color:var(--nsg-accent)]/40 to-transparent"
         />
 
-        <Image
-          src="/logo.png"
-          alt="Never Say Goodbye logo"
-          width={271}
-          height={276}
-          preload
-          unoptimized
-          className="mb-3"
-          style={{ width: "min(45vw, 16rem)", height: "auto", marginInline: "auto" }}
-        />
-        <p className="mt-0 text-[0.65rem] font-medium uppercase tracking-[0.24em] text-[color:var(--nsg-accent)] sm:text-xs">
-          {messages.motto}
-        </p>
-        <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 font-serif text-xl leading-relaxed text-slate-200 sm:text-2xl md:text-3xl">
-          <span>{messages.preserve}</span>
-          <span aria-hidden="true" className="text-[color:var(--nsg-accent)]">
-            •
-          </span>
-          <span>{messages.share}</span>
+        <h1>
+          <Image
+            src="/logo.png"
+            alt="Never Say Goodbye"
+            width={271}
+            height={276}
+            preload
+            unoptimized
+            className="h-auto w-[15.25rem] sm:w-[19rem]"
+          />
+        </h1>
+        <div className="mt-2 font-serif font-normal text-slate-200">
+          <p className="text-xl leading-relaxed sm:text-2xl md:text-3xl">
+            {messages.familyMedia}
+          </p>
+          <p className="mt-1 text-lg leading-relaxed sm:text-xl md:text-2xl">
+            {messages.builtForFamilies}<br />
+            {messages.notForFollowers}
+          </p>
         </div>
         <Suspense fallback={null}>
           <HomepageAccountActions />
@@ -97,15 +97,16 @@ async function HomepageContent() {
             {messages.connected}
           </Link>
         </p>
-        <p className="mt-16 text-xs uppercase tracking-[0.24em] text-slate-500">
+        <p className="mt-12 text-sm text-slate-400">
+          {messages.connection}.
+        </p>
+        <p className="mt-2 text-xs uppercase tracking-[0.1em] text-slate-500 sm:tracking-[0.24em]">
           {messages.legacy}
         </p>
       </section>
 
-      <footer className="border-t border-[color:var(--nsg-border)]/10 px-6 py-8 text-center sm:px-8">
-        <p className="font-serif text-lg text-white"><Link href="/" className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Never Say Goodbye</Link></p>
-        <p className="mt-2 text-sm text-slate-400">{messages.connection}</p>
-        <p className="mt-4 text-xs tracking-wide text-slate-500">
+      <footer className="border-t border-[color:var(--nsg-border)]/10 px-6 py-4 text-center sm:px-8">
+        <p className="text-xs tracking-wide text-slate-500">
           NeverSayGoodbye.life
         </p>
       </footer>

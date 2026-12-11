@@ -114,6 +114,15 @@ test("homepage hero preserves guest actions and removes the signed-in duplicate"
   assert.match(signedIn, /href="\/search"[^>]*bg-\[color:var\(--nsg-accent\)\][^>]*>Find A Moment Maker<\/a>/);
 });
 
+test("homepage heading displays the approved logo without duplicate brand text", async () => {
+  const page = loadPage(["app", "page.tsx"], null, {
+    "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) },
+  });
+  const html = renderToStaticMarkup(await page().props.children.type());
+  assert.match(html, /<h1><img src="\/logo\.png" alt="Never Say Goodbye"\/><\/h1>/);
+  assert.doesNotMatch(html, />Never Say Goodbye<\/h1>/);
+});
+
 test("homepage sharing metadata follows the request language", async () => {
   let language = "es";
   const page = loadPage(["app", "page.tsx"], null, {
@@ -168,7 +177,22 @@ test("homepage keeps its hero and footer, with matching links to mission and dis
   assert.ok(discovery[1].includes("text-sm text-slate-400"));
   assert.ok(html.indexOf("Not quite ready?") < html.indexOf("Learn How,"));
   assert.doesNotMatch(html, /Explore Legacy Tree™|A Message For The Future|How It Works|Meet Our Moment Makers™|id="features"/);
-  assert.match(html, /<footer\b/);
+  assert.ok(html.indexOf("Introducing Family Media™") < html.indexOf("Built for Families."));
+  assert.ok(html.indexOf("Not for Followers.") < html.indexOf("Connection Beyond Goodbye."));
+  assert.equal((html.match(/Connection Beyond Goodbye/g) ?? []).length, 1);
+  assert.match(html, /<footer\b[^>]*>[\s\S]*?NeverSayGoodbye\.life[\s\S]*?<\/footer>/);
+  assert.doesNotMatch(html, /<footer\b[^>]*>[\s\S]*?Connection Beyond Goodbye[\s\S]*?<\/footer>/);
+});
+
+test("homepage preserves the approved hierarchy in Spanish", async () => {
+  const page = loadPage(["app", "page.tsx"], null, {
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/translations": { getTranslations: () => loadLocale("es").es },
+  });
+  const html = renderToStaticMarkup(await page().props.children.type());
+  assert.ok(html.indexOf("Presentamos Family Media™") < html.indexOf("Creado para familias."));
+  assert.ok(html.indexOf("No para seguidores.") < html.indexOf("Conexión más allá de la despedida."));
+  assert.equal((html.match(/Conexión más allá de la despedida/g) ?? []).length, 1);
 });
 
 test("signed-in primary navigation retains My Legacy and Sign Out", async () => {
@@ -1158,13 +1182,11 @@ test("Cannot Open Until creation route requires authentication and opens the cor
   await assert.rejects(guestPage(), /redirect to login/);
 });
 
-test("homepage and showcase footers link the site name to the homepage", async () => {
-  for (const relativePath of [["app", "page.tsx"], ["app", "profile-preview", "page.tsx"]]) {
-    const component = loadPage(relativePath);
-    const result = await component();
-    const html = renderToStaticMarkup(result.type === React.Suspense ? await result.props.children.type() : result);
-    assert.match(html, /<footer\b[^>]*>[\s\S]*?<a href="\/"[^>]*>Never Say Goodbye<\/a>[\s\S]*?<\/footer>/);
-  }
+test("showcase footer links the site name to the homepage", async () => {
+  const component = loadPage(["app", "profile-preview", "page.tsx"]);
+  const result = await component();
+  const html = renderToStaticMarkup(result);
+  assert.match(html, /<footer\b[^>]*>[\s\S]*?<a href="\/"[^>]*>Never Say Goodbye<\/a>[\s\S]*?<\/footer>/);
 });
 
 test("the showcase tree link targets John's tree, not the viewer's tree", async () => {
