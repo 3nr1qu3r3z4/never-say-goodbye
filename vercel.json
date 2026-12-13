@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "release-homepage-family-media": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/profile-visits",
