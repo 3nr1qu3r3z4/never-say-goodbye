@@ -39,6 +39,7 @@ test("owner detail metadata is localized without exposing its title", async () =
     "react/jsx-runtime": jsxRuntime, "next/link": { default: () => null }, "next/navigation": {},
     "@/lib/auth": {}, "@/lib/cannot-open-until": {}, "@/lib/db": {}, "@/lib/moment-actions": {},
     "./owner-controls": { default: () => null },
+    "./inactivity-protection": { default: () => null },
     "@/lib/request-language": { getRequestLanguage: async () => "es" },
     "@/lib/locales/cannot-open-until": cannotOpenMessages(),
   };

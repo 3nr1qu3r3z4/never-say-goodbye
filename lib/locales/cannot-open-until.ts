@@ -7,7 +7,7 @@ type Messages = {
   claimTitle: string; claimDescription: string; claimGuest: string; signIn: string; signUp: string;
   claimIntro: string; sending: string; requestClaim: string; claimSignIn: string; restricted: string; invalidClaim: string; claimSent: string;
   inboxTitle: string; inboxDescription: string; sharedMoments: string; inboxIntro: string; from: (name: string) => string;
-  inboxReleased: string; locked: string; opens: string; localTimeUnavailable: string; inboxEmpty: string;
+  inboxReleased: string; inactivityReleased: string; locked: string; opens: string; localTimeUnavailable: string; inboxEmpty: string;
   receivedMoment: string; receivedDescription: string; receivedMoments: string; lockedTitle: string; lockedDescription: string;
   photoFor: (title: string) => string; videoFor: (title: string) => string; audioFor: (title: string) => string;
   videoUnsupported: string; audioUnsupported: string; tags: string; timeArrived: string; checkAvailability: string;
@@ -34,7 +34,7 @@ export const cannotOpenUntilMessages: Record<Language, Messages> = {
     claimSent: "Your request was sent. The Moment owner must confirm your identity before access is granted.",
     inboxTitle: "Received Cannot Open Until™ Moments", inboxDescription: "View Cannot Open Until™ Moments shared with you.",
     sharedMoments: "Shared Moments", inboxIntro: "Moments shared with you appear here. Their contents remain private until they are released.",
-    from: (name) => `From ${name}`, inboxReleased: "Released", locked: "Locked", opens: "Opens", localTimeUnavailable: "Local time unavailable",
+    from: (name) => `From ${name}`, inboxReleased: "Released", inactivityReleased: "Released due to account inactivity", locked: "Locked", opens: "Opens", localTimeUnavailable: "Local time unavailable",
     inboxEmpty: "No Cannot Open Until™ Moments are available to you.",
     receivedMoment: "Received Cannot Open Until™ Moment", receivedDescription: "View a Cannot Open Until™ Moment shared with you.",
     receivedMoments: "Received Moments", lockedTitle: "Locked until release", lockedDescription: "This Moment will be available when it is released. The sender may also release it earlier.",
@@ -65,7 +65,7 @@ export const cannotOpenUntilMessages: Record<Language, Messages> = {
     claimSent: "Se envió tu solicitud. El propietario del momento debe confirmar tu identidad antes de concederte acceso.",
     inboxTitle: "Momentos Cannot Open Until™ recibidos", inboxDescription: "Consulta los momentos Cannot Open Until™ compartidos contigo.",
     sharedMoments: "Momentos compartidos", inboxIntro: "Los momentos compartidos contigo aparecen aquí. Su contenido permanece privado hasta que se libera.",
-    from: (name) => `De ${name}`, inboxReleased: "Liberado", locked: "Bloqueado", opens: "Se abre", localTimeUnavailable: "Hora local no disponible",
+    from: (name) => `De ${name}`, inboxReleased: "Liberado", inactivityReleased: "Liberado por inactividad de la cuenta", locked: "Bloqueado", opens: "Se abre", localTimeUnavailable: "Hora local no disponible",
     inboxEmpty: "No tienes momentos Cannot Open Until™ disponibles.",
     receivedMoment: "Momento Cannot Open Until™ recibido", receivedDescription: "Consulta un momento Cannot Open Until™ compartido contigo.",
     receivedMoments: "Momentos recibidos", lockedTitle: "Bloqueado hasta su liberación", lockedDescription: "Este momento estará disponible cuando se libere. El remitente también puede liberarlo antes.",

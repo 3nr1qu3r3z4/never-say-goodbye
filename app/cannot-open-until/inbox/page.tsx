@@ -30,7 +30,7 @@ export default async function TimeCapsuleInboxPage() {
         <li key={moment.id} className={`rounded-2xl border ${restrictedMomentBorder} bg-white/[0.03] p-5`}>
           <Link href={`/cannot-open-until/inbox/${encodeURIComponent(moment.id)}`} prefetch={false} className="break-words font-semibold text-[color:var(--nsg-accent-light)] hover:underline">{moment.title}</Link>
           <p className="mt-2 text-sm text-slate-300">{m.from(moment.sender)}</p>
-          <p className="mt-1 text-sm text-slate-400">{moment.released ? m.inboxReleased : m.locked} · {m.opens}: {user.timeZone ? formatTimeCapsuleInstant(moment.unlockAt, user.timeZone, user.preferredLanguage) ?? m.localTimeUnavailable : m.localTimeUnavailable}</p>
+          <p className="mt-1 text-sm text-slate-400">{moment.released ? moment.releasedByInactivity ? m.inactivityReleased : m.inboxReleased : m.locked} · {m.opens}: {user.timeZone ? formatTimeCapsuleInstant(moment.unlockAt, user.timeZone, user.preferredLanguage) ?? m.localTimeUnavailable : m.localTimeUnavailable}</p>
         </li>)}</ul> : <p className="mt-8 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-sm text-slate-400">{m.inboxEmpty}</p>}
     </div>
   </main>;

@@ -615,7 +615,20 @@ content. Playback depends on browser codec support. Older filename-only audio
 selections must be uploaded again; published moments cannot currently be edited.
 Cannot Open Until™ supports scheduled opening and Future Moment Maker recipients
 behind its disabled-by-default rollout flag. Eligible new deliveries appear as
-recipient-only in-app activity; email notifications are not sent.
+recipient-only in-app activity; ordinary delivery emails are not sent.
+
+### Inactivity Release Protection
+
+After applying `db/migrations/066_inactivity_release.sql` to the same database
+used by the application, set `INACTIVITY_RELEASE_ENABLED=true` to enable the
+per-message controls, verified account email changes, and daily worker. The
+worker requires `CRON_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM` (or
+`RECOVERY_FROM_EMAIL`), and `APP_URL`. Existing Cannot Open Until access flags
+continue to apply. Reminders are attempted at seven and one days before a
+deadline; daily scheduling may make an attempt or release late. Failed reminder
+delivery does not prevent release. Archived messages and inactive accounts
+pause the countdown. Successful logins continue to be recorded when the feature
+flag is off, provided the migration remains installed.
 
 ### Account local time for Cannot Open Until™
 
