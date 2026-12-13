@@ -20,6 +20,7 @@ function loadModule(relativePath, dependencies = {}) {
   const exports = {};
   vm.runInNewContext(compiled, {
     exports,
+    process: { env: {} },
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -63,6 +64,7 @@ function loadPage(requireUser, sql, language = "en") {
     "@/lib/email-preferences": options,
     "@/lib/locales/email-preferences": messages,
     "@/lib/request-language": { getRequestLanguage: async () => language },
+    "./account-email-form": { default: () => null },
   });
 }
 
