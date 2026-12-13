@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
+import { defaultLegacyTreeName } from "@/lib/locales/legacy-tree";
 
 export type AddFamilyMemberState = {
   error?: string;
@@ -44,7 +45,7 @@ export async function createLegacyTree(): Promise<void> {
   const sql = getSql();
   const treeId = randomUUID();
   const now = new Date().toISOString();
-  const treeName = user.displayName ? `${user.displayName}'s Legacy Tree™` : "My Legacy Tree™";
+  const treeName = defaultLegacyTreeName(user.displayName, user.preferredLanguage);
   await sql.transaction([
     sql`SELECT pg_advisory_xact_lock(hashtext('legacy-tree-create'), hashtext(${user.id}))`,
     sql`
@@ -196,7 +197,7 @@ export async function addFamilyMember(
         await insert;
       }
     } catch (error) {
-      const quotaError = membershipQuotaError(error);
+      const quotaError = membershipQuotaError(error, user.preferredLanguage);
       if (quotaError) return { error: quotaError };
       throw error;
     }

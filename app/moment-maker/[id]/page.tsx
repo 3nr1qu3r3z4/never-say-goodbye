@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { getGuestLanguage, getRequestLanguage } from "@/lib/request-language";
 import { getSql } from "@/lib/db";
 import { momentBorderClassName } from "@/lib/moment-card-style";
 import { getPublicProfileSharedMoments } from "@/lib/moment-access";
@@ -12,12 +13,15 @@ import { frequentVisitsEnabled } from "@/lib/frequent-visits";
 import type { ConnectionStatus } from "@/app/actions/connected-lives";
 import VisitTracker from "./visit-tracker";
 import MomentCard from "@/app/moments/moment-card";
+import { profilePreviewMessages } from "@/lib/locales/profile-preview";
 
 export const instant = false;
 
-export const metadata: Metadata = {
-  title: "Moment Maker Profile | Never Say Goodbye",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const m = profilePreviewMessages[await getRequestLanguage()];
+  const title = `${m.publicTitle} | Never Say Goodbye`;
+  return { title, description: m.publicDescription, openGraph: { title, description: m.publicDescription }, twitter: { title, description: m.publicDescription } };
+}
 
 type Profile = {
   id: string;
@@ -51,6 +55,8 @@ export default async function MomentMakerProfilePage({
 }) {
   const { id } = await params;
   const currentUser = await getCurrentUser();
+  const language = currentUser ? currentUser.preferredLanguage : await getGuestLanguage();
+  const m = profilePreviewMessages[language];
   const sql = getSql();
   const [profileRows] = await Promise.all([
     sql`
@@ -138,13 +144,13 @@ export default async function MomentMakerProfilePage({
       )}
       <section className="px-4 pt-4 sm:px-8 sm:pt-8">
         <figure
-          aria-label={`Moment Maker profile for ${profile.displayName}`}
+          aria-label={m.portraitArea(profile.displayName)}
           className="relative mx-auto flex aspect-square w-full max-w-[42rem] items-end overflow-hidden rounded-[1.75rem] border border-[color:var(--nsg-accent)]/25 bg-gradient-to-br from-[#344255] via-[#172437] to-[#101827] shadow-2xl shadow-black/30 sm:rounded-[2rem]"
         >
           {profile.publicProfilePhoto && profile.profilePhoto && (
             <Image
               src={profile.profilePhoto}
-              alt={`${profile.displayName} profile`}
+              alt={m.portrait(profile.displayName)}
               fill
               unoptimized
               sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 736px) calc(100vw - 4rem), 672px"
@@ -160,7 +166,7 @@ export default async function MomentMakerProfilePage({
             className="absolute inset-0 bg-gradient-to-t from-[color:var(--nsg-background)] via-transparent to-[color:var(--nsg-background)]/10"
           />
           <span className="absolute bottom-5 left-5 text-[0.65rem] font-medium uppercase tracking-[0.24em] text-[color:var(--nsg-accent-light)]/80 sm:bottom-8 sm:left-8">
-            My Moments
+            {m.moments}
           </span>
         </figure>
 
@@ -180,7 +186,7 @@ export default async function MomentMakerProfilePage({
               ))}
             </p>
           )}
-          <ProfileLocations birthplace={profile.birthplace} location={profile.location} />
+          <ProfileLocations birthplace={profile.birthplace} location={profile.location} bornLabel={m.born} livesLabel={m.lives} />
           {profile.publicProfileBio && profile.bio && (
             <p className="mx-auto mt-6 max-w-2xl whitespace-pre-wrap leading-7 text-slate-300">
               {profile.bio}
@@ -190,6 +196,7 @@ export default async function MomentMakerProfilePage({
             <ConnectionRequestButton
               profileUserId={profile.id}
               initialStatus={connectionStatus}
+              language={language}
             />
           )}
           {isOwnProfile && (
@@ -197,7 +204,7 @@ export default async function MomentMakerProfilePage({
               href="/my-profile"
               className="mt-8 inline-flex min-h-12 items-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 font-semibold text-[color:var(--nsg-accent-light)] transition hover:bg-[color:var(--nsg-accent)]/10"
             >
-              Edit My Profile
+              {m.editProfile}
             </Link>
           )}
         </div>
@@ -207,10 +214,10 @@ export default async function MomentMakerProfilePage({
         <section className="border-y border-[color:var(--nsg-border)]/10 bg-slate-950/30 px-6 py-14 sm:px-8 sm:py-16">
           <div className="mx-auto max-w-6xl">
             <h2 className="font-serif text-3xl text-white sm:text-4xl">
-              Shared Moments
+              {m.shared}
             </h2>
             <ul className="mt-6 grid gap-3 lg:grid-cols-2">
-              {sharedMoments.map((moment) => <MomentCard key={moment.id} moment={moment} />)}
+              {sharedMoments.map((moment) => <MomentCard key={moment.id} moment={moment} language={language} />)}
             </ul>
           </div>
         </section>
@@ -220,7 +227,7 @@ export default async function MomentMakerProfilePage({
         <section className="px-6 py-14 sm:px-8 sm:py-16">
           <div className="mx-auto max-w-6xl">
             <h2 className="font-serif text-3xl text-white sm:text-4xl">
-              Personal Moments
+              {m.personal}
             </h2>
             <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {personalMoments.map((moment) => (

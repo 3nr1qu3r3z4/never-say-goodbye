@@ -60,6 +60,7 @@ export type TimeCapsuleListing = {
   releaseTimezone: string;
   unlockAt: string;
   released: boolean;
+  releasedByInactivity?: boolean;
 };
 
 async function findReceivedTimeCapsules(viewerId: string, momentId: string | null): Promise<TimeCapsuleListing[]> {
@@ -84,7 +85,18 @@ async function findReceivedTimeCapsules(viewerId: string, momentId: string | nul
     ORDER BY s.unlock_at, m.id
   `,
   ], { isolationLevel: "ReadCommitted" });
-  return moments as TimeCapsuleListing[];
+  const listings = moments as TimeCapsuleListing[];
+  if (process.env.INACTIVITY_RELEASE_ENABLED !== "true" || !listings.length) return listings;
+  const releases = await sql`
+    SELECT p.moment_id AS id FROM cannot_open_until_inactivity p
+    JOIN cannot_open_until_settings s ON s.moment_id = p.moment_id
+    JOIN moments m ON m.id = p.moment_id
+    WHERE p.released_at IS NOT NULL AND s.recipient_user_id = ${viewerId}
+      AND s.status = 'active' AND m.archived_at IS NULL
+      AND (${momentId}::text IS NULL OR p.moment_id = ${momentId})
+  ` as { id: string }[];
+  const releasedIds = new Set(releases.map((release) => release.id));
+  return listings.map((listing) => ({ ...listing, releasedByInactivity: releasedIds.has(listing.id) }));
 }
 
 export async function getReceivedTimeCapsules(viewerId: string): Promise<TimeCapsuleListing[]> {

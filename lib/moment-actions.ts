@@ -568,7 +568,7 @@ export async function publishMoment(
   try {
     results = await sql.transaction(statements);
   } catch (error) {
-    const quotaError = membershipQuotaError(error);
+    const quotaError = membershipQuotaError(error, user.preferredLanguage);
     if (quotaError) return { error: quotaError };
     if (error && typeof error === "object" && "code" in error && error.code === "P0001" &&
         "message" in error && error.message === "NSG_MEMBERSHIP_FAMILY_ONLY") {

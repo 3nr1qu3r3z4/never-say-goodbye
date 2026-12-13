@@ -3,6 +3,9 @@ import Image from "next/image";
 import { Fragment } from "react";
 import { createLegacyTree } from "@/app/actions/family-tree";
 import { getCurrentUser } from "@/lib/auth";
+import { getGuestLanguage } from "@/lib/request-language";
+import type { Language } from "@/lib/language";
+import { legacyTreeSectionTitle, legacyTreeTemplate, legacyTreeText } from "@/lib/locales/legacy-tree";
 import { getSql } from "@/lib/db";
 import { groupTreeGeneration, orderTreePeople, positionRelationship, treeReferenceKey } from "@/lib/tree-positioning";
 import FamilyMemberForm from "./family-member-form";
@@ -55,40 +58,47 @@ const cardClassName =
 const buttonClassName =
   "inline-flex min-h-12 min-w-0 max-w-full items-center justify-center break-words rounded-full border border-[color:var(--nsg-accent)]/60 px-6 py-3 text-center text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:border-[color:var(--nsg-accent)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]";
 
-function EmptyLegacyTree({ signedIn }: { signedIn: boolean }) {
+function readableDate(value: string, language: Language) {
+  if (language !== "es") return value;
+  return new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeZone: "UTC" })
+    .format(new Date(`${value}T00:00:00Z`));
+}
+
+function EmptyLegacyTree({ signedIn, language }: { signedIn: boolean; language: Language }) {
+  const text = (value: string) => legacyTreeText(language, value);
   return (
     <div className="mx-auto max-w-6xl px-4 pb-20 sm:px-8">
       <section className={`${cardClassName} mx-auto max-w-3xl border-[color:var(--nsg-accent)]/25 text-center`}>
         <h2 className="font-serif text-2xl text-white sm:text-3xl">
-          Your Legacy Tree is waiting to be built.
+          {text("Your Legacy Tree is waiting to be built.")}
         </h2>
         <p className="mt-4 leading-7 text-slate-400">
-          Connect family members, add Future Moment Makers™, and preserve family history.
+          {text("Connect family members, add Future Moment Makers™, and preserve family history.")}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           {signedIn ? (
             <form action={createLegacyTree}>
-              <button type="submit" className={buttonClassName}>Create My Legacy Tree</button>
+              <button type="submit" className={buttonClassName}>{text("Create My Legacy Tree")}</button>
             </form>
           ) : (
-            <Link href="/signup" className={buttonClassName}>Create My Legacy Tree</Link>
+            <Link href="/signup" className={buttonClassName}>{text("Create My Legacy Tree")}</Link>
           )}
           <Link href={signedIn ? "/connected-lives" : "/login"} className={buttonClassName}>
-            Connect Family
+            {text("Connect Family")}
           </Link>
         </div>
       </section>
       <section aria-labelledby="tree-showcase-heading" className="mt-16">
         <h2 id="tree-showcase-heading" className="text-center font-serif text-3xl text-white sm:text-4xl">
-          See What&apos;s Possible
+          {text("See What's Possible")}
         </h2>
-        <p className="mt-3 text-center text-sm text-slate-400">A fictional family example</p>
+        <p className="mt-3 text-center text-sm text-slate-400">{text("A fictional family example")}</p>
         <div className="mt-8 grid gap-6 lg:grid-cols-2">
           <figure className={`${cardClassName} flex flex-col`}>
-            <h3 className="font-serif text-xl text-white">Build Your Legacy Tree</h3>
+            <h3 className="font-serif text-xl text-white">{text("Build Your Legacy Tree")}</h3>
             <div
               role="img"
-              aria-label="Example tree showing Alex Rivera's parents, household, and children across three generations."
+              aria-label={text("Example tree showing Alex Rivera's parents, household, and children across three generations.")}
               className="mt-5 rounded-2xl border border-[color:var(--nsg-accent)]/25 bg-slate-950/30 p-3 sm:p-5"
             >
               <div aria-hidden="true" className="mx-auto max-w-sm text-center">
@@ -99,13 +109,13 @@ function EmptyLegacyTree({ signedIn }: { signedIn: boolean }) {
                 ].map((generation, index) => (
                   <div key={generation.label}>
                     {index > 0 && <div className="mx-auto h-4 w-px bg-[color:var(--nsg-accent)]/40" />}
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">{generation.label}</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">{text(generation.label)}</p>
                     <div className="relative mt-2 grid grid-cols-2 gap-2">
                       {index === 1 && <span className="absolute left-1/2 top-1/2 h-px w-2 -translate-x-1/2 bg-[color:var(--nsg-accent)]/40" />}
                       {generation.people.map((person) => (
                         <div key={person.name} className="min-w-0 rounded-xl border border-[color:var(--nsg-border)]/15 bg-white/[0.03] px-2 py-3">
                           <p className="break-words font-serif text-sm text-white sm:text-base">{person.name}</p>
-                          <p className="mt-1 text-xs text-slate-400">{person.detail}</p>
+                          <p className="mt-1 text-xs text-slate-400">{text(person.detail)}</p>
                         </div>
                       ))}
                     </div>
@@ -114,22 +124,22 @@ function EmptyLegacyTree({ signedIn }: { signedIn: boolean }) {
               </div>
             </div>
             <figcaption className="mt-5 leading-7 text-slate-400">
-              Connect generations, preserve family history, and watch your family tree grow over time.
+              {text("Connect generations, preserve family history, and watch your family tree grow over time.")}
             </figcaption>
           </figure>
           <figure className={`${cardClassName} flex flex-col`}>
-            <h3 className="font-serif text-xl text-white">Export Your Family Tree PDF</h3>
-            <a href="/images/legacy-tree-pdf-preview.png" className="mt-5 block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]" aria-label="View a larger image of the sample family tree PDF">
+            <h3 className="font-serif text-xl text-white">{text("Export Your Family Tree PDF")}</h3>
+            <a href="/images/legacy-tree-pdf-preview.png" className="mt-5 block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]" aria-label={text("View a larger image of the sample family tree PDF")}>
               <Image
                 src="/images/legacy-tree-pdf-preview.png"
-                alt="Sample Rivera family PDF keepsake showing parents, household, and children."
+                alt={text("Sample Rivera family PDF keepsake showing parents, household, and children.")}
                 width={1057}
                 height={817}
                 className="h-auto w-full rounded-xl"
               />
             </a>
             <figcaption className="mt-5 leading-7 text-slate-400">
-              Create a printable keepsake for family reunions, genealogy projects, memorials, and future generations.
+              {text("Create a printable keepsake for family reunions, genealogy projects, memorials, and future generations.")}
             </figcaption>
           </figure>
         </div>
@@ -140,11 +150,12 @@ function EmptyLegacyTree({ signedIn }: { signedIn: boolean }) {
 
 export default async function FamilyMembers() {
   const user = await getCurrentUser();
-  if (!user) return <EmptyLegacyTree signedIn={false} />;
-  return <FamilyMembersForUser userId={user.id} />;
+  if (!user) return <EmptyLegacyTree signedIn={false} language={await getGuestLanguage()} />;
+  return <FamilyMembersForUser userId={user.id} language={user.preferredLanguage} />;
 }
 
-async function FamilyMembersForUser({ userId }: { userId: string }) {
+async function FamilyMembersForUser({ userId, language }: { userId: string; language: Language }) {
+  const text = (value: string) => legacyTreeText(language, value);
   const sql = getSql();
   const [trees, members, futureMakers, placeholders, linkedMoments] =
     await sql.transaction([
@@ -211,7 +222,7 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
     ]);
 
   const treeRows = trees as FamilyTree[];
-  if (!treeRows.length) return <EmptyLegacyTree signedIn />;
+  if (!treeRows.length) return <EmptyLegacyTree signedIn language={language} />;
 
   const memberRows = members as TreeMember[];
   const futureRows = futureMakers as FutureMomentMaker[];
@@ -245,13 +256,13 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
     <div className="mx-auto max-w-6xl space-y-12 px-4 pb-20 sm:px-8">
       {!treeRows.some((tree) => tree.ownerId === userId) && (
         <form action={createLegacyTree}>
-          <button type="submit" className={buttonClassName}>Create My Legacy Tree</button>
+          <button type="submit" className={buttonClassName}>{text("Create My Legacy Tree")}</button>
         </form>
       )}
       <div id="tree-map" className="scroll-mt-6 space-y-12">
         {treeRows.length > 1 && (
-          <nav aria-label="Choose a tree to view">
-            <p className="text-sm font-semibold text-slate-300">Choose a tree to view</p>
+          <nav aria-label={text("Choose a tree to view")}>
+            <p className="text-sm font-semibold text-slate-300">{text("Choose a tree to view")}</p>
             <ul className="mt-3 flex flex-wrap gap-3">
               {treeRows.map((tree) => (
                 <li key={tree.id} className="min-w-0 max-w-full">
@@ -312,9 +323,9 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
           ];
           return (
             <section key={tree.id} id={`legacy-tree-item-${tree.id}`} aria-label={tree.name} className="scroll-mt-6">
-              <nav aria-label={`${tree.name} actions`} className="flex w-fit max-w-full flex-col gap-3">
-                <a href="#family-members" className={`${buttonClassName} w-full`}>Add Family Member</a>
-                <PrintTreeButton treeId={tree.id} className={`${buttonClassName} w-full`} />
+              <nav aria-label={legacyTreeTemplate(language, "{name} actions", { name: tree.name })} className="flex w-fit max-w-full flex-col gap-3">
+                <a href="#family-members" className={`${buttonClassName} w-full`}>{text("Add Family Member")}</a>
+                <PrintTreeButton treeId={tree.id} className={`${buttonClassName} w-full`} language={language} />
               </nav>
               <div className="mx-auto mt-6 max-w-lg rounded-2xl border border-[color:var(--nsg-accent)]/50 bg-[color:var(--nsg-accent)]/[0.08] px-5 py-5 text-center">
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--nsg-accent-light)]">Legacy Tree™</p>
@@ -322,7 +333,7 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
               </div>
               <div aria-hidden="true" className="mx-auto h-8 w-px bg-[color:var(--nsg-accent)]/50" />
               <div className="rounded-3xl border border-[color:var(--nsg-accent)]/25 bg-slate-950/20 p-4 sm:p-6">
-                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Family generations">
+                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={text("Family generations")}>
                   <div className="w-max min-w-full">
                     {layout.generations.map(({ generation, members }, index) => {
                       const { ownerGroup, relativeGroups } = groupTreeGeneration(generation, members);
@@ -333,7 +344,7 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
                           ).map(([key, group]) => (
                             <div key={key}>
                               <h3 className="text-center text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
-                                {group.reference ? `${namesByPerson.get(group.reference) ?? "Family member"}'s` : `${tree.ownerName}'s`} {group.label}
+                                {legacyTreeSectionTitle(language, `${group.reference ? namesByPerson.get(group.reference) ?? text("Family member") : tree.ownerName}'s ${group.label}`)}
                               </h3>
                               <ul className="mt-3 flex w-max gap-3">
                                 {group.people.map((person) => renderPerson(person, false))}
@@ -345,7 +356,7 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
                       const renderOwnerGroup = () => ownerGroup.length > 0 && (
                           <>
                             <h3 className={`${generation === -1 && hasHouseholdConnector ? "" : "mt-4 "}text-center text-xs font-semibold uppercase tracking-[0.12em] text-slate-400`}>
-                              {generation === 0 ? "Your household" : generation === -1 ? "Children" : "Grandchildren"}
+                              {text(generation === 0 ? "Your household" : generation === -1 ? "Children" : "Grandchildren")}
                             </h3>
                             {generation === -1 && hasHouseholdConnector && <div aria-hidden="true" className="mx-auto h-3 w-px bg-[color:var(--nsg-accent)]/40" />}
                             <ul className={`mx-auto ${generation === -1 && hasHouseholdConnector ? "" : "mt-3 "}flex w-max gap-3`}>
@@ -391,28 +402,28 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
                 </div>
                 {layout.unpositioned.length > 0 && (
                   <div className="mt-8">
-                    <h3 className="text-center text-sm font-semibold text-slate-300">Relationships to review</h3>
-                    <p className="mt-2 text-center text-sm text-slate-400">These labels could not be positioned confidently. Everyone remains visible here.</p>
+                    <h3 className="text-center text-sm font-semibold text-slate-300">{text("Relationships to review")}</h3>
+                    <p className="mt-2 text-center text-sm text-slate-400">{text("These labels could not be positioned confidently. Everyone remains visible here.")}</p>
                     <ul className="mt-3 flex flex-wrap justify-center gap-3">
                       {layout.unpositioned.map((person) => renderPerson(person, true))}
                     </ul>
                   </div>
                 )}
                 {treeMembers.every((member) => member.id === userId) && !treeFutureMakers.length && !treePlaceholders.length && (
-                  <p className="mt-4 text-sm text-slate-400">Add family members to begin building this tree.</p>
+                  <p className="mt-4 text-sm text-slate-400">{text("Add family members to begin building this tree.")}</p>
                 )}
               </div>
-              <TreeMilestonesPanel treeId={tree.id} userId={userId} people={people} isAdmin={isAdmin} allowAdmin={ownMembership?.allowAdmin ?? false} />
+              <TreeMilestonesPanel treeId={tree.id} userId={userId} people={people} isAdmin={isAdmin} allowAdmin={ownMembership?.allowAdmin ?? false} language={language} />
             </section>
           );
 
           function renderPerson(person: (typeof layout.generations)[number]["members"][number], needsReview: boolean) {
             const autoNotice = !person.isOwner && !needsReview && (
-              <p className="mt-1 text-xs text-slate-400">Auto Placed</p>
+              <p className="mt-1 text-xs text-slate-400">{text("Auto Placed")}</p>
             );
             const reviewNotice = !person.isOwner && needsReview && (
               <p className="mt-3 text-xs leading-5 text-slate-400">
-                Relationship needs review.
+                {text("Relationship needs review.")}
               </p>
             );
             if (person.kind === "member") {
@@ -420,15 +431,15 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
               return (
                     <li key={`member-${member.treeId}-${member.id}`} className={`${cardClassName} w-40 shrink-0 sm:w-56`}>
                       <span className="inline-flex rounded-full border border-[color:var(--nsg-border)]/15 px-3 py-1 text-xs font-semibold text-slate-300">
-                        Moment Maker™
+                        {text("Moment Maker™")}
                       </span>
                       <p className="mt-3 font-serif text-lg text-white">{member.displayName}</p>
                       <p className="mt-1 text-sm text-slate-400">
-                        {person.isOwner ? (member.id === userId ? "Tree owner · You" : "Tree owner") : member.id === userId ? `You · ${member.relationship || "Family Member"}` : member.relationship || "Family Member"}
+                        {person.isOwner ? (member.id === userId ? text("Tree owner · You") : text("Tree owner")) : member.id === userId ? `${text("You")} · ${text(member.relationship || "Family Member")}` : text(member.relationship || "Family Member")}
                       </p>
                       {autoNotice}
                       {reviewNotice}
-                      {(member.id === userId || (isAdmin && member.allowAdmin)) && <FamilyDateLink treeId={tree.id} type="user" id={member.id} name={member.displayName} />}
+                      {(member.id === userId || (isAdmin && member.allowAdmin)) && <FamilyDateLink treeId={tree.id} type="user" id={member.id} name={member.displayName} language={language} />}
                     </li>
               );
             }
@@ -440,13 +451,13 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
                         Future Moment Maker™
                       </span>
                       <p className="mt-3 font-serif text-lg text-white">{member.name}</p>
-                      <p className="mt-1 text-sm text-slate-400">{member.relationship}</p>
+                      <p className="mt-1 text-sm text-slate-400">{text(member.relationship)}</p>
                       {autoNotice}
                       <p className="mt-2 text-xs text-[color:var(--nsg-accent-light)]">
-                        {member.status === "claimed" ? "Claimed" : "Awaiting Claim"}
+                        {text(member.status === "claimed" ? "Claimed" : "Awaiting Claim")}
                       </p>
                       {reviewNotice}
-                      {isAdmin && <FamilyDateLink treeId={tree.id} type="future" id={member.id} name={member.name} />}
+                      {isAdmin && <FamilyDateLink treeId={tree.id} type="future" id={member.id} name={member.name} language={language} />}
                     </li>
               );
             }
@@ -454,23 +465,23 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
             return (
                     <li key={`placeholder-${member.id}`} id={member.isHonored ? `honored-life-${member.id}` : undefined} className={`${cardClassName} w-40 shrink-0 scroll-mt-6 sm:w-56`}>
                       <span className="inline-flex rounded-full border border-[color:var(--nsg-accent)]/30 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">
-                        {member.isHonored ? "🕊 Honored Life™" : "Family Placeholder"}
+                        {member.isHonored ? "🕊 Honored Life™" : text("Family Placeholder")}
                       </span>
                       {member.isHonored && member.profilePhoto && (
                         <Image src={member.profilePhoto} alt="" width={96} height={96} unoptimized className="mt-4 h-24 w-24 rounded-full object-cover" />
                       )}
                       <p className="mt-3 font-serif text-lg text-white">{member.name}</p>
                       <p className="mt-1 text-sm text-slate-300">
-                        {member.relationship}
+                        {text(member.relationship)}
                         {member.birthYear || member.deathYear
                           ? ` · ${member.birthYear ?? "?"}–${member.deathYear ?? "?"}` : ""}
                       </p>
                       {autoNotice}
                       {member.isHonored && (member.birthDate || member.passingDate) && (
                         <p className="mt-2 text-sm text-slate-400">
-                          {member.birthDate && `Born: ${member.birthDate}`}
+                          {member.birthDate && `${text("Born:")} ${readableDate(member.birthDate, language)}`}
                           {member.birthDate && member.passingDate && " · "}
-                          {member.passingDate && `Passed: ${member.passingDate}`}
+                          {member.passingDate && `${text("Passed:")} ${readableDate(member.passingDate, language)}`}
                         </p>
                       )}
                       {member.isHonored && member.shortStory && (
@@ -481,24 +492,24 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
                       )}
                       {(momentsByPlaceholder.get(member.id)?.length ?? 0) > 0 && (
                         <div className="mt-4 border-t border-[color:var(--nsg-border)]/10 pt-4">
-                          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Your linked moments</p>
+                          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{text("Your linked moments")}</p>
                           <ul className="mt-2 space-y-3">
                             {momentsByPlaceholder.get(member.id)?.map((moment) => (
                               <li key={moment.id}>
                                 <p className="font-serif text-sm text-white">{moment.title}</p>
                                 {moment.story && <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm leading-5 text-slate-400">{moment.story}</p>}
                                 {moment.writtenMessage && <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm leading-5 text-slate-400">{moment.writtenMessage}</p>}
-                                {moment.restricted && <p className="mt-1 text-xs text-slate-400">Protected or scheduled content is not shown here.</p>}
+                                {moment.restricted && <p className="mt-1 text-xs text-slate-400">{text("Protected or scheduled content is not shown here.")}</p>}
                               </li>
                             ))}
                           </ul>
                         </div>
                       )}
                       <Link href="/create-moment" className="mt-2 inline-block text-xs font-medium text-[color:var(--nsg-accent-light)] underline decoration-[color:var(--nsg-accent)]/40 underline-offset-4 hover:text-white">
-                        Create a moment
+                        {text("Create a moment")}
                       </Link>
                       {reviewNotice}
-                      {isAdmin && <FamilyDateLink treeId={tree.id} type="placeholder" id={member.id} name={member.name} />}
+                      {isAdmin && <FamilyDateLink treeId={tree.id} type="placeholder" id={member.id} name={member.name} language={language} />}
                     </li>
             );
           }
@@ -506,9 +517,9 @@ async function FamilyMembersForUser({ userId }: { userId: string }) {
       </div>
 
       <section id="family-members" aria-labelledby="family-members-heading">
-        <h2 id="family-members-heading" className="font-serif text-2xl text-white sm:text-3xl">Add Family Member</h2>
+        <h2 id="family-members-heading" className="font-serif text-2xl text-white sm:text-3xl">{text("Add Family Member")}</h2>
         <div className={`${cardClassName} mt-5 border-[color:var(--nsg-accent)]/25`}>
-          <FamilyMemberForm trees={treeOptions} userId={userId} />
+          <FamilyMemberForm trees={treeOptions} userId={userId} language={language} />
         </div>
       </section>
     </div>

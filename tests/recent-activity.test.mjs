@@ -21,6 +21,8 @@ function load(file, dependencies = {}) {
   return exports;
 }
 
+const dashboardLocale = load("lib/locales/dashboard.ts");
+
 test("activity timestamps show relative and account-local dates", () => {
   const { formatActivityTime } = load("lib/activity-time.ts");
   const now = Date.parse("2026-11-27T20:14:00Z");
@@ -29,6 +31,9 @@ test("activity timestamps show relative and account-local dates", () => {
   assert.equal(formatActivityTime("2026-11-19T20:21:00Z", "America/New_York", now), "Nov 19, 2026 · 3:21 PM");
   assert.equal(formatActivityTime("2026-11-27T19:14:00Z", "UTC", Date.parse("2026-11-30T16:52:00Z")), "Nov 27, 2026 · 7:14 PM");
   assert.equal(formatActivityTime("invalid", "UTC", now), "Date unavailable");
+  assert.equal(formatActivityTime("2026-11-27T20:12:00Z", "UTC", now, "es"), "hace 2 minutos");
+  assert.equal(formatActivityTime("invalid", "UTC", now, "es"), "Fecha no disponible");
+  assert.match(formatActivityTime("2026-11-19T20:21:00Z", "America/New_York", now, "es"), /19 nov 2026.*15:21/);
 });
 
 test("clear reports failure and refreshes only after success", async () => {
@@ -46,18 +51,23 @@ test("clear reports failure and refreshes only after success", async () => {
     "@/app/actions/recent-activity": { clearRecentActivity: async () => {
       if (reject) throw new Error("database unavailable");
     } },
+    "@/lib/locales/dashboard": dashboardLocale,
   }).default;
   const items = [{ id: "moment-one", createdAt: "2026-01-01T00:00:00Z" }];
-  component({ items }).props.children[0].props.onClick();
+  component({ items, language: "en" }).props.children[0].props.onClick();
   await operation;
   assert.equal(refreshes, 0);
-  assert.match(component({ items }).props.children[1].props.children, /Could not clear/);
+  assert.match(component({ items, language: "en" }).props.children[1].props.children, /Could not clear/);
   reject = false;
-  component({ items }).props.children[0].props.onClick();
+  component({ items, language: "en" }).props.children[0].props.onClick();
   await operation;
   assert.equal(refreshes, 1);
   assert.equal(error, "");
-  assert.equal(component({ items: [] }).props.children[0].props.disabled, true);
+  assert.equal(component({ items: [], language: "en" }).props.children[0].props.disabled, true);
+  reject = true;
+  component({ items, language: "es" }).props.children[0].props.onClick();
+  await operation;
+  assert.match(component({ items, language: "es" }).props.children[1].props.children, /No se pudo borrar/);
 });
 
 test("clear acknowledges only the submitted activity for the viewer", {
@@ -93,7 +103,7 @@ test("clear acknowledges only the submitted activity for the viewer", {
     };
     sql.transaction = (queries) => Promise.all(queries);
     const dashboard = load("lib/account-data.ts", {
-      "server-only": {}, "@/lib/db": { getSql: () => sql },
+      "server-only": {}, "@/lib/db": { getSql: () => sql }, "@/lib/locales/dashboard": dashboardLocale,
     });
     let user = { id: "owner" };
     let revalidations = 0;
@@ -102,11 +112,16 @@ test("clear acknowledges only the submitted activity for the viewer", {
       "@/lib/auth": { requireUser: async () => { if (!user) throw new Error("Not authenticated"); return user; } },
       "@/lib/db": { getSql: () => sql },
     });
-    const get = async (id) => (await dashboard.getDashboardData({ id })).recentActivity;
+    const get = async (id, preferredLanguage = "en") => (await dashboard.getDashboardData({ id, preferredLanguage })).recentActivity;
     const visible = await get("owner");
     assert.deepEqual(Array.from(visible, (item) => item.id),
       ["connection-connection", "moment-m6", "moment-m5", "moment-m4", "moment-m3"]);
     assert.equal(Date.parse(visible[0].createdAt), Date.parse("2026-01-07T00:00:00Z"));
+    const spanish = await get("owner", "es");
+    assert.equal(spanish[0].action, "Conectado");
+    assert.equal(spanish[0].detail, "recipient a Connected Lives™");
+    assert.equal(spanish[1].action, "Creado");
+    assert.equal(spanish[1].detail, "Moment 6");
     assert.equal((await get("recipient"))[0].id, "connection-connection");
 
     await db.exec(`INSERT INTO moments (id, user_id, kind, title, created_at, updated_at)

@@ -12,7 +12,15 @@ import ts from "typescript";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-function loadProfilePage(sql) {
+function loadResource(relativePath) {
+  const source = fs.readFileSync(path.join(root, relativePath), "utf8");
+  const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const exports = {};
+  vm.runInNewContext(compiled, { exports });
+  return exports;
+}
+
+function loadProfilePage(sql, language = "en") {
   const source = fs.readFileSync(path.join(root, "app", "my-profile", "page.tsx"), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -20,12 +28,15 @@ function loadProfilePage(sql) {
   const dependencies = {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children }) => React.createElement("a", null, children) },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner", displayName: "Owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", displayName: "Owner", preferredLanguage: language }) },
     "@/lib/db": { getSql: () => sql },
     "@/lib/successor": { canManageSuccessor: async () => false },
     "@/lib/entitlements": { getEntitlements: async () => { throw new Error("Unexpected entitlement lookup"); } },
     "@/lib/site-themes": { siteThemes: [{ id: "classic" }] },
     "@/lib/translations": { getTranslations: () => ({ languageSettings: {} }) },
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+    "@/lib/locales/metadata": loadResource("lib/locales/metadata.ts"),
+    "@/lib/locales/my-profile": loadResource("lib/locales/my-profile.ts"),
     "../language-settings": { default: () => null },
     "./profile-editor": { default: () => null },
     "./appearance": { default: () => null },
@@ -39,7 +50,7 @@ function loadProfilePage(sql) {
       return dependencies[name];
     },
   });
-  return exports.default;
+  return exports;
 }
 
 test("owner profile displays the stored account status without transition controls", async () => {
@@ -54,12 +65,24 @@ test("owner profile displays the stored account status without transition contro
       calls.push({ text: strings.join("?"), values });
       return [{ accountStatus: status, displayName: "Owner" }];
     });
-    const html = renderToStaticMarkup(await page());
+    const html = renderToStaticMarkup(await page.default());
     assert.match(html, new RegExp(`Account status:.*${label}`));
     assert.doesNotMatch(html, /<button|<form/);
     assert.match(calls[0].text, /u\.account_status AS "accountStatus"/);
     assert.equal(calls[0].values[0], "owner");
   }
+});
+
+test("owner profile and sharing metadata follow the selected language", async () => {
+  const page = loadProfilePage(async () => [{ accountStatus: "memorialized", displayName: "Owner" }], "es");
+  const html = renderToStaticMarkup(await page.default());
+  assert.match(html, /Estado de la cuenta:.*Conmemorativa/);
+  assert.match(html, /Membresía y uso/);
+  assert.match(html, /Preferencias de correo electrónico/);
+  const metadata = await page.generateMetadata();
+  assert.equal(metadata.title, "Mi perfil | Never Say Goodbye");
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
 });
 
 test("migration preserves data and records only committed status changes", {

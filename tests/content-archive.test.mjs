@@ -13,17 +13,21 @@ import ts from "typescript";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-function loadModule(relativePath, dependencies) {
+function loadModule(relativePath, dependencies, globals = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), "utf8");
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
     exports,
-    process, Response, console,
+    process, Response, console, ...globals,
     require: (name) => {
+      if (name in dependencies) return dependencies[name];
+      if (name === "@/lib/locales/shared-moments") return loadModule("lib/locales/shared-moments.ts", {});
+      if (name === "@/lib/locales/moment-edit") return loadModule("lib/locales/moment-edit.ts", {});
       if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
-      if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
-      return dependencies[name];
+      if (name === "@/lib/locales/content-management") return loadModule("lib/locales/content-management.ts", {});
+      if (name === "@/lib/request-language") return { getGuestLanguage: async () => "en" };
+      throw new Error(`Unexpected import: ${name}`);
     },
   });
   return exports;
@@ -38,15 +42,17 @@ function form(id, kind, operation) {
 }
 
 test("owner management page identifies counted contents and explains legacy recovery", async () => {
-  let user = { id: "owner" };
+  let user = { id: "owner", preferredLanguage: "en" };
   const calls = [];
-  const page = loadModule("app/my-profile/membership/content/page.tsx", {
+  const pageModule = loadModule("app/my-profile/membership/content/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "@/lib/auth": { requireUser: async () => {
       if (!user) throw new Error("Sign in required");
       return user;
     } },
+    "@/lib/locales/metadata": loadModule("lib/locales/metadata.ts", {}),
+    "@/lib/request-language": { getRequestLanguage: async () => user.preferredLanguage },
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
     "@/lib/moment-card-style": loadModule("lib/moment-card-style.ts", {}),
     "@/lib/db": { getSql: () => async (strings, ...values) => {
@@ -61,7 +67,9 @@ test("owner management page identifies counted contents and explains legacy reco
     } },
     "./archive-button": { default: ({ name, archived }) => React.createElement("button", null, `${archived ? "Restore" : "Archive"} ${name}`) },
     "./delete-moment-button": { default: ({ name }) => React.createElement("button", null, `Delete ${name}`) },
-  }).default;
+  });
+  const page = pageModule.default;
+  assert.match((await pageModule.generateMetadata()).title, /Manage Content/);
   const html = renderToStaticMarkup(await page());
   assert.match(html, /Story · Photo · Video · Audio/);
   assert.match(html, /Archive Family day/);
@@ -76,9 +84,50 @@ test("owner management page identifies counted contents and explains legacy reco
   assert.match(html, /original status is unavailable.*Awaiting Claim/);
   assert.match(html, /Related Moments remain active/);
   assert.deepEqual(calls, [["owner"], ["owner"]]);
+  user.preferredLanguage = "es";
+  const metadata = await pageModule.generateMetadata();
+  assert.match(metadata.title, /Administrar contenido/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
+  const spanish = renderToStaticMarkup(await page());
+  assert.match(spanish, /Administrar contenido/);
+  assert.match(spanish, /Family day/);
+  assert.match(spanish, /compartido · Activo/);
+  assert.match(spanish, /personal · Archivado/);
+  assert.match(spanish, /Historia · Foto · Video · Audio/);
+  assert.match(spanish, /quedará pendiente de reclamación/);
   user = null;
   await assert.rejects(page(), /Sign in required/);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 4);
+});
+
+test("archive actions return Spanish messages for guest and owner", async () => {
+  let user = null;
+  const actions = loadModule("app/actions/content-archive.ts", {
+    "next/cache": { revalidatePath() {} },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/db": { getSql: () => async () => [{ id: "moment" }] },
+  });
+  assert.equal((await actions.changeArchiveState({}, form("moment", "moment", "archive"))).error, "Inicia sesión para administrar tu contenido.");
+  user = { id: "owner", preferredLanguage: "es" };
+  assert.equal((await actions.changeArchiveState({}, form("moment", "invalid", "archive"))).error, "Elige un elemento disponible para administrarlo.");
+  assert.equal((await actions.changeArchiveState({}, form("moment", "moment", "archive"))).success, "Archivado.");
+  assert.equal((await actions.changeArchiveState({}, form("moment", "moment", "restore"))).success, "Restaurado.");
+});
+
+test("restoring a released Moment shows the Spanish recipient warning", () => {
+  let warning;
+  let prevented = false;
+  const Button = loadModule("app/my-profile/membership/content/archive-button.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    react: { useActionState: () => [{}, () => {}, false] },
+    "@/app/actions/content-archive": { changeArchiveState() {} },
+  }, { window: { confirm: (message) => { warning = message; return false; } } }).default;
+  const formElement = Button({ id: "moment", name: "Family day", kind: "moment", archived: true, language: "es", warnOnRestore: true });
+  formElement.props.onSubmit({ preventDefault: () => { prevented = true; } });
+  assert.match(warning, /destinatario asignado podrá abrirlo inmediatamente/);
+  assert.equal(prevented, true);
 });
 
 test("archive actions, visibility, usage and recovery preserve owned content", {
@@ -128,7 +177,7 @@ test("archive actions, visibility, usage and recovery preserve owned content", {
     let viewer = "owner";
     const actions = loadModule("app/actions/content-archive.ts", {
       "next/cache": { revalidatePath: () => {} },
-      "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer } : null },
+      "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer, preferredLanguage: "en" } : null },
       "@/lib/db": dbImport,
       "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
     });
@@ -146,7 +195,7 @@ test("archive actions, visibility, usage and recovery preserve owned content", {
     });
     const momentActions = loadModule("app/actions/moments.ts", {
       "next/cache": { revalidatePath: () => {} },
-      "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer } : null },
+      "@/lib/auth": { getCurrentUser: async () => viewer ? { id: viewer, preferredLanguage: "en" } : null },
       "@/lib/db": dbImport, "@/lib/moment-access": access,
       "@/lib/future-moment-edit": { getEditableFutureMoment: async () => null },
       "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },

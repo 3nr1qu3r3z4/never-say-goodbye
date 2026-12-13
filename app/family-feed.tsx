@@ -11,20 +11,20 @@ import type { FamilyFeedActivity } from "@/lib/family-activity";
 import FamilyShoutOut from "@/app/family-shout-out";
 import ViewedFamilyActivity from "@/app/viewed-family-activity";
 import type { Language } from "@/lib/language";
-import { connectionActivityMessage, familyFeedMessages } from "@/lib/locales/family-feed";
+import { connectionActivityMessage, familyFeedActorName, familyFeedMessages } from "@/lib/locales/family-feed";
 
 type FeedData = Extract<Awaited<ReturnType<typeof loadFamilyFeed>>, { trees: unknown }>;
 type FeedTarget = { treeId: string | null; bulletinId: string | null };
 const feedEvent = "nsg:open-family-feed";
 
-export function FamilyFeedLink({ treeId, bulletinId, className }: { treeId: string; bulletinId: string; className?: string }) {
+export function FamilyFeedLink({ treeId, bulletinId, className, label }: { treeId: string; bulletinId: string; className?: string; label: string }) {
   const href = `/family-calendar?tree=${encodeURIComponent(treeId)}#bulletin-${encodeURIComponent(bulletinId)}`;
   function open(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     window.dispatchEvent(new CustomEvent<FeedTarget>(feedEvent, { detail: { treeId, bulletinId } }));
   }
-  return <a href={href} onClick={open} className={className}>View Shout-Out</a>;
+  return <a href={href} onClick={open} className={className}>{label}</a>;
 }
 
 export default function FamilyFeed({ preferOwnedTree = false, inline = false, language }: { preferOwnedTree?: boolean; inline?: boolean; language: Language }) {
@@ -212,9 +212,9 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false, la
               <p>{item.type === "cannot_open_until_received" ? messages.capsule
                 : item.type === "personal_moment_received" ? <Link href={`/personal-moments/${encodeURIComponent(item.entityId)}`}
                   prefetch={false} onClick={() => dialogRef.current?.close()} className="underline">{messages.personal}</Link>
-                : item.type === "family_shout_out" ? messages.shoutOut(item.actorName)
-                : item.type === "family_update" ? messages.update(item.actorName)
-                : item.type === "shared_moment" ? messages.shared(item.actorName)
+                : item.type === "family_shout_out" ? messages.shoutOut(familyFeedActorName(item, language))
+                : item.type === "family_update" ? messages.update(familyFeedActorName(item, language))
+                : item.type === "shared_moment" ? messages.shared(familyFeedActorName(item, language))
                 : connectionActivityMessage(item, language)}</p>
               {item.type === "family_shout_out" ? <button type="button" className="mt-3 min-h-11 underline" onClick={() => void readShoutOut(item)}>{messages.viewShout}</button>
                 : item.type === "family_update" && item.treeId && item.eventId && item.eventDate
@@ -244,7 +244,7 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false, la
                 <p className="mt-2 text-sm text-slate-400">{messages.todayIntro}</p>
                 <ul className="mt-3 space-y-3">
                   {data.todayEvents.map((event) => <li key={event.occurrenceKey} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-4 text-sm">
-                    <ViewedFamilyActivity notificationId={unreadActivity.find((item) => item.type === "family_calendar_event" && item.entityId === event.occurrenceKey)?.id ?? null}>
+                    <ViewedFamilyActivity language={language} notificationId={unreadActivity.find((item) => item.type === "family_calendar_event" && item.entityId === event.occurrenceKey)?.id ?? null}>
                       <p>{event.title}</p>
                       <button type="button" className="mt-3 min-h-11 underline"
                         onClick={() => openFamilyEvent({ treeId: event.treeId, eventId: event.id, date: event.date })}>{messages.viewEvent}</button>
@@ -277,12 +277,12 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false, la
               </label>}
               <section className="mt-6" aria-labelledby="family-feed-create">
                 <h3 id="family-feed-create" className="font-serif text-xl text-white">{messages.createShout}</h3>
-                <div className="mt-4"><BulletinForm key={data.selectedTreeId} treeId={data.selectedTreeId} onSuccess={refresh} /></div>
+                <div className="mt-4"><BulletinForm key={data.selectedTreeId} treeId={data.selectedTreeId} onSuccess={refresh} language={language} /></div>
               </section>
               <section className="mt-6" aria-labelledby="family-feed-recent">
                 <h3 id="family-feed-recent" className="font-serif text-xl text-white">{messages.recentShouts}</h3>
                 {data.bulletins.length ? <ol className="mt-3 space-y-3">
-                  {data.bulletins.map((bulletin) => <FamilyShoutOut key={bulletin.id} bulletin={bulletin}
+                  {data.bulletins.map((bulletin) => <FamilyShoutOut key={bulletin.id} bulletin={bulletin} language={language}
                     notificationId={unreadActivity.find((item) => item.type === "family_shout_out" && item.entityId === bulletin.id)?.id ?? null} />)}
                 </ol> : <p className="mt-3 text-sm text-slate-400">{messages.noShouts}</p>}
                 {target && !data.bulletins.some((bulletin) => bulletin.id === target) && <p role="status" className="mt-3 text-sm text-slate-400">{messages.shoutUnavailable}</p>}
@@ -291,7 +291,7 @@ export default function FamilyFeed({ preferOwnedTree = false, inline = false, la
           ) : <p className="mt-6 text-sm text-slate-300">{messages.createTreeBefore} <a href="/legacy-tree" className="text-[color:var(--nsg-accent-light)] underline">Legacy Tree™</a> {messages.createTreeAfter}</p>
         )}
       </dialog>
-      <FamilyEventDialog onPosted={onEventPosted} />
+      <FamilyEventDialog onPosted={onEventPosted} language={language} />
     </>
   );
 }

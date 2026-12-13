@@ -6,6 +6,8 @@ import {
   sendConnectedLivesRequest,
   type ConnectionStatus,
 } from "@/app/actions/connected-lives";
+import type { Language } from "@/lib/language";
+import { connectedLivesLinkMessages } from "@/lib/locales/connected-lives-links";
 
 const buttonClassName =
   "inline-flex min-h-14 w-full max-w-2xl items-center justify-center rounded-full bg-[color:var(--nsg-accent)] px-8 py-4 text-sm font-semibold tracking-wide text-[color:var(--nsg-background)] shadow-lg shadow-[color:var(--nsg-accent)]/10 transition hover:bg-[color:var(--nsg-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)] disabled:cursor-wait disabled:opacity-70";
@@ -13,10 +15,13 @@ const buttonClassName =
 export default function ConnectionRequestButton({
   profileUserId,
   initialStatus,
+  language,
 }: {
   profileUserId: string;
   initialStatus: ConnectionStatus;
+  language: Language;
 }) {
+  const messages = connectedLivesLinkMessages[language];
   const [status, setStatus] = useState(initialStatus);
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -34,7 +39,7 @@ export default function ConnectionRequestButton({
     return (
       <div className="mt-8">
         <Link href="/connected-lives" className={buttonClassName}>
-          ❤️ Connected
+          {messages.connected}
         </Link>
       </div>
     );
@@ -43,10 +48,10 @@ export default function ConnectionRequestButton({
     return (
       <div className="mt-8">
         <button type="button" disabled className={buttonClassName}>
-          ❤️ Request Sent
+          {messages.sent}
         </button>
         <p aria-live="polite" className="mt-3 text-center text-sm text-slate-300">
-          {message || "Connected Lives™ request sent."}
+          {message || messages.sentMessage}
         </p>
       </div>
     );
@@ -55,7 +60,7 @@ export default function ConnectionRequestButton({
     return (
       <div className="mt-8">
         <Link href="/connected-lives" className={buttonClassName}>
-          ❤️ Request Received · Review
+          {messages.received}
         </Link>
         <p aria-live="polite" className="mt-3 text-center text-sm text-slate-300">
           {message}
@@ -72,7 +77,7 @@ export default function ConnectionRequestButton({
         onClick={requestConnection}
         className={buttonClassName}
       >
-        {isPending ? "Sending Request…" : "❤️ Add To Connected Lives™"}
+        {isPending ? messages.sending : messages.add}
       </button>
       <p
         aria-live="polite"

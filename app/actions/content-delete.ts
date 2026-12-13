@@ -4,14 +4,17 @@ import { del } from "@vercel/blob";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
+import { contentManagementMessages } from "@/lib/locales/content-management";
+import { getGuestLanguage } from "@/lib/request-language";
 
 type Media = { id: string; pathname: string; kind: "audio" | "video" };
 
 export async function deleteManagedMoment(momentId: string) {
   const user = await getCurrentUser();
-  if (!user) return { error: "Sign in to delete a Moment." };
+  const messages = contentManagementMessages[user ? user.preferredLanguage : await getGuestLanguage()];
+  if (!user) return { error: messages.signInDelete };
   if (typeof momentId !== "string" || !momentId.trim()) {
-    return { error: "This Moment could not be found." };
+    return { error: messages.notFound };
   }
 
   const sql = getSql();
@@ -26,7 +29,7 @@ export async function deleteManagedMoment(momentId: string) {
         WHERE m.id = ${momentId} AND m.user_id = ${user.id}`,
     sql`DELETE FROM moments WHERE id = ${momentId} AND user_id = ${user.id} RETURNING id`,
   ], { isolationLevel: "ReadCommitted" });
-  if (!deleted.length) return { error: "This Moment is no longer available to delete." };
+  if (!deleted.length) return { error: messages.unavailableDelete };
 
   for (const path of ["/my-profile/membership", "/my-profile/membership/content", "/dashboard",
     "/moments", "/legacy-tree", "/family-calendar", "/my-profile/preview", "/cannot-open-until",

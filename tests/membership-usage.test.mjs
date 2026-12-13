@@ -47,8 +47,10 @@ const UsageComponent = loadModule("app/my-profile/membership/usage-summary.tsx",
   "@/lib/locales/membership": membershipMessages,
   "@/app/more-moments-options": { default: Options },
   "@/app/billing/billing-buttons": {
-    CancelMembershipButton: ({ cancelAtPeriodEnd }) =>
-      React.createElement("button", null, cancelAtPeriodEnd ? "Cancellation scheduled" : "Cancel membership"),
+    CancelMembershipButton: ({ cancelAtPeriodEnd, language }) =>
+      React.createElement("button", null, language === "es"
+        ? (cancelAtPeriodEnd ? "Cancelación programada" : "Cancelar membresía")
+        : (cancelAtPeriodEnd ? "Cancellation scheduled" : "Cancel membership")),
   },
 }).default;
 const Usage = (props) => React.createElement(UsageComponent, { language: "en", ...props });
@@ -118,6 +120,9 @@ test("free video buckets and unresolved or unlimited allowances are shown accura
   assert.match(card(html, "Future Moment Makers™"), /No plan-based limit/);
   assert.doesNotMatch(card(html, "Non-public Videos"), /At or above plan allowance/);
   assert.doesNotMatch(html, /Grandfathered Beta Access|unreviewed/);
+  const spanish = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Legacy membership", themes: ["Classic NSG"], language: "es" }));
+  assert.match(spanish, /Límite del plan no disponible/);
+  assert.doesNotMatch(spanish, /Plan allowance unavailable/);
 });
 
 test("usage displays the resolved plan limits", () => {
@@ -187,7 +192,7 @@ test("membership page requires authentication and loads only the signed-in accou
   let user = { id: "owner", preferredLanguage: "en" };
   const calls = [];
   const data = report();
-  const page = loadModule("app/my-profile/membership/page.tsx", {
+  const pageModule = loadModule("app/my-profile/membership/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "@/lib/auth": { requireUser: async () => {
@@ -204,13 +209,22 @@ test("membership page requires authentication and loads only the signed-in accou
     "@/lib/membership-plans": { membershipPlans: [{ id: "legacy-plus", name: "Legacy Plus" }] },
     "@/lib/site-themes": { siteThemes: [{ id: "classic", name: "Classic NSG" }] },
     "@/lib/locales/membership": membershipMessages,
+    "@/lib/locales/metadata": loadModule("lib/locales/metadata.ts", {}),
+    "@/lib/request-language": { getRequestLanguage: async () => user.preferredLanguage },
     "./usage-summary": { default: Usage },
-  }).default;
+  });
+  const page = pageModule.default;
   const html = renderToStaticMarkup(await page());
   assert.match(html, /Legacy Plus/);
   assert.match(html, /Paid purchases are temporarily unavailable/);
   assert.match(html, /href="\/my-profile\/membership\/content"[^>]*>Manage Content/);
   assert.deepEqual(calls, [["entitlements", "owner"], ["usage", "owner"], ["billing", "owner"]]);
+  assert.match((await pageModule.generateMetadata()).title, /Membership & Usage/);
+  user.preferredLanguage = "es";
+  const metadata = await pageModule.generateMetadata();
+  assert.match(metadata.title, /Membresía y uso/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
   user = null;
   await assert.rejects(page(), /Sign in required/);
   assert.equal(calls.length, 3);
@@ -225,5 +239,34 @@ test("Spanish usage preserves grandfathering and checkout restrictions", () => {
   assert.match(html, /Acceso beta adquirido/);
   assert.match(html, /Sin límite basado en el plan/);
   assert.match(html, /Las compras de pago no están disponibles temporalmente/);
+  assert.match(html, /Momentos de audio/);
+  assert.doesNotMatch(html, /Audio Moments/);
   assert.doesNotMatch(html, /role="progressbar"|data-product=/);
+});
+
+test("usage amounts follow Spanish number formatting without changing English output", () => {
+  const data = report();
+  data.photos = quota(12000, 20000);
+  data.videos = { kind: "unreviewed", total: 12000 };
+  const spanish = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Legacy Plus", themes: [], language: "es", checkoutEnabled: false }));
+  assert.match(card(spanish, "Fotos"), /12\.000.*20\.000/);
+  assert.match(card(spanish, "Fotos"), /aria-valuetext="12\.000 de 20\.000"/);
+  assert.match(card(spanish, "Videos"), /12\.000/);
+  const english = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Legacy Plus", themes: [], language: "en", checkoutEnabled: false }));
+  assert.match(card(english, "Photos"), /12,000.*20,000/);
+  assert.match(card(english, "Photos"), /aria-valuetext="12000 of 20000"/);
+});
+
+test("Spanish subscription states include the localized period date", () => {
+  for (const [status, cancelAtPeriodEnd, expected] of [
+    ["active", false, /Suscripción mensual[\s\S]*Cancelar membresía/],
+    ["past_due", true, /El pago requiere atención[\s\S]*Cancelación programada/],
+  ]) {
+    const html = renderToStaticMarkup(React.createElement(Usage, {
+      report: report(), planName: "Legacy Plus", themes: [], language: "es", checkoutEnabled: false,
+      subscription: { status, cancelAtPeriodEnd, currentPeriodEnd: "2027-01-15T12:00:00Z" },
+    }));
+    assert.match(html, expected);
+    assert.match(html, /15 de enero de 2027/);
+  }
 });

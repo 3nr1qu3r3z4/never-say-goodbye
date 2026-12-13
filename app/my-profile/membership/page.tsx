@@ -8,11 +8,13 @@ import { currentSubscription } from "@/lib/billing";
 import { isCheckoutEnabled } from "@/lib/checkout-enabled";
 import MembershipUsage from "./usage-summary";
 import { membershipMessages } from "@/lib/locales/membership";
+import { metadataMessages } from "@/lib/locales/metadata";
+import { getRequestLanguage } from "@/lib/request-language";
 
-export const metadata: Metadata = {
-  title: "Membership & Usage | Never Say Goodbye",
-  description: "See your membership and content usage.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = metadataMessages[await getRequestLanguage()].membership;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 export const instant = false;
 
 export default async function MembershipPage() {

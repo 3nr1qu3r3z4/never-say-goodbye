@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { isRelationshipType } from "@/lib/connected-lives";
+import { connectedLivesLinkMessages } from "@/lib/locales/connected-lives-links";
 
 export type ConnectionStatus = "none" | "sent" | "received" | "connected";
 export type ConnectionActionResult = {
@@ -25,15 +26,16 @@ export async function sendConnectedLivesRequest(
   profileUserId: string,
 ): Promise<ConnectionActionResult> {
   const user = await requireUser();
+  const messages = connectedLivesLinkMessages[user.preferredLanguage];
   if (
     typeof profileUserId !== "string" ||
     profileUserId.length < 1 ||
     profileUserId.length > 200
   ) {
-    return { error: "This Moment Maker profile could not be found." };
+    return { error: messages.notFound };
   }
   if (profileUserId === user.id) {
-    return { error: "You cannot add your own profile to Connected Lives™." };
+    return { error: messages.ownProfile };
   }
 
   const sql = getSql();
@@ -45,7 +47,7 @@ export async function sendConnectedLivesRequest(
     LIMIT 1
   `) as { displayName: string }[];
   if (!profile) {
-    return { error: "This Moment Maker is not available for a connection request." };
+    return { error: messages.unavailable };
   }
 
   const now = new Date().toISOString();
@@ -136,18 +138,18 @@ export async function sendConnectedLivesRequest(
   const status = rows[0]?.status ?? "none";
   if (status === "sent") {
     refreshConnectionViews(profileUserId);
-    return { status, message: "Connected Lives™ request sent." };
+    return { status, message: messages.sentMessage };
   }
   if (status === "connected") {
-    return { status, message: "You are already connected." };
+    return { status, message: messages.alreadyConnected };
   }
   if (status === "received") {
     return {
       status,
-      message: "This Moment Maker has already sent you a request.",
+      message: messages.alreadyReceived,
     };
   }
-  return { error: "Your request could not be sent. Please try again." };
+  return { error: messages.sendFailed };
 }
 
 export async function respondToConnectedLivesRequest(
@@ -155,6 +157,7 @@ export async function respondToConnectedLivesRequest(
   formData: FormData,
 ): Promise<ConnectionActionResult> {
   const user = await requireUser();
+  const messages = connectedLivesLinkMessages[user.preferredLanguage];
   const requestId = formData.get("requestId");
   const response = formData.get("response");
   const relationshipType = formData.get("relationshipType");
@@ -167,10 +170,10 @@ export async function respondToConnectedLivesRequest(
     requestId.length > 200 ||
     (response !== "accept" && response !== "decline")
   ) {
-    return { error: "Choose a valid response to this connection request." };
+    return { error: messages.validResponse };
   }
   if (response === "accept" && !selectedRelationship) {
-    return { error: "Choose how you know this person." };
+    return { error: messages.chooseRelationship };
   }
 
   const sql = getSql();
@@ -228,7 +231,7 @@ export async function respondToConnectedLivesRequest(
     FROM responded
   `) as { requesterId: string }[];
   if (!request) {
-    return { error: "This request is no longer available to respond to." };
+    return { error: messages.requestUnavailable };
   }
 
   refreshConnectionViews(request.requesterId);
@@ -236,8 +239,8 @@ export async function respondToConnectedLivesRequest(
     status: response === "accept" ? "connected" : "none",
     message:
       response === "accept"
-        ? "Connected Lives™ request accepted."
-        : "Connected Lives™ request declined.",
+        ? messages.requestAccepted
+        : messages.requestDeclinedResponse,
   };
 }
 
@@ -246,6 +249,7 @@ export async function updateConnectedLivesRelationship(
   formData: FormData,
 ): Promise<ConnectionActionResult> {
   const user = await requireUser();
+  const messages = connectedLivesLinkMessages[user.preferredLanguage];
   const connectionId = formData.get("connectionId");
   const relationshipType = formData.get("relationshipType");
   if (
@@ -254,7 +258,7 @@ export async function updateConnectedLivesRelationship(
     connectionId.length > 200 ||
     !isRelationshipType(relationshipType)
   ) {
-    return { error: "Choose a valid relationship type." };
+    return { error: messages.validRelationship };
   }
 
   const sql = getSql();
@@ -271,11 +275,11 @@ export async function updateConnectedLivesRelationship(
   `) as { id: string }[];
 
   if (!connection) {
-    return { error: "This connection is no longer available to update." };
+    return { error: messages.relationshipUnavailable };
   }
 
   refreshConnectionViews();
-  return { message: "Relationship updated." };
+  return { message: messages.relationshipUpdated };
 }
 
 export async function removeConnectedLife(
@@ -283,9 +287,10 @@ export async function removeConnectedLife(
   formData: FormData,
 ): Promise<ConnectionActionResult> {
   const user = await requireUser();
+  const messages = connectedLivesLinkMessages[user.preferredLanguage];
   const connectionId = formData.get("connectionId");
   if (typeof connectionId !== "string" || connectionId.length < 1 || connectionId.length > 200) {
-    return { error: "Choose a valid connection." };
+    return { error: messages.validConnection };
   }
 
   const sql = getSql();
@@ -293,7 +298,7 @@ export async function removeConnectedLife(
     SELECT remove_connected_life(${connectionId}, ${user.id}) AS removed
   `) as { removed: boolean }[];
   if (!result?.removed) {
-    return { error: "This connection is no longer available to remove." };
+    return { error: messages.connectionRemoveUnavailable };
   }
 
   refreshConnectionViews();
@@ -301,7 +306,7 @@ export async function removeConnectedLife(
   revalidatePath("/moments");
   revalidatePath("/moments-for-us");
   revalidatePath("/personal-moments");
-  return { status: "none", message: "Connection removed." };
+  return { status: "none", message: messages.connectionRemoved };
 }
 
 export async function addConnectedLifeTag(
@@ -309,6 +314,7 @@ export async function addConnectedLifeTag(
   formData: FormData,
 ): Promise<ConnectionActionResult> {
   const user = await requireUser();
+  const messages = connectedLivesLinkMessages[user.preferredLanguage];
   const connectionId = formData.get("connectionId");
   const subjectId = formData.get("subjectId");
   const rawLabel = formData.get("label");
@@ -316,7 +322,7 @@ export async function addConnectedLifeTag(
   if (typeof connectionId !== "string" || connectionId.length < 1 || connectionId.length > 200 ||
       typeof subjectId !== "string" || subjectId.length < 1 || subjectId.length > 200 ||
       !label || label.length > 60) {
-    return { error: "Enter a tag of up to 60 characters." };
+    return { error: messages.tagLength };
   }
   const sql = getSql();
   const [result] = (await sql`
@@ -333,10 +339,10 @@ export async function addConnectedLifeTag(
     SELECT EXISTS (SELECT 1 FROM eligible) AS eligible,
            EXISTS (SELECT 1 FROM added) AS added
   `) as { eligible: boolean; added: boolean }[];
-  if (!result?.eligible) return { error: "This connection or person is no longer available." };
-  if (!result.added) return { error: "This person already has that tag on this connection." };
+  if (!result?.eligible) return { error: messages.tagOrPersonUnavailable };
+  if (!result.added) return { error: messages.duplicateTag };
   refreshConnectionViews();
-  return { message: "Shared tag added." };
+  return { message: messages.tagAdded };
 }
 
 export async function removeConnectedLifeTag(
@@ -344,9 +350,10 @@ export async function removeConnectedLifeTag(
   formData: FormData,
 ): Promise<ConnectionActionResult> {
   const user = await requireUser();
+  const messages = connectedLivesLinkMessages[user.preferredLanguage];
   const tagId = formData.get("tagId");
   if (typeof tagId !== "string" || tagId.length < 1 || tagId.length > 200) {
-    return { error: "Choose a valid tag." };
+    return { error: messages.validTag };
   }
   const sql = getSql();
   const rows = await sql`
@@ -360,9 +367,9 @@ export async function removeConnectedLifeTag(
       )
     RETURNING tag.id
   `;
-  if (!rows.length) return { error: "This tag or connection is no longer available." };
+  if (!rows.length) return { error: messages.tagUnavailable };
   refreshConnectionViews();
-  return { message: "Shared tag removed." };
+  return { message: messages.tagRemoved };
 }
 
 export async function markLivesNotificationViewed(notificationId: string) {

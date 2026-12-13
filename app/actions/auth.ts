@@ -11,6 +11,9 @@ import { getUserStartPage } from "@/lib/start-page";
 import { validCalendarDate } from "@/lib/family-calendar";
 import { getGuestLanguage } from "@/lib/request-language";
 import { authMessages } from "@/lib/locales/auth";
+import { defaultLegacyTreeName } from "@/lib/locales/legacy-tree";
+import { getConnectedLivesInvitationFromCookie, linkConnectedLivesInvitationToUser } from "@/lib/connected-lives-invitations";
+import { connectedLivesInvitationMessages } from "@/lib/locales/connected-lives-invitation";
 
 export type AuthFormState = { error?: string };
 
@@ -29,6 +32,7 @@ export async function signupAction(
 ): Promise<AuthFormState> {
   const preferredLanguage = await getGuestLanguage();
   const errors = authMessages[preferredLanguage].errors;
+  const invitationMessages = connectedLivesInvitationMessages[preferredLanguage];
   const firstName = value(formData, "firstName");
   const middleName = value(formData, "middleName");
   const lastName = value(formData, "lastName");
@@ -41,6 +45,19 @@ export async function signupAction(
   const membership = value(formData, "membership");
   const discoverability = value(formData, "discoverability");
   const birthDate = value(formData, "birthDate");
+  const invitation = await getConnectedLivesInvitationFromCookie();
+
+  if (invitation) {
+    const activeStatus = ["pending", "signed_up"].includes(invitation.status) ||
+      (invitation.status === "expired" && invitation.emailStatus === "sending");
+    if (invitation.inviteeEmailNormalized !== email) {
+      return { error: invitationMessages.invitationSignupEmail };
+    }
+    const invitationExpiry = Date.parse(invitation.expiresAt);
+    if (!activeStatus || !Number.isFinite(invitationExpiry) || invitationExpiry <= Date.now()) {
+      return { error: invitationMessages.invitationResendNeeded };
+    }
+  }
 
   if (birthDate && (!validCalendarDate(birthDate) || Number(birthDate.slice(0, 4)) < 1000)) {
     return { error: errors.birthday };
@@ -100,19 +117,18 @@ export async function signupAction(
     return { error: errors.displayName };
   }
 
-  const sql = getSql();
-  const existingUsers =
-    await sql`SELECT id FROM users WHERE LOWER(email) = ${email} LIMIT 1`;
-  if (existingUsers.length > 0) {
-    return { error: errors.existingEmail };
-  }
-
   const userId = randomUUID();
   const treeId = randomUUID();
   const now = new Date().toISOString();
-  const passwordHash = await hashSecret(password);
 
   try {
+    const sql = getSql();
+    const existingUsers =
+      await sql`SELECT id FROM users WHERE LOWER(email) = ${email} LIMIT 1`;
+    if (existingUsers.length > 0) {
+      return { error: errors.existingEmail };
+    }
+    const passwordHash = await hashSecret(password);
     const statements = [
       sql`
         INSERT INTO users (
@@ -128,7 +144,7 @@ export async function signupAction(
       `,
       sql`
         INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
-        VALUES (${treeId}, ${userId}, ${`${displayName}'s Legacy Tree™`}, ${now}, ${now})
+        VALUES (${treeId}, ${userId}, ${defaultLegacyTreeName(displayName, preferredLanguage)}, ${now}, ${now})
       `,
       sql`
         INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at)
@@ -153,12 +169,21 @@ export async function signupAction(
     ) {
       return { error: errors.duplicate };
     }
-    throw error;
+    console.error("[auth] Registration failed.", { errorType: error instanceof Error ? error.name : "unknown" });
+    return { error: errors.signupFailed };
   }
 
-  await attributeSignup();
-  await createSession(userId);
-  redirect("/dashboard?welcome=1");
+  try {
+    if (invitation) {
+      await linkConnectedLivesInvitationToUser(userId, email);
+    }
+    await attributeSignup();
+    await createSession(userId);
+  } catch (error) {
+    console.error("[auth] Registration session failed.", { errorType: error instanceof Error ? error.name : "unknown" });
+    return { error: errors.signupSessionFailed };
+  }
+  redirect(invitation ? "/connected-lives/invitation" : "/dashboard?welcome=1");
 }
 
 export async function loginAction(
@@ -177,19 +202,27 @@ export async function loginAction(
     return { error: errors.loginMissing };
   }
 
-  const sql = getSql();
-  const [user] = (await sql`
-    SELECT id, password_hash AS "passwordHash"
-    FROM users
-    WHERE LOWER(email) = ${identifier} OR LOWER(username) = ${identifier}
-    LIMIT 1
-  `) as { id: string; passwordHash: string }[];
-  if (!user || !(await verifySecret(password, user.passwordHash))) {
-    return { error: errors.loginIncorrect };
+  let startPage: string;
+  try {
+    const sql = getSql();
+    const [user] = (await sql`
+      SELECT id, email, password_hash AS "passwordHash"
+      FROM users
+      WHERE LOWER(email) = ${identifier} OR LOWER(username) = ${identifier}
+      LIMIT 1
+    `) as { id: string; email: string; passwordHash: string }[];
+    if (!user || !(await verifySecret(password, user.passwordHash))) {
+      return { error: errors.loginIncorrect };
+    }
+    const invitationResult = await linkConnectedLivesInvitationToUser(user.id, user.email);
+    startPage = invitationResult.status === "none"
+      ? await getUserStartPage(user.id)
+      : "/connected-lives/invitation";
+    await createSession(user.id);
+  } catch (error) {
+    console.error("[auth] Sign-in failed.", { errorType: error instanceof Error ? error.name : "unknown" });
+    return { error: errors.loginFailed };
   }
-
-  const startPage = await getUserStartPage(user.id);
-  await createSession(user.id);
   redirect(startPage);
 }
 

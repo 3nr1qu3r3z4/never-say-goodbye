@@ -20,6 +20,8 @@ function loadModule(relativePath, dependencies, env = {}) {
   vm.runInNewContext(compiled, {
     exports, process: { env }, Response, console,
     require: (name) => {
+      if (name === "@/lib/locales/successor") return loadModule("lib/locales/successor.ts", {});
+      if (name === "@/lib/request-language" && !(name in dependencies)) return { getGuestLanguage: async () => "en", getRequestLanguage: async () => "en" };
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },
@@ -35,6 +37,7 @@ test("successor controls show the four transfer choices and invalid-recipient gu
   const html = renderToStaticMarkup(React.createElement(Controls, {
     assignment: { successorId: null, name: null, inactivityDays: 60, valid: false },
     candidates: [{ id: "person", name: "Alex", username: "alex" }],
+    language: "en",
   }));
   for (const label of ["After 30 days inactive", "After 60 days inactive", "After 90 days inactive", "Transfer now"]) {
     assert.ok(html.includes(label));
@@ -44,20 +47,33 @@ test("successor controls show the four transfer choices and invalid-recipient gu
 });
 
 test("successor page discloses the transfer restriction before selection", async () => {
-  const Page = loadModule("app/my-profile/successor/page.tsx", {
+  let language = "en";
+  let eligible = true;
+  const page = loadModule("app/my-profile/successor/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("Not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: language }) },
+    "@/lib/request-language": { getRequestLanguage: async () => language },
     "@/lib/successor": {
-      canManageSuccessor: async () => true,
+      canManageSuccessor: async () => eligible,
       getOwnSuccessor: async () => null,
       getSuccessorCandidates: async () => [],
     },
     "./successor-controls": { default: () => null },
-  }).default;
-  const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
+  });
+  const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({}) }));
   assert.match(html, /After the transfer, the recipient cannot transfer that membership again/);
+  language = "es";
+  const spanish = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({}) }));
+  assert.match(spanish, /puede transferirse una vez/);
+  assert.match(spanish, /No se encontraron personas elegibles/);
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.title, /Sucesor de legado/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
+  eligible = false;
+  await assert.rejects(page.default({ searchParams: Promise.resolve({}) }), /Not found/);
 });
 
 test("successor actions authenticate, validate and require immediate transfer confirmation", async () => {
@@ -78,7 +94,7 @@ test("successor actions authenticate, validate and require immediate transfer co
   form.set("trigger", "30");
   assert.match((await actions.saveSuccessor({}, form)).error, /Sign in/);
   assert.equal(calls.length, 0);
-  user = { id: "owner" };
+  user = { id: "owner", preferredLanguage: "en" };
   form.set("successorId", "owner");
   assert.match((await actions.saveSuccessor({}, form)).error, /other than yourself/);
   form.set("successorId", "person");
@@ -97,6 +113,62 @@ test("successor actions authenticate, validate and require immediate transfer co
   form.set("confirmTransfer", "on");
   result = "transferred";
   await assert.rejects(actions.saveSuccessor({}, form), /redirect:\/dashboard\?successor=transferred/);
+});
+
+test("successor controls and responses use Spanish without changing transfer rules", async () => {
+  let trigger = "now";
+  const controls = loadModule("app/my-profile/successor/successor-controls.tsx", {
+    react: {
+      useActionState: () => [{}, () => {}, false],
+      useState: () => [trigger, (value) => { trigger = value; }],
+    },
+    "react/jsx-runtime": jsxRuntime,
+    "@/app/actions/successor": { saveSuccessor: async () => ({}), removeSuccessor: async () => ({}) },
+  }).default;
+  const tree = controls({ assignment: null, candidates: [{ id: "person", name: "Alex", username: "alex" }], language: "es" });
+  const html = renderToStaticMarkup(tree);
+  for (const text of ["Elige a tu sucesor", "Después de 30 días de inactividad", "Transferir ahora",
+    "esta transferencia es permanente", "Transferir membresía vitalicia", "Alex"]) assert.ok(html.includes(text), text);
+  const elements = [];
+  function visit(element) {
+    if (Array.isArray(element)) return element.forEach(visit);
+    if (!element || typeof element !== "object" || !element.props) return;
+    elements.push(element);
+    visit(element.props.children);
+  }
+  visit(tree);
+  let custom = "";
+  const select = elements.find((element) => element.type === "select");
+  select.props.onInvalid({ currentTarget: { setCustomValidity: (value) => { custom = value; } } });
+  assert.match(custom, /Selecciona una persona/);
+  select.props.onChange({ currentTarget: { setCustomValidity: (value) => { custom = value; } } });
+  assert.equal(custom, "");
+  const confirm = elements.find((element) => element.type === "input" && element.props.name === "confirmTransfer");
+  confirm.props.onInvalid({ currentTarget: { setCustomValidity: (value) => { custom = value; } } });
+  assert.match(custom, /Confirma/);
+
+  let user = null;
+  let result = "saved";
+  const actions = loadModule("app/actions/successor.ts", {
+    "next/cache": { revalidatePath() {} }, "next/navigation": { redirect: () => { throw new Error("redirect"); } },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/db": { getSql: () => async () => [{ result }] },
+  });
+  const form = new FormData();
+  assert.match((await actions.saveSuccessor({}, form)).error, /Inicia sesión/);
+  user = { id: "owner", preferredLanguage: "es" };
+  assert.match((await actions.saveSuccessor({}, form)).error, /sucesor elegible/);
+  form.set("successorId", "person");
+  form.set("trigger", "now");
+  assert.match((await actions.saveSuccessor({}, form)).error, /Confirma/);
+  form.set("trigger", "30");
+  assert.match((await actions.saveSuccessor({}, form)).success, /Se guardó/);
+  result = "ineligible";
+  assert.match((await actions.saveSuccessor({}, form)).error, /no se puede transferir/);
+  result = "invalid_successor";
+  assert.match((await actions.saveSuccessor({}, form)).error, /sucesor disponible/);
+  assert.match((await actions.removeSuccessor()).success, /Se eliminó/);
 });
 
 test("scheduled processing rejects unauthorized requests and reports invalid assignments", async () => {
@@ -141,16 +213,18 @@ test("Lifetime provisioning requires a founder and a separate disabled-by-defaul
 test("founder grant lookup and confirmation fail closed", async () => {
   let queries = 0;
   let authorized = false;
+  let language = "en";
   const deps = {
     "next/cache": { revalidatePath() {} },
     "@/lib/admin": { requireFounder: async () => {
       if (!authorized) throw new Error("Not authorized");
-      return { id: "founder" };
+      return { id: "founder", preferredLanguage: language };
     } },
     "@/lib/account-validation": loadModule("lib/account-validation.ts", {}),
     "@/lib/db": { getSql: () => { queries++; throw new Error("Unexpected database access"); } },
     "@/lib/lifetime-provisioning": { provisionLegacyForever: async () => { throw new Error("Unexpected grant"); } },
     "@/lib/membership-plans": loadModule("lib/membership-plans.ts", {}),
+    "@/lib/locales/lifetime-provisioning": loadModule("lib/locales/lifetime-provisioning.ts", {}),
   };
   const enabled = loadModule("app/actions/lifetime-provisioning.ts", deps, {
     MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED: "true",
@@ -169,6 +243,13 @@ test("founder grant lookup and confirmation fail closed", async () => {
   form.set("id", "target-id");
   form.set("membership", "free");
   assert.match((await enabled.grantLifetime({}, form)).error, /confirm/);
+  assert.equal(queries, 0);
+  language = "es";
+  assert.match((await disabled.lookupLifetimeAccount({}, form)).error, /no está activada/);
+  form.set("username", "not valid");
+  assert.match((await enabled.lookupLifetimeAccount({}, form)).error, /nombre de usuario exacto/);
+  form.set("username", "target");
+  assert.match((await enabled.grantLifetime({}, form)).error, /confirma la asignación/);
   assert.equal(queries, 0);
 });
 
@@ -192,7 +273,7 @@ test("founder-operated grant reviews the account, records the grant, and rejects
       const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
       return (await db.query(text, values)).rows;
     };
-    const admin = { requireFounder: async () => ({ id: "founder" }) };
+    const admin = { requireFounder: async () => ({ id: "founder", preferredLanguage: "en" }) };
     const env = { MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED: "true" };
     const helper = loadModule("lib/lifetime-provisioning.ts", {
       "server-only": {}, "@/lib/admin": admin, "@/lib/db": { getSql: () => sql },
@@ -203,6 +284,7 @@ test("founder-operated grant reviews the account, records the grant, and rejects
       "@/lib/admin": admin, "@/lib/account-validation": loadModule("lib/account-validation.ts", {}),
       "@/lib/db": { getSql: () => sql }, "@/lib/lifetime-provisioning": helper,
       "@/lib/membership-plans": loadModule("lib/membership-plans.ts", {}),
+      "@/lib/locales/lifetime-provisioning": loadModule("lib/locales/lifetime-provisioning.ts", {}),
     }, env);
     const lookup = new FormData();
     lookup.set("username", "missing");
@@ -237,11 +319,13 @@ test("founder-operated grant reviews the account, records the grant, and rejects
 });
 
 test("Lifetime provisioning page authorizes access and hides controls while disabled", async () => {
-  let authorized = false, queries = 0;
+  let authorized = false, queries = 0, language = "en";
   const deps = {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
-    "@/lib/admin": { requireFounder: async () => { if (!authorized) throw new Error("Not authorized"); } },
+    "@/lib/admin": { requireFounder: async () => { if (!authorized) throw new Error("Not authorized"); return { preferredLanguage: language }; } },
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+    "@/lib/locales/lifetime-provisioning": loadModule("lib/locales/lifetime-provisioning.ts", {}),
     "@/lib/db": { getSql: () => async () => {
       queries++;
       return [{ recipientId: "target", recipientUsername: "target", founderId: "founder",
@@ -256,14 +340,76 @@ test("Lifetime provisioning page authorizes access and hides controls while disa
   assert.match(html, /Lifetime provisioning is disabled/);
   assert.doesNotMatch(html, /Grant controls/);
   assert.equal(queries, 0);
-  const EnabledPage = loadModule("app/admin-dashboard/lifetime/page.tsx", deps, {
+  const enabledPageModule = loadModule("app/admin-dashboard/lifetime/page.tsx", deps, {
     MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED: "true",
-  }).default;
+  });
+  const EnabledPage = enabledPageModule.default;
   const enabledHtml = renderToStaticMarkup(await EnabledPage());
   assert.match(enabledHtml, /Grant controls/);
   assert.match(enabledHtml, /@founder/);
   assert.match(enabledHtml, /@target/);
   assert.equal(queries, 1);
+  language = "es";
+  assert.match(renderToStaticMarkup(await Page()), /está desactivada/);
+  const spanish = renderToStaticMarkup(await EnabledPage());
+  assert.match(spanish, /Asignaciones recientes/);
+  assert.match(spanish, /01\/01\/2026/);
+  const metadata = await enabledPageModule.generateMetadata();
+  assert.equal(metadata.title, "Asignación de membresía vitalicia | Never Say Goodbye");
+  assert.equal(metadata.robots.index, false);
+});
+
+test("Spanish Lifetime grant controls localize review and browser validation", () => {
+  const candidate = { id: "target", username: "target", displayName: "Target", email: "target@example.test",
+    membership: "free", accountStatus: "active", ownsLifetime: false, transferred: false };
+  const Controls = loadModule("app/admin-dashboard/lifetime/grant-controls.tsx", {
+    react: { useActionState: () => [{ candidate }, () => {}, false] },
+    "react/jsx-runtime": jsxRuntime,
+    "@/app/actions/lifetime-provisioning": { grantLifetime() {}, lookupLifetimeAccount() {} },
+    "@/lib/locales/lifetime-provisioning": loadModule("lib/locales/lifetime-provisioning.ts", {}),
+  }).default;
+  const root = Controls({ language: "es" });
+  const nodes = [];
+  function visit(element) {
+    if (Array.isArray(element)) return element.forEach(visit);
+    if (!element || typeof element !== "object" || !element.props) return;
+    if (typeof element.type === "function") return visit(element.type(element.props));
+    nodes.push(element);
+    visit(element.props.children);
+  }
+  visit(root);
+  for (const [name, expected] of [["username", /nombre de usuario exacto/], ["confirm", /confirma la asignación/]]) {
+    const input = nodes.find((node) => node.type === "input" && node.props.name === name && node.props.onInvalid);
+    let message = "";
+    const target = { setCustomValidity: (value) => { message = value; } };
+    input.props.onInvalid({ currentTarget: target });
+    assert.match(message, expected);
+    (input.props.onInput ?? input.props.onChange)({ currentTarget: target });
+    assert.equal(message, "");
+  }
+  assert.ok(nodes.some((node) => node.type === "h2" && node.props.children === "Revisar cuenta"));
+  assert.ok(nodes.some((node) => node.type === "dd" && node.props.children === "activa"));
+});
+
+test("Spanish Lifetime grant responses preserve the grant result", async () => {
+  let result = "review_changed";
+  const actions = loadModule("app/actions/lifetime-provisioning.ts", {
+    "next/cache": { revalidatePath() {} },
+    "@/lib/admin": { requireFounder: async () => ({ id: "founder", preferredLanguage: "es" }) },
+    "@/lib/account-validation": loadModule("lib/account-validation.ts", {}),
+    "@/lib/db": { getSql: () => async () => [] },
+    "@/lib/lifetime-provisioning": { provisionLegacyForever: async () => result },
+    "@/lib/membership-plans": loadModule("lib/membership-plans.ts", {}),
+    "@/lib/locales/lifetime-provisioning": loadModule("lib/locales/lifetime-provisioning.ts", {}),
+  }, { MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED: "true" });
+  const form = new FormData();
+  for (const [key, value] of Object.entries({ id: "target", username: "target", membership: "free", confirm: "on" })) form.set(key, value);
+  assert.match((await actions.lookupLifetimeAccount({}, form)).error, /No hay ninguna cuenta/);
+  assert.match((await actions.grantLifetime({}, form)).error, /cambió/);
+  result = "already_active";
+  assert.match((await actions.grantLifetime({}, form)).success, /ya posee/);
+  result = "provisioned";
+  assert.match((await actions.grantLifetime({}, form)).success, /asignaron y registraron/);
 });
 
 test("authorized Lifetime provisioning is atomic, retry-safe, and preserves the one-transfer rule", {

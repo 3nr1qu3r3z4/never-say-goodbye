@@ -7,11 +7,20 @@ import type { DirectoryConnection, PersonTag } from "@/lib/connected-lives-direc
 import ViewedFamilyActivity from "@/app/viewed-family-activity";
 import ConnectionResponse from "./connection-response";
 import ConnectedLivesDirectory from "./directory";
+import { connectedLivesLinkMessages } from "@/lib/locales/connected-lives-links";
+import { getRequestLanguage } from "@/lib/request-language";
+import InvitationManager, { type InvitationSummary } from "./invitation-manager";
+import { connectedLivesInvitationMessages } from "@/lib/locales/connected-lives-invitation";
 
-export const metadata: Metadata = {
-  title: "Connected Lives™ | Never Say Goodbye",
-  description: "Manage your meaningful Moment Maker connections.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const text = connectedLivesLinkMessages[await getRequestLanguage()];
+  return {
+    title: text.metadataTitle,
+    description: text.metadataDescription,
+    openGraph: { title: text.metadataTitle, description: text.metadataDescription },
+    twitter: { title: text.metadataTitle, description: text.metadataDescription },
+  };
+}
 export const instant = false;
 
 type Connection = {
@@ -42,17 +51,21 @@ type FutureMaker = {
 type LivesNotification = {
   id: string;
   type: string;
-  message: string;
+  actorName: string | null;
   readAt: string | null;
   createdAt: string;
   entityId: string;
 };
 
-export default async function ConnectedLivesPage({ searchParams }: { searchParams: Promise<{ activity?: string }> }) {
+export default async function ConnectedLivesPage({ searchParams }: { searchParams: Promise<{ activity?: string; invitation?: string }> }) {
   const user = await requireUser();
-  const activityId = (await searchParams).activity;
+  const links = connectedLivesLinkMessages[user.preferredLanguage];
+  const text = links;
+  const params = await searchParams;
+  const activityId = params.activity;
+  const invitationText = connectedLivesInvitationMessages[user.preferredLanguage];
   const sql = getSql();
-  const [connectionRows, notificationRows, futureRows] = await Promise.all([
+  const [connectionRows, notificationRows, futureRows, invitationRows, invitationHistoryRows] = await Promise.all([
     sql`
       SELECT cl.id, cl.status,
              cl.owner_user_id AS "requesterId",
@@ -91,10 +104,11 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
       ORDER BY cl.updated_at DESC, cl.created_at DESC
     `,
     sql`
-      SELECT n.id, n.type, n.message, n.read_at AS "readAt", n.created_at AS "createdAt",
-             n.related_entity_id AS "entityId"
+      SELECT n.id, n.type, NULLIF(BTRIM(actor.display_name), '') AS "actorName", n.read_at AS "readAt",
+             n.created_at AS "createdAt", n.related_entity_id AS "entityId"
       FROM notifications n JOIN connected_lives cl
         ON n.related_entity_type = 'connected_lives' AND cl.id = n.related_entity_id
+      LEFT JOIN users actor ON actor.id = n.actor_user_id
       WHERE n.recipient_user_id = ${user.id} AND (
         (n.type = 'connected_lives_request' AND cl.status = 'pending'
           AND cl.connected_user_id = ${user.id} AND cl.owner_user_id = n.actor_user_id)
@@ -116,6 +130,25 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
       FROM future_moment_makers
       WHERE owner_user_id = ${user.id} AND status <> 'archived' AND archived_at IS NULL
       ORDER BY name, id
+    `,
+    sql`
+      SELECT id,
+             invitee_email AS "email",
+             CASE WHEN status IN ('pending', 'signed_up') AND expires_at <= CURRENT_TIMESTAMP
+               THEN 'expired' ELSE status END AS status,
+             email_status AS "emailStatus"
+      FROM connected_lives_invitations
+      WHERE inviter_user_id = ${user.id} AND history_cleared_at IS NULL
+      ORDER BY created_at DESC
+      LIMIT 20
+    `,
+    sql`
+      SELECT EXISTS (
+        SELECT 1 FROM connected_lives_invitations
+        WHERE inviter_user_id = ${user.id}
+          AND status IN ('accepted', 'declined', 'cancelled')
+          AND history_cleared_at IS NULL
+      ) AS "hasCompleted"
     `,
   ]);
   const rows = connectionRows as Connection[];
@@ -146,6 +179,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
     ownTags: connection.ownTags,
   }));
   const futureMakers = futureRows as FutureMaker[];
+  const invitations = invitationRows as InvitationSummary[];
   const declined = rows.filter(
     (connection) => connection.status === "declined",
   );
@@ -156,15 +190,31 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
     <main className="min-h-screen bg-[color:var(--nsg-background)] px-6 py-12 text-slate-100 sm:px-8 sm:py-16">
       <div className="mx-auto max-w-5xl">
         <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-          Meaningful relationships
+          {text.eyebrow}
         </p>
         <h1 className="mt-3 font-serif text-4xl text-white sm:text-5xl">
-          Connected Lives™
+          {text.title}
         </h1>
+        <Link
+          href="/search"
+          className="mt-4 inline-flex min-h-12 items-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 font-semibold text-[color:var(--nsg-accent-light)] transition hover:bg-[color:var(--nsg-accent)]/10"
+        >
+          {links.find}
+        </Link>
+        {params.invitation === "accepted" && (
+          <p role="status" className="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-100">
+            {invitationText.invitationAccepted}
+          </p>
+        )}
+        {params.invitation === "declined" && (
+          <p role="status" className="mt-5 rounded-xl border border-[color:var(--nsg-border)]/15 bg-white/[0.03] p-4 text-sm text-slate-300">
+            {invitationText.invitationDeclined}
+          </p>
+        )}
         {incoming.length > 0 && (
           <section className="mt-6 rounded-2xl border border-[color:var(--nsg-accent)]/50 bg-[color:var(--nsg-accent)]/[0.08] p-5 sm:p-6" aria-labelledby="requests-heading">
             <h2 id="requests-heading" className="flex flex-wrap items-center gap-3 font-serif text-2xl text-white sm:text-3xl">
-              Pending Connection Requests
+              {links.pending}
               <span className="rounded-full bg-[color:var(--nsg-accent)] px-3 py-1 font-sans text-sm font-semibold text-[color:var(--nsg-background)]">
                 {incoming.length}
               </span>
@@ -175,38 +225,35 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
                   <ViewedFamilyActivity connectedLives notificationId={notifications.find((notification) =>
                     notification.type === "connected_lives_request" && notification.entityId === connection.id && !notification.readAt)?.id ?? null}>
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--nsg-accent)]">
-                    ❤️ Connection request
+                    ❤️ {text.connectionRequest}
                   </p>
                   <h3 className="mt-2 break-words font-serif text-xl text-white">
                     {connection.displayName}
                   </h3>
                   <p className="mt-2 text-sm leading-6 text-slate-300">
-                    {connection.displayName} would like to connect with you.
+                    {text.requestBody(connection.displayName)}
                   </p>
-                  <ConnectionResponse requestId={connection.id} />
+                  <ConnectionResponse requestId={connection.id} language={user.preferredLanguage} />
                   </ViewedFamilyActivity>
                 </li>
               ))}
             </ul>
           </section>
         )}
-        <p className="mt-4 max-w-2xl leading-7 text-slate-400">
-          Explore the people and families connected to your life. Connected Lives™ and Legacy Trees™ work together but are managed separately; connecting does not automatically add someone to your tree.
-        </p>
-
-        <ConnectedLivesDirectory connections={connected} viewerId={user.id} />
+        <InvitationManager invitations={invitations} hasCompleted={invitationHistoryRows[0]?.hasCompleted === true} language={user.preferredLanguage} />
+        <ConnectedLivesDirectory connections={connected} viewerId={user.id} language={user.preferredLanguage} />
 
         <section className="mt-10" aria-labelledby="future-heading">
-          <h2 id="future-heading" className="font-serif text-2xl text-white sm:text-3xl">Future Moment Makers™</h2>
-          <p className="mt-3 text-sm text-slate-400">People whose stories are still unfolding, separate from your accepted connections.</p>
+          <h2 id="future-heading" className="font-serif text-2xl text-white sm:text-3xl">{text.futureHeading}</h2>
+          <p className="mt-3 text-sm text-slate-400">{text.futureDescription}</p>
           {futureMakers.length ? <ul className="mt-5 grid gap-4 sm:grid-cols-2">
             {futureMakers.map((maker) => <li key={maker.id} className={cardClassName}>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--nsg-accent)]">Future Moment Maker™</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--nsg-accent)]">{text.futureMaker}</p>
               <h3 className="mt-2 break-words font-serif text-xl text-white">{maker.name}</h3>
-              <p className="mt-2 text-sm text-slate-300">{maker.relationship} · {maker.status === "awaiting-claim" ? "Awaiting Claim" : maker.status === "claimed" ? "Claimed" : maker.status}</p>
-              <Link href={`/future-moment-maker/${encodeURIComponent(maker.id)}`} className="mt-4 inline-flex min-h-11 items-center rounded-full border border-[color:var(--nsg-accent)]/50 px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-[color:var(--nsg-accent)]/10">View Record</Link>
+              <p className="mt-2 text-sm text-slate-300">{maker.relationship} · {maker.status === "awaiting-claim" ? text.awaitingClaim : maker.status === "claimed" ? text.claimed : maker.status}</p>
+              <Link href={`/future-moment-maker/${encodeURIComponent(maker.id)}`} className="mt-4 inline-flex min-h-11 items-center rounded-full border border-[color:var(--nsg-accent)]/50 px-5 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-[color:var(--nsg-accent)]/10">{text.viewRecord}</Link>
             </li>)}
-          </ul> : <p className="mt-5 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-sm text-slate-400">Future Moment Makers™ you create will appear here.</p>}
+          </ul> : <p className="mt-5 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-sm text-slate-400">{text.futureEmpty}</p>}
         </section>
 
         <section className="mt-10" aria-labelledby="activity-heading">
@@ -214,7 +261,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
             id="activity-heading"
             className="font-serif text-2xl text-white sm:text-3xl"
           >
-            Lives Notifications
+            {text.notificationsHeading}
           </h2>
           {notifications.length ? (
             <ul className="mt-5 space-y-3">
@@ -226,10 +273,18 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
                 >
                   <ViewedFamilyActivity connectedLives notificationId={notification.readAt ? null : notification.id}>
                   <p className="text-sm leading-6 text-slate-200">
-                    {notification.message}
+                    {notification.type === "connected_lives_request"
+                      ? notification.actorName ? text.notificationRequest(notification.actorName) : text.notificationRequestUnknown
+                      : notification.type === "connected_lives_accepted"
+                        ? notification.actorName ? text.notificationAccepted(notification.actorName) : text.notificationAcceptedUnknown
+                        : text.notificationDeclined}
                   </p>
                   <p className="mt-2 text-xs text-slate-500">
-                    {notification.type.replaceAll("_", " ")}
+                    {notification.type === "connected_lives_request"
+                      ? text.notificationRequestType
+                      : notification.type === "connected_lives_accepted"
+                        ? text.notificationAcceptedType
+                        : text.notificationDeclinedType}
                   </p>
                   </ViewedFamilyActivity>
                 </li>
@@ -237,7 +292,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
             </ul>
           ) : (
             <p className="mt-5 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-slate-400">
-              Relationship activity will appear here.
+              {text.notificationsEmpty}
             </p>
           )}
         </section>
@@ -247,14 +302,14 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
             id="sent-heading"
             className="font-serif text-2xl text-white sm:text-3xl"
           >
-            Requests Sent
+            {text.requestsSent}
           </h2>
           {sent.length ? (
             <ul className="mt-5 grid gap-4 sm:grid-cols-2">
               {sent.map((connection) => (
                 <li key={connection.id} className={cardClassName}>
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
-                    Request Sent
+                    {text.requestSent}
                   </p>
                   <h3 className="mt-2 font-serif text-xl text-white">
                     {connection.displayName}
@@ -264,7 +319,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
             </ul>
           ) : (
             <p className="mt-5 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 text-slate-400">
-              You have not sent any pending requests.
+              {text.noSentRequests}
             </p>
           )}
         </section>
@@ -272,7 +327,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
         {declined.length > 0 && (
           <section className="mt-10" aria-labelledby="past-heading">
             <h2 id="past-heading" className="font-serif text-2xl text-white">
-              Past Requests
+              {text.pastRequests}
             </h2>
             <ul className="mt-5 grid gap-4 sm:grid-cols-2">
               {declined.map((connection) => (
@@ -280,19 +335,13 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
                   <h3 className="font-serif text-lg text-white">
                     {connection.displayName}
                   </h3>
-                  <p className="mt-1 text-sm text-slate-400">Request declined</p>
+                  <p className="mt-1 text-sm text-slate-400">{text.requestDeclined}</p>
                 </li>
               ))}
             </ul>
           </section>
         )}
 
-        <Link
-          href="/search"
-          className="mt-10 inline-flex min-h-12 items-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 font-semibold text-[color:var(--nsg-accent-light)] transition hover:bg-[color:var(--nsg-accent)]/10"
-        >
-          Find A Moment Maker
-        </Link>
       </div>
     </main>
   );

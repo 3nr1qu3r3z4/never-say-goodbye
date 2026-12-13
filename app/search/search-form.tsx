@@ -2,13 +2,17 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import type { Language } from "@/lib/language";
+import { searchMessages } from "@/lib/locales/search";
 
 export default function SearchForm({
+  language,
   initialName,
   initialBirthYear,
   initialBirthLocation,
   initialHomeLocation,
 }: {
+  language: Language;
   initialName: string;
   initialBirthYear: string;
   initialBirthLocation: string;
@@ -20,6 +24,7 @@ export default function SearchForm({
   const [birthLocation, setBirthLocation] = useState(initialBirthLocation);
   const [homeLocation, setHomeLocation] = useState(initialHomeLocation);
   const [isPending, startTransition] = useTransition();
+  const messages = searchMessages[language];
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,7 +57,7 @@ export default function SearchForm({
         htmlFor="search-name"
         className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--nsg-accent)]"
       >
-        Search
+        {messages.search}
       </label>
       <div className="mt-3 flex flex-col gap-3 sm:flex-row">
         <input
@@ -61,7 +66,9 @@ export default function SearchForm({
           type="search"
           value={name}
           onChange={(event) => setName(event.currentTarget.value)}
-          placeholder="Search Legacy"
+          onInvalid={(event) => { if (language === "es") event.currentTarget.setCustomValidity(messages.nameRequired); }}
+          onInput={(event) => event.currentTarget.setCustomValidity("")}
+          placeholder={messages.heading}
           autoComplete="off"
           maxLength={100}
           required
@@ -72,12 +79,12 @@ export default function SearchForm({
           disabled={isPending || !name.trim()}
           className="min-h-14 rounded-full bg-[color:var(--nsg-accent)] px-8 text-sm font-semibold tracking-wide text-[color:var(--nsg-background)] transition hover:bg-[color:var(--nsg-accent-hover)] disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
         >
-          {isPending ? "Searching…" : "Search"}
+          {isPending ? messages.searching : messages.search}
         </button>
       </div>
       <fieldset className="mt-7">
         <legend className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
-          Optional filters
+          {messages.optionalFilters}
         </legend>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <div>
@@ -85,7 +92,7 @@ export default function SearchForm({
               htmlFor="birth-year"
               className="mb-2 block text-xs text-slate-400"
             >
-              Birth Year
+              {messages.birthYear}
             </label>
             <input
               id="birth-year"
@@ -94,7 +101,9 @@ export default function SearchForm({
               inputMode="numeric"
               value={birthYear}
               onChange={(event) => setBirthYear(event.currentTarget.value)}
-              placeholder="e.g. 1955"
+              onInvalid={(event) => { if (language === "es") event.currentTarget.setCustomValidity(messages.invalidYear); }}
+              onInput={(event) => event.currentTarget.setCustomValidity("")}
+              placeholder={messages.yearExample}
               className="min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/60"
             />
           </div>
@@ -103,7 +112,7 @@ export default function SearchForm({
               htmlFor="birth-location"
               className="mb-2 block text-xs text-slate-400"
             >
-              Birth Location
+              {messages.birthLocation}
             </label>
             <input
               id="birth-location"
@@ -113,7 +122,7 @@ export default function SearchForm({
               onChange={(event) =>
                 setBirthLocation(event.currentTarget.value)
               }
-              placeholder="City or region"
+              placeholder={messages.cityOrRegion}
               maxLength={100}
               className="min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/60"
             />
@@ -123,7 +132,7 @@ export default function SearchForm({
               htmlFor="home-location"
               className="mb-2 block text-xs text-slate-400"
             >
-              Home Location
+              {messages.homeLocation}
             </label>
             <input
               id="home-location"
@@ -131,7 +140,7 @@ export default function SearchForm({
               type="text"
               value={homeLocation}
               onChange={(event) => setHomeLocation(event.currentTarget.value)}
-              placeholder="City or region"
+              placeholder={messages.cityOrRegion}
               maxLength={100}
               className="min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/60"
             />
@@ -139,7 +148,7 @@ export default function SearchForm({
         </div>
       </fieldset>
       <p aria-live="polite" className="mt-3 min-h-5 text-center text-sm text-slate-400">
-        {isPending ? "Searching…" : ""}
+        {isPending ? messages.searching : ""}
       </p>
     </form>
   );

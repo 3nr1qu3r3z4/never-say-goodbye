@@ -14,6 +14,9 @@ const linkClassName =
   `inline-flex min-h-11 cursor-pointer items-center px-3 text-slate-200 ${interactionClassName}`;
 const menuItemClassName =
   `flex min-h-11 w-full cursor-pointer items-center rounded-lg px-4 text-left text-slate-200 hover:bg-white/5 ${interactionClassName}`;
+const navClassName =
+  "relative z-40 border-b border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-background)] px-4 py-3 text-slate-100 sm:px-8";
+const brandClassName = `inline-flex min-h-11 items-center text-white ${brandTypographyClassName} ${interactionClassName}`;
 
 async function NavigationActions() {
   const user = await getCurrentUser();
@@ -85,17 +88,16 @@ async function NavigationActions() {
 async function NavigationBrand() {
   const language = await getRequestLanguage();
   return <LanguageNavigation language={language} label={getTranslations(language).navigation.language}
-    className={`inline-flex min-h-11 items-center text-white ${brandTypographyClassName} ${interactionClassName}`} />;
+    className={brandClassName} />;
 }
 
-export default function SiteNavigation() {
+async function LocalizedNavigation() {
+  const language = await getRequestLanguage();
+  const messages = getTranslations(language).navigation;
   return (
-    <nav
-      aria-label="Main navigation"
-      className="relative z-40 border-b border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-background)] px-4 py-3 text-slate-100 sm:px-8"
-    >
+    <nav lang={language} aria-label={messages.mainNavigation} className={navClassName}>
       <div className="mx-auto flex max-w-7xl items-center justify-between">
-        <Suspense fallback={<Link href="/" className={`inline-flex min-h-11 items-center text-white ${brandTypographyClassName} ${interactionClassName}`}>Never Say Goodbye</Link>}>
+        <Suspense fallback={<Link href="/" className={brandClassName}>Never Say Goodbye</Link>}>
           <NavigationBrand />
         </Suspense>
         <Suspense fallback={null}>
@@ -103,5 +105,15 @@ export default function SiteNavigation() {
         </Suspense>
       </div>
     </nav>
+  );
+}
+
+export default function SiteNavigation() {
+  return (
+    <Suspense fallback={<nav className={navClassName}><div className="mx-auto flex max-w-7xl items-center justify-between">
+      <Link href="/" className={brandClassName}>Never Say Goodbye</Link>
+    </div></nav>}>
+      <LocalizedNavigation />
+    </Suspense>
   );
 }

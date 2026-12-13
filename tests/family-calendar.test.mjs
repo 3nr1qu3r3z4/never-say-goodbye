@@ -21,6 +21,10 @@ function loadModule(relativePath, dependencies = {}, globals = {}) {
   vm.runInNewContext(compiled, {
     exports,
     require: (name) => {
+      if (name === "@/lib/locales/family-feed" && !(name in dependencies)) return loadModule("lib/locales/family-feed.ts");
+      if (name === "@/lib/locales/family-calendar" && !(name in dependencies)) return loadModule("lib/locales/family-calendar.ts");
+      if (name === "@/lib/locales/legacy-tree" && !(name in dependencies)) return loadModule("lib/locales/legacy-tree.ts");
+      if (name === "@/lib/request-language" && !(name in dependencies)) return { getGuestLanguage: async () => "en", getRequestLanguage: async () => "en" };
       if (name === "@/app/family-feed" && !(name in dependencies)) return {
         default: () => React.createElement("button", null, "Family Feed™"),
       };
@@ -47,6 +51,24 @@ function form(values) {
 
 const calendar = loadModule("lib/family-calendar.ts");
 const milestones = loadModule("lib/tree-milestones.ts");
+
+test("calendar localizes generated milestone labels but preserves authored and unexpected titles", () => {
+  const common = { personName: "Alex", month: 3, day: 10, year: null, repeatsYearly: true, viewerLanguage: "es" };
+  const rows = [
+    { ...common, id: "b", kind: "birthday", title: "Birthday" },
+    { ...common, id: "a", kind: "anniversary", title: "Anniversary" },
+    { ...common, id: "w", kind: "wedding", title: "Wedding Anniversary" },
+    { ...common, id: "g", kind: "graduation", title: "Graduation" },
+    { ...common, id: "c", kind: "custom", title: "Birthday" },
+    { ...common, id: "legacy", kind: "birthday", title: "Special Birthday" },
+    { ...common, id: "en", kind: "birthday", title: "Birthday", viewerLanguage: "en" },
+  ];
+  assert.deepEqual(Array.from(calendar.datedCalendarMilestones(rows), (item) => item.title), [
+    "Cumpleaños de Alex", "Aniversario de Alex", "Aniversario de bodas de Alex", "Graduación de Alex",
+    "Alex Birthday", "Alex Special Birthday", "Alex Birthday",
+  ]);
+  assert.equal(rows[0].title, "Birthday");
+});
 
 test("dates reject invalid values and yearly occurrences respect leap years and start dates", () => {
   assert.equal(calendar.validCalendarDate("2024-02-29"), true);
@@ -85,7 +107,8 @@ test("upcoming section uses today rather than the browsed calendar date", async 
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "es" }) },
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
     "@/lib/family-calendar": calendar,
     "@/lib/tree-milestones": milestones,
     "@/lib/tree-milestones-data": { getTreeMilestones: async () => [] },
@@ -98,13 +121,15 @@ test("upcoming section uses today rather than the browsed calendar date", async 
       ],
     },
     "./calendar-forms": { CalendarActions: () => null },
-  }).default;
-  const html = renderToStaticMarkup(await page({ searchParams: Promise.resolve({ date: "2040-01-01" }) }));
+  });
+  const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({ date: "2040-01-01" }) }));
   const upcoming = html.match(/<section aria-labelledby="upcoming-family-moments"[\s\S]*?<\/section>/)?.[0];
   assert.ok(upcoming);
-  assert.match(upcoming, /Today event[\s\S]*?>Today<\/time>[\s\S]*?Tomorrow event[\s\S]*?>Tomorrow<\/time>/);
+  assert.match(upcoming, /Today event[\s\S]*?>Hoy<\/time>[\s\S]*?Tomorrow event[\s\S]*?>Mañana<\/time>/);
   assert.doesNotMatch(upcoming, /Past event/);
-  assert.ok(html.indexOf("Upcoming Family Moments") < html.indexOf('aria-label="Family calendar"'));
+  assert.ok(html.indexOf("Próximos momentos familiares") < html.indexOf('aria-label="Calendario familiar"'));
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.description, /Recuerda las fechas/);
 });
 
 test("upcoming moments toggle between grid and compact list without changing dates", () => {
@@ -121,7 +146,7 @@ test("upcoming moments toggle between grid and compact list without changing dat
     "@/lib/family-calendar": calendar,
     "@/app/family-event-dialog": { openFamilyEvent: () => {} },
   }).default;
-  const props = { today: "2026-03-10", tomorrow: "2026-03-11", treeId: "tree", events: [
+  const props = { today: "2026-03-10", tomorrow: "2026-03-11", treeId: "tree", language: "en", events: [
     { id: "birthday:one", title: "Alex Birthday", date: "2026-03-11" },
     { id: "two", title: "Family Gathering", date: "2026-04-02" },
   ] };
@@ -150,7 +175,7 @@ test("upcoming event cards open the event occurrence without note controls", () 
     "@/lib/family-calendar": calendar,
     "@/app/family-event-dialog": { openFamilyEvent: (target) => { opened = target; } },
   }).default;
-  const html = renderToStaticMarkup(upcoming({ treeId: "tree", today: "2026-03-10", tomorrow: "2026-03-11",
+  const html = renderToStaticMarkup(upcoming({ treeId: "tree", today: "2026-03-10", tomorrow: "2026-03-11", language: "en",
     events: [{ id: "birthday:one", title: "Alex Birthday", date: "2026-03-11" }] }));
   assert.match(html, /Alex Birthday[\s\S]*Tomorrow/);
   assert.doesNotMatch(html, /note|textarea/i);
@@ -162,7 +187,7 @@ test("upcoming event cards open the event occurrence without note controls", () 
 
 test("event dialog loads a timeline, appends updates, and reports posting errors", async () => {
   const states = [], refs = [], effects = [], listeners = {}, controls = [];
-  let stateIndex = 0, refIndex = 0, task, postResult = { error: "Try again." }, posted;
+  let stateIndex = 0, refIndex = 0, task, postResult = { error: "Try again." }, posted, language = "en";
   const dialog = { open: false, showModal() { this.open = true; }, close() { this.open = false; } };
   const react = {
     useState(initial) {
@@ -207,7 +232,7 @@ test("event dialog loads a timeline, appends updates, and reports posting errors
   });
   const render = () => {
     stateIndex = 0; refIndex = 0; controls.length = 0; effects.length = 0;
-    return renderToStaticMarkup(component.default({ onPosted: (...args) => { posted = args; } }));
+    return renderToStaticMarkup(component.default({ onPosted: (...args) => { posted = args; }, language }));
   };
   render();
   effects[0]();
@@ -229,6 +254,21 @@ test("event dialog loads a timeline, appends updates, and reports posting errors
   assert.doesNotMatch(html, /Try again/);
   assert.equal(posted[0], target);
   assert.equal(controls.find((control) => control.type === "textarea").value, "");
+  language = "es";
+  html = render();
+  assert.match(html, /Birthday[\s\S]*22 de noviembre de 2026/);
+  assert.match(html, /Actualizaciones familiares/);
+  assert.match(html, /Comparte una actualización familiar/);
+  assert.match(html, /Publicar actualización/);
+  const textarea = controls.find((control) => control.type === "textarea");
+  let validity = "";
+  const currentTarget = { setCustomValidity: (value) => { validity = value; } };
+  textarea.onInvalid({ currentTarget });
+  assert.match(validity, /Escribe una actualización/);
+  textarea.onInput({ currentTarget });
+  assert.equal(validity, "");
+  language = "en";
+  render();
   controls.find((control) => control.type === "button" && control["aria-label"] === "Close event").onClick();
   assert.equal(dialog.open, false);
 });
@@ -243,7 +283,7 @@ test("calendar loads only the owned tree even when a different tree is requested
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
     "@/lib/family-calendar": calendar,
     "@/lib/tree-milestones": milestones,
     "@/lib/tree-milestones-data": { getTreeMilestones: async (_user, tree) => { loaded.push(tree); return []; } },
@@ -275,7 +315,7 @@ test("calendar places exact milestones and separately shows partial or unknown d
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
     "@/lib/family-calendar": calendar,
     "@/lib/tree-milestones": milestones,
     "@/lib/tree-milestones-data": { getTreeMilestones: async () => rows },
@@ -291,6 +331,33 @@ test("calendar places exact milestones and separately shows partial or unknown d
   assert.match(html, /Milestones without an exact day[\s\S]*Courtney Graduation · June 2035/);
   assert.match(html, /Courtney First Day of College · Date not set/);
   assert.doesNotMatch(html, /2035-06-01/);
+});
+
+test("Spanish calendar localizes navigation, dates and sources without changing event titles", async () => {
+  const page = loadModule("app/family-calendar/page.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
+    "next/navigation": { notFound: () => { throw new Error("not found"); } },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "es" }) },
+    "@/lib/request-language": { getRequestLanguage: async () => "es" },
+    "@/lib/family-calendar": calendar, "@/lib/tree-milestones": milestones,
+    "@/lib/tree-milestones-data": { getTreeMilestones: async () => [
+      { id: "partial", kind: "graduation", title: "Graduation", personName: "Alex", year: 2035, month: 6, day: null, viewerLanguage: "es" },
+      { id: "custom", kind: "custom", title: "My Custom Title", personName: "Alex", year: null, month: null, day: null, viewerLanguage: "es" },
+    ] },
+    "@/lib/family-calendar-data": {
+      getCalendarSettings: async () => ({ reminders: {}, trees: [{ id: "tree", ownerId: "owner" }] }),
+      getCalendarEvents: async () => [{ id: "event:one", title: "Family Reunion", date: "2026-05-12", repeatsYearly: false, source: "Manual Event" }],
+    },
+    "./calendar-forms": { CalendarActions: () => null },
+  });
+  const html = renderToStaticMarkup(await page.default({ searchParams: Promise.resolve({ date: "2026-05-12", view: "agenda" }) }));
+  for (const value of ["Mi legado", "Calendario familiar", "mes", "semana", "Siguiente", "Family Reunion", "Origen: Evento manual",
+    "Acontecimientos sin un día exacto", "Graduación de Alex", "junio 2035", "Alex My Custom Title", "Fecha no establecida"]) assert.ok(html.includes(value), value);
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.description, /Recuerda las fechas/);
+  assert.equal(metadata.openGraph.description, metadata.description);
+  assert.equal(metadata.twitter.title, metadata.title);
 });
 
 test("tree milestone panel keeps family dates and consent available without an expanded bulk list", async () => {
@@ -435,7 +502,7 @@ test("calendar renders month, week and agenda views with source labels", async (
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
     "@/lib/family-calendar": calendar,
     "@/lib/tree-milestones": milestones,
     "@/lib/tree-milestones-data": { getTreeMilestones: async () => [] },
@@ -474,7 +541,7 @@ test("calendar day cells distinguish past, today, future, and event dates across
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
     "@/lib/family-calendar": calendar,
     "@/lib/tree-milestones": milestones,
     "@/lib/tree-milestones-data": { getTreeMilestones: async () => [
@@ -516,7 +583,7 @@ test("empty calendar directs milestone management to the tree", async () => {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
     "@/lib/family-calendar": calendar,
     "@/lib/tree-milestones": milestones,
     "@/lib/tree-milestones-data": { getTreeMilestones: async () => [] },
@@ -549,15 +616,46 @@ test("calendar forms explain sync, privacy, and full-date requirements", () => {
         "saveCalendarReminders", "saveTreeSourceDate"].map((name) => [name, () => {}]),
     ),
   });
+
   const sync = renderToStaticMarkup(React.createElement(forms.ImportDates, { treeId: "tree" }));
   assert.match(sync, /Enable Family Date Sync/);
   const sharing = renderToStaticMarkup(React.createElement(forms.ProfileDates, { profile: {} }));
   assert.match(sharing, /Choose whether to share it with tree members and whether they can see the year/);
   assert.match(sharing, /birth year alone cannot appear on the calendar/);
-  const shoutOut = renderToStaticMarkup(React.createElement(forms.BulletinForm, { treeId: "tree" }));
+  const shoutOut = renderToStaticMarkup(React.createElement(forms.BulletinForm, { treeId: "tree", language: "en" }));
   assert.match(shoutOut, /What&#x27;s happening with the family today\?/);
   assert.match(shoutOut, /<textarea[^>]*aria-describedby="shout-out-limit"[\s\S]*?<\/textarea>[\s\S]*?<p id="shout-out-limit"[^>]*>300 characters maximum<\/p>/);
   assert.match(shoutOut, />Share Shout-Out<\/button>/);
+  const spanish = renderToStaticMarkup(React.createElement(forms.BulletinForm, { treeId: "tree", language: "es" }));
+  assert.match(spanish, /¿Qué sucede hoy en la familia\?/);
+  assert.match(spanish, /Máximo 300 caracteres/);
+  assert.match(spanish, />Compartir mensaje<\/button>/);
+});
+
+test("family shout-out browser validation follows the selected language and clears on correction", () => {
+  const forms = loadModule("app/family-calendar/calendar-forms.tsx", {
+    "react/jsx-runtime": jsxRuntime, react: React,
+    "@/app/actions/family-calendar": { createFamilyBulletin: () => {} },
+  });
+  for (const [language, required, tooLong] of [
+    ["es", /Escribe un mensaje/, /máximo de 300 caracteres/],
+    ["en", /Enter a shout-out/, /no more than 300 characters/],
+  ]) {
+    const form = forms.BulletinForm({ treeId: "tree", language });
+    const textarea = form.props.children[1].props.children[1];
+    let validity = "";
+    const field = { value: "", setCustomValidity: (value) => { validity = value; } };
+    textarea.props.onInvalid({ currentTarget: field });
+    assert.match(validity, required);
+    field.value = "x".repeat(301);
+    textarea.props.onInput({ currentTarget: field });
+    assert.match(validity, tooLong);
+    textarea.props.onInvalid({ currentTarget: field });
+    assert.match(validity, tooLong);
+    field.value = "Hello";
+    textarea.props.onInput({ currentTarget: field });
+    assert.equal(validity, "");
+  }
 });
 
 test("calendar action controls open the event and reminder forms", () => {
@@ -577,7 +675,7 @@ test("calendar action controls open the event and reminder forms", () => {
         "saveCalendarReminders", "saveTreeSourceDate"].map((name) => [name, () => {}]),
     ),
   });
-  const html = renderToStaticMarkup(forms.CalendarActions({ treeId: "owned", reminders: { dayOf: true } }));
+  const html = renderToStaticMarkup(forms.CalendarActions({ treeId: "owned", reminders: { dayOf: true }, language: "en" }));
   assert.match(html, /name="treeId" value="owned"/);
   assert.match(html, /name="dayOf" checked=""/);
   controls.find((control) => control.type === "button" && control.children === "Add Event").onClick();
@@ -588,12 +686,57 @@ test("calendar action controls open the event and reminder forms", () => {
   assert.equal(dialogs[1].open, false);
 });
 
+test("Spanish calendar dialogs localize form labels and native validation", () => {
+  const inputs = [];
+  const capture = (factory) => (type, props, key) => {
+    if (type === "input") inputs.push(props);
+    return factory(type, props, key);
+  };
+  const forms = loadModule("app/family-calendar/calendar-forms.tsx", {
+    "react/jsx-runtime": { ...jsxRuntime, jsx: capture(jsxRuntime.jsx), jsxs: capture(jsxRuntime.jsxs) },
+    react: { ...React, useRef: () => ({ current: null }), useActionState: () => [{}, () => {}, false], useEffect: () => {} },
+    "@/app/actions/family-calendar": Object.fromEntries(
+      ["addRelationshipMilestone", "createCalendarEvent", "createFamilyBulletin", "enableCalendarImports", "saveCalendarProfile",
+        "saveCalendarReminders", "saveTreeSourceDate"].map((name) => [name, () => {}]),
+    ),
+  });
+  const html = renderToStaticMarkup(forms.CalendarActions({ treeId: "tree", reminders: {}, language: "es" }));
+  for (const value of ["Añadir evento familiar", "Nombre del evento", "Reunión familiar", "Repetir cada año",
+    "Configuración de recordatorios", "Las notificaciones aún no se envían", "1 semana antes"]) assert.ok(html.includes(value), value);
+  for (const [name, expected] of [["title", "Introduce un nombre para el evento."], ["date", "Introduce una fecha válida."]]) {
+    const input = inputs.find((entry) => entry.name === name);
+    let validity = "";
+    const target = { setCustomValidity: (value) => { validity = value; } };
+    input.onInvalid({ currentTarget: target });
+    assert.equal(validity, expected);
+    input.onInput({ currentTarget: target });
+    assert.equal(validity, "");
+  }
+});
+
+test("Spanish calendar event and reminder responses retain authorization checks", async () => {
+  let allowed = false;
+  const actions = loadModule("app/actions/family-calendar.ts", {
+    "node:crypto": { randomUUID: () => "one" }, "next/cache": { revalidatePath: () => {} },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "es" }) },
+    "@/lib/db": { getSql: () => async () => allowed ? [{ id: "one" }] : [] },
+    "@/lib/family-calendar": calendar, "@/lib/family-calendar-data": {},
+    "@/lib/tree-milestones-data": {}, "@/lib/family-activity": {},
+  });
+  assert.match((await actions.createCalendarEvent({}, form({}))).error, /Elige un árbol/);
+  const event = { treeId: "tree", title: "Family Reunion", date: "2026-05-12" };
+  assert.match((await actions.createCalendarEvent({}, form(event))).error, /Debes pertenecer/);
+  allowed = true;
+  assert.match((await actions.createCalendarEvent({}, form(event))).success, /Se añadió el evento familiar/);
+  assert.match((await actions.saveCalendarReminders({}, form({}))).success, /Las notificaciones aún no están disponibles/);
+});
+
 test("calendar no longer renders shout-outs in its page content", async () => {
   const page = loadModule("app/family-calendar/page.tsx", {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
     "@/lib/family-calendar": calendar,
     "@/lib/tree-milestones": milestones,
     "@/lib/tree-milestones-data": { getTreeMilestones: async () => [] },
@@ -650,13 +793,14 @@ test("shared layout mounts Family Feed only for authenticated users", async () =
     "./account-activity-tracker": { default: () => null },
     "./account-time-zone": { default: () => null },
     "./current-theme": { default: () => null },
+    "./error-language": { ErrorLanguageProvider: ({ children }) => children },
     "./global-family-feed": { default: () => React.createElement("button", null, "Family Feed™") },
     "@/lib/auth": { getCurrentUser: async () => user },
     "@/lib/request-language": { getRequestLanguage: async () => "en" },
     "@/lib/translations": { getTranslations: () => ({ navigation: { footerNavigation: "Footer navigation", pricing: "Pricing", help: "Help" } }) },
     "./globals.css": {},
   }).default;
-  const body = layout({ children: null }).props.children;
+  const body = (await layout({ children: null })).props.children;
   const boundary = React.Children.toArray(body.props.children).find((child) =>
     child.type === React.Suspense && child.props.children.type.name === "AuthenticatedFamilyFeed");
   const timeBoundary = React.Children.toArray(body.props.children).find((child) =>
@@ -677,7 +821,7 @@ test("calendar defaults Family Feed to the owned tree without changing other fee
   const actions = loadModule("app/actions/family-calendar.ts", {
     "node:crypto": { randomUUID: () => "id" },
     "next/cache": { revalidatePath: () => {} },
-    "@/lib/auth": { getCurrentUser: async () => ({ id: "owner" }), requireUser: async () => ({ id: "owner" }) },
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "owner", preferredLanguage: "en" }), requireUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
     "@/lib/db": { getSql: () => {} },
     "@/lib/family-calendar": calendar,
     "@/lib/family-calendar-data": {
@@ -777,7 +921,9 @@ test("family feed opens linked shout-outs and updates, switches trees, refreshes
   assert.equal(openedEvent.date, "2026-12-01");
   controls.find((control) => control.type === "select").onChange({ target: { value: "two" } });
   // A dashboard link can open another tree while the first request is still in flight.
-  feed.FamilyFeedLink({ treeId: "one", bulletinId: "note" }).props.onClick({
+  const feedLink = feed.FamilyFeedLink({ treeId: "one", bulletinId: "note", label: "Ver mensaje familiar" });
+  assert.equal(feedLink.props.children, "Ver mensaje familiar");
+  feedLink.props.onClick({
     button: 0, preventDefault() {},
   });
   assert.equal(pending.at(-1).tree, "one");
@@ -883,10 +1029,14 @@ test("Family Feed badge refreshes when delivery activity changes and reports fai
 });
 
 test("notification text is localized without changing stored names or calendar titles", () => {
-  const { connectionActivityMessage, familyFeedMessages } = loadModule("lib/locales/family-feed.ts", {});
+  const { connectionActivityMessage, familyFeedActorName, familyFeedMessages } = loadModule("lib/locales/family-feed.ts", {});
   const request = { type: "connected_lives_request", message: "Original Name would like to connect with you.", actorName: "Changed Name" };
   assert.equal(connectionActivityMessage(request, "es"), "Original Name quiere conectar contigo.");
   assert.equal(connectionActivityMessage(request, "en"), request.message);
+  assert.equal(familyFeedActorName({ actorName: "Someone", actorNameIsFallback: true }, "es"), "Alguien");
+  assert.equal(familyFeedActorName({ actorName: "Someone", actorNameIsFallback: true }, "en"), "Someone");
+  assert.equal(familyFeedActorName({ actorName: "Someone", actorNameIsFallback: false }, "es"), "Someone");
+  assert.equal(connectionActivityMessage({ type: "connected_lives_request", message: "", actorName: "Someone", actorNameIsFallback: true }, "es"), "Alguien quiere conectar contigo.");
   const calendar = { type: "family_calendar_event", message: "A Special Day" };
   assert.equal(connectionActivityMessage(calendar, "es"), calendar.message);
   assert.equal(familyFeedMessages.es.unread(1, false), "Family Feed™, 1 elemento sin leer");
@@ -976,6 +1126,41 @@ test("viewing a family item clears only that item's unread state", async () => {
   cleanup();
 });
 
+test("family activity read failures and shout-out dates use Spanish without changing content", async () => {
+  const effects = [];
+  let failed = false, onIntersection;
+  const activity = loadModule("app/viewed-family-activity.tsx", {
+    react: {
+      useRef: () => ({ current: {} }),
+      useState: () => [failed, (value) => { failed = value; }],
+      useEffect: (effect) => { effects.push(effect); },
+    },
+    "react/jsx-runtime": jsxRuntime,
+    "@/app/actions/family-activity": { markFamilyFeedActivityRead: async () => { throw new Error("failed"); } },
+    "@/app/actions/connected-lives": {},
+  }, {
+    IntersectionObserver: class {
+      constructor(callback) { onIntersection = callback; }
+      observe() {}
+      disconnect() {}
+    },
+    console: { error() {} },
+  }).default;
+  activity({ notificationId: "one", children: "Original", language: "es" });
+  effects[0]();
+  onIntersection([{ isIntersecting: true, intersectionRatio: 0.5 }]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(renderToStaticMarkup(activity({ notificationId: "one", children: "Original", language: "es" })), /No se pudo marcar esta actividad como leída/);
+
+  const shoutOut = loadModule("app/family-shout-out.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "@/app/viewed-family-activity": { default: ({ children }) => React.createElement("div", null, children) },
+  }).default;
+  const html = renderToStaticMarkup(shoutOut({ language: "es", notificationId: null,
+    bulletin: { id: "one", authorName: "Alex", createdAt: "2026-11-22T17:42:00Z", message: "Original message" } }));
+  assert.match(html, /Alex[\s\S]*22 nov 2026[\s\S]*Original message/);
+});
+
 test("opening a received Moment marks its activity read and refreshes the badge", async () => {
   const states = [], effects = [], controls = [];
   let stateIndex = 0, calls = 0, events = 0, fail = true;
@@ -1054,10 +1239,11 @@ test("family calendar authorization, consent and live imports in disposable Post
         VALUES ('connection', 'owner', 'member', 'Member', 'Family', 'accepted', '${now}', '${now}');
     `);
     let currentUser = "owner";
+    let currentLanguage = "en";
     const dependencies = {
       "node:crypto": { randomUUID: () => `event-${Math.random()}` },
       "next/cache": { revalidatePath: () => {} },
-      "@/lib/auth": { requireUser: async () => ({ id: currentUser }), getCurrentUser: async () => currentUser ? { id: currentUser } : null },
+      "@/lib/auth": { requireUser: async () => ({ id: currentUser, preferredLanguage: currentLanguage }), getCurrentUser: async () => currentUser ? { id: currentUser, preferredLanguage: currentLanguage } : null },
       "@/lib/db": { getSql: () => sql },
       "@/lib/family-calendar": calendar,
       "server-only": {},
@@ -1085,6 +1271,10 @@ test("family calendar authorization, consent and live imports in disposable Post
     const eventTarget = { treeId: "tree", eventId: "event:note-event", date: occurrenceDate };
     const yearTarget = { ...eventTarget, date: nextYear };
     const joinedTarget = { treeId: "joined-tree", eventId: "event:joined-event", date: occurrenceDate };
+    currentLanguage = "es";
+    assert.match((await actions.postFamilyEventUpdate(eventTarget, " ")).error, /Escribe una actualización/);
+    assert.match((await actions.loadFamilyEvent({ ...eventTarget, eventId: "event:missing" })).error, /no está disponible/);
+    currentLanguage = "en";
     assert.equal((await actions.loadFamilyEvent(eventTarget)).updates.length, 0);
     assert.equal((await actions.postFamilyEventUpdate(eventTarget, " Dinner at 7 ")).update.message, "Dinner at 7");
     assert.ok((await actions.postFamilyEventUpdate(eventTarget, " ")).error);
@@ -1158,6 +1348,14 @@ test("family calendar authorization, consent and live imports in disposable Post
     const milestoneTarget = { treeId: "tree", eventId: milestoneOccurrence.id, date: milestoneOccurrence.date };
     assert.equal((await actions.postFamilyEventUpdate(milestoneTarget, "Bring cake")).update.message, "Bring cake");
     assert.equal((await actions.loadFamilyEvent(milestoneTarget)).updates[0].message, "Bring cake");
+    await db.exec("UPDATE users SET preferred_language = 'es' WHERE id = 'owner'");
+    const spanishMilestone = calendar.datedCalendarMilestones(await treeData.getTreeMilestones("owner", "tree"))
+      .find((event) => event.id === milestoneTarget.eventId);
+    assert.equal(spanishMilestone.title, "Cumpleaños de member");
+    assert.equal((await actions.loadFamilyEvent(milestoneTarget)).event.title, spanishMilestone.title);
+    assert.equal((await actions.loadFamilyFeed("tree")).updates.find((item) => item.eventId === milestoneTarget.eventId).title,
+      spanishMilestone.title);
+    await db.exec("UPDATE users SET preferred_language = 'en' WHERE id = 'owner'");
     currentUser = "member";
     assert.ok((await treeActions.saveMilestoneAdminConsent({}, form({ treeId: "tree", allow: "on" }))).success);
     currentUser = "owner";
@@ -1187,6 +1385,11 @@ test("family calendar authorization, consent and live imports in disposable Post
     assert.ok((await treeActions.deleteTreeMilestone({}, form({ treeId: "tree", milestoneId: memberBirthday.id }))).success);
     currentUser = "owner";
 
+    currentLanguage = "es";
+    assert.match((await actions.createFamilyBulletin({}, form({ treeId: "tree", message: " " }))).error, /Escribe un mensaje/);
+    assert.equal((await actions.createFamilyBulletin({}, form({ treeId: "tree", message: "Hola" }))).success, "¡Mensaje familiar compartido!");
+    assert.match((await actions.createFamilyBulletin({}, form({ treeId: "missing", message: "Hola" }))).error, /Debes pertenecer/);
+    currentLanguage = "en";
     assert.ok((await actions.createFamilyBulletin({}, form({ treeId: "tree", message: " " }))).error);
     assert.ok((await actions.createFamilyBulletin({}, form({ treeId: "tree", message: "x".repeat(301) }))).error);
     assert.ok((await actions.createFamilyBulletin({}, form({ treeId: "tree", message: "x".repeat(300) }))).success);

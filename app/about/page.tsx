@@ -3,12 +3,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { aboutMessages } from "@/lib/locales/about";
 import { getRequestLanguage } from "@/lib/request-language";
+import { metadataMessages } from "@/lib/locales/metadata";
 
-export const metadata: Metadata = {
-  title: "Why We Exist | Never Say Goodbye",
-  description:
-    "Learn about the purpose, values, and intentions behind Never Say Goodbye.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = metadataMessages[await getRequestLanguage()].about;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 export default function AboutPage() {
   return <Suspense fallback={null}><AboutContent /></Suspense>;

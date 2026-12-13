@@ -21,10 +21,12 @@ function loadModule(relativePath, dependencies = {}) {
 
 const positioning = loadModule("lib/tree-positioning.ts");
 const exportData = loadModule("lib/legacy-tree-export.ts", { "@/lib/tree-positioning": positioning });
+const legacyTreeLocale = loadModule("lib/locales/legacy-tree.ts");
 const pdf = loadModule("lib/legacy-tree-pdf.ts", {
   "server-only": {},
   "@/lib/legacy-tree-export": exportData,
   "@/lib/tree-positioning": positioning,
+  "@/lib/locales/legacy-tree": legacyTreeLocale,
 });
 const person = (id, name, relationship, extra = {}) => ({
   kind: "placeholder",
@@ -109,6 +111,34 @@ test("export retains family lines, positioning, uncertain relatives and actual P
   assert.doesNotMatch(text, /Auto Placed|Review|Create a Moment|Admin|Legacy Tree™/);
   assert.doesNotMatch(text, /Mother|Father/);
   assert.doesNotMatch(text, /Cousin/);
+});
+
+test("Spanish PDF export localizes headings, relationship labels, dates, and footer", async () => {
+  const people = [
+    person("owner", "Renée Reza", "", { kind: "member", isOwner: true }),
+    person("mother", "Dora Reza", "Mother", { birthYear: 1940, deathYear: 2020 }),
+    person("passing", "Rosa Reza", "Grandmother", { deathYear: 2018 }),
+    person("child", "Morgan Reza", "Daughter"),
+  ];
+  const bytes = await pdf.createLegacyTreePdf("Renée Reza", "Reza", people, new Date("2026-11-26T12:00:00Z"), {
+    includeRelationshipLabels: true,
+    language: "es",
+  });
+  const { pages } = await readPdf(bytes);
+  const content = pages.flatMap(({ items }) => items.map((item) => item.str)).join(" ");
+  for (const expected of [
+    "REZA ÁRBOL FAMILIAR",
+    "Padres de Renée Reza",
+    "Hogar",
+    "Madre",
+    "Hija",
+    "Falleció en 2018",
+    "26 de noviembre de 2026",
+    "Constrúyelo hoy. Consérvalo para siempre.",
+  ]) {
+    assert.ok(content.includes(expected), `PDF missing ${expected}: ${content}`);
+  }
+  assert.doesNotMatch(content, /LEGACY TREE|Build it today|November 26, 2026|Mother|Child/);
 });
 
 test("labels are opt-in and years appear only when a passing year is known", async () => {
@@ -401,6 +431,8 @@ test("export endpoint enforces authentication and tree membership before generat
   const route = loadModule("app/api/legacy-tree/[id]/pdf/route.ts", {
     "@/lib/auth": { getCurrentUser: async () => user },
     "@/lib/db": { getSql: () => sql },
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
     "@/lib/legacy-tree-pdf": {
       createLegacyTreePdf: async (...args) => { calls.push(args); return new Uint8Array([37, 80, 68, 70]); },
       UnsupportedTreeCharacterError: pdf.UnsupportedTreeCharacterError,
@@ -413,9 +445,13 @@ test("export endpoint enforces authentication and tree membership before generat
     return new Request("http://localhost/api/legacy-tree/tree/pdf", { method: "POST", body });
   };
   const context = { params: Promise.resolve({ id: "tree" }) };
-  assert.equal((await route.POST(makeRequest(), context)).status, 401);
-  user = { id: "viewer" };
-  assert.equal((await route.POST(makeRequest(), context)).status, 404);
+  const unauthorized = await route.POST(makeRequest(), context);
+  assert.equal(unauthorized.status, 401);
+  assert.equal(await unauthorized.text(), "Inicia sesión para exportar un árbol familiar.");
+  user = { id: "viewer", preferredLanguage: "es" };
+  const missingTree = await route.POST(makeRequest(), context);
+  assert.equal(missingTree.status, 404);
+  assert.equal(await missingTree.text(), "No se encontró el árbol.");
   assert.equal(calls.length, 0);
   tree = [{ ownerId: "owner", ownerName: "Alex Reza", ownerSurname: "Reza" }];
   const result = await route.POST(makeRequest(), context);
@@ -425,10 +461,13 @@ test("export endpoint enforces authentication and tree membership before generat
   assert.equal(calls.length, 1);
   assert.equal(calls[0][1], "Reza");
   assert.equal(calls[0][4].includeRelationshipLabels, false);
+  assert.equal(calls[0][4].language, "es");
   assert.equal((await route.POST(makeRequest("Gallardo", "yes"), context)).status, 200);
   assert.equal(calls[1][1], "Gallardo");
   assert.equal(calls[1][4].includeRelationshipLabels, true);
-  assert.equal((await route.POST(makeRequest("", "invalid"), context)).status, 400);
+  const invalidLabels = await route.POST(makeRequest("", "invalid"), context);
+  assert.equal(invalidLabels.status, 400);
+  assert.equal(await invalidLabels.text(), "Elige si quieres incluir las etiquetas de relación.");
   assert.equal(calls.length, 2);
   tree = [{ ownerId: "owner", ownerName: "Alex", ownerSurname: "Reza" }];
   assert.equal((await route.POST(makeRequest("", "no"), context)).status, 200);

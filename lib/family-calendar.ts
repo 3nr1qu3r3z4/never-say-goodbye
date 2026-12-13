@@ -23,13 +23,28 @@ export function calendarEventIcon(id: string): string {
   return "📅";
 }
 
+export function calendarMilestoneTitle(milestone: TreeMilestone): string {
+  // Match only the defaults written by saveTreeMilestone; preserve other stored titles.
+  const labels = {
+    birthday: ["Birthday", "Cumpleaños"],
+    anniversary: ["Anniversary", "Aniversario"],
+    wedding: ["Wedding Anniversary", "Aniversario de bodas"],
+    graduation: ["Graduation", "Graduación"],
+    custom: null,
+  } as const;
+  const label = labels[milestone.kind];
+  return milestone.viewerLanguage === "es" && label && milestone.title === label[0]
+    ? `${label[1]} de ${milestone.personName}`
+    : `${milestone.personName} ${milestone.title}`;
+}
+
 export function datedCalendarMilestones(milestones: TreeMilestone[]): CalendarEvent[] {
   return milestones.flatMap((milestone) => {
     if (milestone.month === null || milestone.day === null) return [];
     const monthDay = `${String(milestone.month).padStart(2, "0")}-${String(milestone.day).padStart(2, "0")}`;
     return [{
       id: `tree-${milestone.kind}:${milestone.id}`,
-      title: `${milestone.personName} ${milestone.title}`,
+      title: calendarMilestoneTitle(milestone),
       date: milestone.year === null ? `--${monthDay}` : `${milestone.year}-${monthDay}`,
       repeatsYearly: milestone.repeatsYearly,
       source: "Legacy Tree™",

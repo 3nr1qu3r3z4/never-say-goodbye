@@ -31,6 +31,9 @@ const en = {
       duplicate: "That email address or username is already in use.",
       loginMissing: "Enter your username or email and password.",
       loginIncorrect: "The username, email, or password is not correct.",
+      loginFailed: "We could not sign you in. Please try again later.",
+      signupFailed: "We could not complete your registration. Please try signing in before registering again.",
+      signupSessionFailed: "Your account was created, but we could not sign you in. Please sign in.",
     },
   };
 
@@ -73,6 +76,9 @@ export const authMessages: Record<Language, AuthMessages> = {
       duplicate: "Ese correo electrónico o nombre de usuario ya está en uso.",
       loginMissing: "Introduce tu nombre de usuario o correo electrónico y tu contraseña.",
       loginIncorrect: "El nombre de usuario, correo electrónico o contraseña no es correcto.",
+      loginFailed: "No pudimos iniciar tu sesión. Inténtalo de nuevo más tarde.",
+      signupFailed: "No pudimos completar tu registro. Intenta iniciar sesión antes de registrarte de nuevo.",
+      signupSessionFailed: "Tu cuenta se creó, pero no pudimos iniciar tu sesión. Inicia sesión.",
     },
   },
 };

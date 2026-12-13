@@ -13,6 +13,11 @@ type OffersMessages = {
   unavailable: string; noProfiles: string; viewNamedProfile: (name: string) => string;
   videoUnavailable: string; videoFailed: string; videoLoadFailed: string;
   videoLabel: string; videoUnsupported: string; videoPlay: string;
+  digitalRights: {
+    label: string; heading: string; intro: string;
+    questions: { question: string; answer: string; description: string }[];
+    closing: [string, string];
+  };
 };
 
 export const offersMessages: Record<Language, OffersMessages> = {
@@ -55,6 +60,20 @@ export const offersMessages: Record<Language, OffersMessages> = {
     videoLoadFailed: "The video could not be loaded. Please try again later.",
     videoLabel: "A Message For The Future promotional video",
     videoUnsupported: "Your browser does not support video playback.", videoPlay: "Play A Message For The Future",
+    digitalRights: {
+      label: "Digital Media Rights",
+      heading: "Your Content. Your Legacy.",
+      intro: "Before you trust NSG with your memories, stories, photos, videos, and family history, we believe you deserve clear answers.",
+      questions: [
+        { question: "Do I own my content?", answer: "Yes.", description: "The content you create and upload to NSG remains yours. Your stories, photos, videos, memories, and family contributions belong to you." },
+        { question: "Does NSG sell my content?", answer: "No.", description: "NSG does not sell your photos, videos, stories, personal memories, or family content." },
+        { question: "Does NSG use my content to train AI?", answer: "No.", description: "Your content is not used to train artificial intelligence models without your explicit permission." },
+        { question: "Who controls access to my memories?", answer: "You do.", description: "You decide who can view, contribute to, and participate in the moments, memories, and connections you create." },
+        { question: "Can I download or preserve my content?", answer: "Yes.", description: "NSG is built around preservation, not ownership transfer. Your memories should remain accessible to you and your family." },
+        { question: "Why does NSG exist?", answer: "Because memories matter.", description: "Families deserve a place to preserve stories, celebrate lives, maintain connections, and pass meaningful moments from one generation to the next." },
+      ],
+      closing: ["Your content is your legacy.", "Our responsibility is helping you preserve it."],
+    },
   },
   es: {
     heading: "Lo que ofrece NSG", futureHeading: "❤️ Un mensaje para el futuro",
@@ -95,5 +114,19 @@ export const offersMessages: Record<Language, OffersMessages> = {
     videoLoadFailed: "No se pudo cargar el video. Inténtalo de nuevo más tarde.",
     videoLabel: "Video promocional Un mensaje para el futuro",
     videoUnsupported: "Tu navegador no admite la reproducción de videos.", videoPlay: "Reproducir Un mensaje para el futuro",
+    digitalRights: {
+      label: "Derechos de los medios digitales",
+      heading: "Tu contenido. Tu legado.",
+      intro: "Antes de que confíes a NSG tus recuerdos, historias, fotos, videos e historia familiar, creemos que mereces respuestas claras.",
+      questions: [
+        { question: "¿Mi contenido me pertenece?", answer: "Sí.", description: "El contenido que creas y subes a NSG sigue siendo tuyo. Tus historias, fotos, videos, recuerdos y contribuciones familiares te pertenecen." },
+        { question: "¿NSG vende mi contenido?", answer: "No.", description: "NSG no vende tus fotos, videos, historias, recuerdos personales ni contenido familiar." },
+        { question: "¿NSG utiliza mi contenido para entrenar inteligencia artificial?", answer: "No.", description: "Tu contenido no se utiliza para entrenar modelos de inteligencia artificial sin tu permiso explícito." },
+        { question: "¿Quién controla el acceso a mis recuerdos?", answer: "Tú.", description: "Tú decides quién puede ver, contribuir y participar en los momentos, recuerdos y conexiones que creas." },
+        { question: "¿Puedo descargar o conservar mi contenido?", answer: "Sí.", description: "NSG está diseñado para conservar, no para transferir la propiedad. Tus recuerdos deben seguir siendo accesibles para ti y tu familia." },
+        { question: "¿Por qué existe NSG?", answer: "Porque los recuerdos importan.", description: "Las familias merecen un lugar para conservar historias, celebrar vidas, mantener conexiones y transmitir momentos significativos de una generación a otra." },
+      ],
+      closing: ["Tu contenido es tu legado.", "Nuestra responsabilidad es ayudarte a conservarlo."],
+    },
   },
 };

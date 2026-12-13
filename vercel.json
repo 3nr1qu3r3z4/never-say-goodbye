@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "release-homepage-family-media": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/profile-visits",
@@ -19,6 +24,10 @@
     {
       "path": "/api/cron/successor-transfers",
       "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/cron/inactivity-release",
+      "schedule": "15 1 * * *"
     }
   ]
 }

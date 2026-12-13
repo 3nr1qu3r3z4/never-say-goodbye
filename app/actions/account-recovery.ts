@@ -142,35 +142,46 @@ export async function resetPassword(
     return { error: messages.mismatch };
   }
 
-  const sql = getSql();
-  const tokenHash = hashToken(token);
-  const [validToken] = await sql`
-    SELECT user_id FROM password_reset_tokens
-    WHERE token_hash = ${tokenHash} AND expires_at > CURRENT_TIMESTAMP
-  `;
-  if (!validToken) return { error: messages.invalid };
-
-  const passwordHash = await hashSecret(password);
-  const [updated] = await sql`
-    WITH consumed AS (
-      DELETE FROM password_reset_tokens
+  let stage = "token lookup";
+  try {
+    const sql = getSql();
+    const tokenHash = hashToken(token);
+    const [validToken] = await sql`
+      SELECT user_id FROM password_reset_tokens
       WHERE token_hash = ${tokenHash} AND expires_at > CURRENT_TIMESTAMP
-      RETURNING user_id
-    ),
-    changed AS (
-      UPDATE users
-      SET password_hash = ${passwordHash}, updated_at = ${new Date().toISOString()}
-      FROM consumed
-      WHERE users.id = consumed.user_id
-      RETURNING users.id
-    ),
-    revoked AS (
-      DELETE FROM sessions
-      WHERE user_id IN (SELECT id FROM changed)
-      RETURNING user_id
-    )
-    SELECT id FROM changed
-  `;
-  if (!updated) return { error: messages.invalid };
-  return { message: messages.resetSuccess };
+    `;
+    if (!validToken) return { error: messages.invalid };
+
+    stage = "password hashing";
+    const passwordHash = await hashSecret(password);
+    stage = "password update";
+    const [updated] = await sql`
+      WITH consumed AS (
+        DELETE FROM password_reset_tokens
+        WHERE token_hash = ${tokenHash} AND expires_at > CURRENT_TIMESTAMP
+        RETURNING user_id
+      ),
+      changed AS (
+        UPDATE users
+        SET password_hash = ${passwordHash}, updated_at = ${new Date().toISOString()}
+        FROM consumed
+        WHERE users.id = consumed.user_id
+        RETURNING users.id
+      ),
+      revoked AS (
+        DELETE FROM sessions
+        WHERE user_id IN (SELECT id FROM changed)
+        RETURNING user_id
+      )
+      SELECT id FROM changed
+    `;
+    if (!updated) return { error: messages.invalid };
+    return { message: messages.resetSuccess };
+  } catch (error) {
+    console.error("[account-recovery] Password reset failed.", {
+      stage,
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
+    return { error: messages.requestFailed };
+  }
 }

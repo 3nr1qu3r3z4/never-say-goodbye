@@ -38,11 +38,11 @@ export default function ResetForm({ language }: { language: Language }) {
           <input type="hidden" name="token" value={token} />
           <div>
             <label htmlFor="new-password" className="block text-sm text-slate-300">{messages.newPassword}</label>
-            <PasswordInput id="new-password" name="password" visibilityLabel="new password" showLabel={messages.showNew} hideLabel={messages.hideNew} autoComplete="new-password" minLength={8} maxLength={128} required wrapperClassName="mt-2" className={inputClassName} />
+            <PasswordInput id="new-password" name="password" visibilityLabel="new password" showLabel={messages.showNew} hideLabel={messages.hideNew} autoComplete="new-password" minLength={8} maxLength={128} required onInvalid={(event) => event.currentTarget.setCustomValidity(messages.passwordLength)} onInput={(event) => event.currentTarget.setCustomValidity("")} wrapperClassName="mt-2" className={inputClassName} />
           </div>
           <div>
             <label htmlFor="confirm-password" className="block text-sm text-slate-300">{messages.confirmPassword}</label>
-            <PasswordInput id="confirm-password" name="confirmPassword" visibilityLabel="confirm password" showLabel={messages.showConfirm} hideLabel={messages.hideConfirm} autoComplete="new-password" minLength={8} maxLength={128} required wrapperClassName="mt-2" className={inputClassName} />
+            <PasswordInput id="confirm-password" name="confirmPassword" visibilityLabel="confirm password" showLabel={messages.showConfirm} hideLabel={messages.hideConfirm} autoComplete="new-password" minLength={8} maxLength={128} required onInvalid={(event) => event.currentTarget.setCustomValidity(messages.passwordLength)} onInput={(event) => event.currentTarget.setCustomValidity("")} wrapperClassName="mt-2" className={inputClassName} />
           </div>
           {state.error && <p role="alert" className="text-sm text-rose-300">{state.error}</p>}
           <button type="submit" disabled={pending} className="min-h-12 w-full rounded-full bg-[color:var(--nsg-accent)] px-6 py-3 text-sm font-semibold text-[color:var(--nsg-background)] transition hover:bg-[color:var(--nsg-accent-hover)] disabled:opacity-70">

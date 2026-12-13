@@ -29,6 +29,8 @@ export default function LegacyFrameWaitlist({ language }: { language: Language }
           required
           maxLength={254}
           placeholder={messages.placeholder}
+          onInvalid={(event) => event.currentTarget.setCustomValidity(messages.invalid)}
+          onInput={(event) => event.currentTarget.setCustomValidity("")}
           className={inputClassName}
         />
         <button

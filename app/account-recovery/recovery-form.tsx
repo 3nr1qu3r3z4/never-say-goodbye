@@ -38,6 +38,8 @@ export default function RecoveryForm({ purpose, language }: { purpose: "username
               autoComplete="email"
               maxLength={254}
               required
+              onInvalid={(event) => event.currentTarget.setCustomValidity(messages.emailInvalid)}
+              onInput={(event) => event.currentTarget.setCustomValidity("")}
               className="mt-2 min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20"
             />
           </div>
