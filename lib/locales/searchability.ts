@@ -13,7 +13,7 @@ export const searchabilityMessages: Record<Language, SearchabilityMessages> = {
   },
   es: {
     title: "¿Quieres que tu familia pueda encontrarte?",
-    hidden: "Si tu perfil está oculto, tu familia no podrá encontrarte mediante Find People ni añadirte a su Legacy Tree™.",
+    hidden: "Si tu perfil está oculto, tu familia no podrá encontrarte mediante la búsqueda de personas ni añadirte a su Legacy Tree™.",
     change: "Puedes permitir que te encuentren ahora y volver a ocultar tu perfil después de que tu familia se haya conectado contigo.",
     keep: "Seguir visible en búsquedas (recomendado)", stay: "Permanecer oculto",
   },

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getSql } from "@/lib/db";
+import { dashboardMessages } from "@/lib/locales/dashboard";
 import type { AuthenticatedUser } from "@/lib/auth";
 
 export type DashboardData = {
@@ -34,7 +35,8 @@ export async function getSavedDrafts(
   const sql = getSql();
   return (await sql`
     SELECT id, kind, title,
-           TO_CHAR(updated_at::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI "UTC"') AS "updatedAt"
+           TO_CHAR(updated_at::timestamptz AT TIME ZONE 'UTC',
+             ${user.preferredLanguage === "es" ? 'DD/MM/YYYY HH24:MI "UTC"' : 'YYYY-MM-DD HH24:MI "UTC"'}) AS "updatedAt"
     FROM drafts WHERE user_id = ${user.id}
     ORDER BY updated_at DESC
   `) as SavedDraft[];
@@ -138,18 +140,20 @@ export async function getDashboardData(
     displayName: string;
     createdAt: string;
   }[];
+  const text = dashboardMessages[user.preferredLanguage];
+  const spanishKinds: Record<string, string> = { shared: "compartido", personal: "personal", "cannot-open-until": "Cannot Open Until™", "future-moment-maker": "Future Moment Maker™" };
 
   const recentActivity = [
     ...moments.map((moment) => ({
       id: `moment-${moment.id}`,
-      action: "Created",
-      detail: moment.title || moment.kind,
+      action: text.created,
+      detail: moment.title || (user.preferredLanguage === "es" ? spanishKinds[moment.kind] ?? moment.kind : moment.kind),
       createdAt: moment.createdAt,
     })),
     ...connections.map((connection) => ({
       id: `connection-${connection.id}`,
-      action: "Connected",
-      detail: `${connection.displayName} to Connected Lives™`,
+      action: text.connected,
+      detail: text.toConnected(connection.displayName),
       createdAt: connection.createdAt,
     })),
   ]

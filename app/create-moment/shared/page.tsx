@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
 import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
+import { getRequestLanguage } from "@/lib/request-language";
+import { momentEditorMetadata } from "@/lib/locales/moment-editor";
 import MomentEditor from "../moment-editor";
 
-export const metadata: Metadata = {
-  title: "Create A Shared Moment | Never Say Goodbye",
-  description: "Create a story to share with the people you choose.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = momentEditorMetadata[await getRequestLanguage()].shared;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 export const instant = false;
 
 export default async function SharedMomentPage() {
-  await requireUser();
-  return <MomentEditor kind="shared" dateTakenEnabled={momentsForUsEnabled()} />;
+  const user = await requireUser();
+  return <MomentEditor kind="shared" dateTakenEnabled={momentsForUsEnabled()} language={user.preferredLanguage} />;
 }

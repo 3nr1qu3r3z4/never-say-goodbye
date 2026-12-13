@@ -5,11 +5,12 @@ import WeeklyMomentMakers from "../weekly-moment-makers";
 import HomepageVideo from "../homepage-video";
 import { getRequestLanguage } from "@/lib/request-language";
 import { offersMessages } from "@/lib/locales/offers";
+import { metadataMessages } from "@/lib/locales/metadata";
 
-export const metadata = {
-  title: "What NSG Offers | Never Say Goodbye",
-  description: "Explore the features and examples that help families preserve and share their stories.",
-};
+export async function generateMetadata() {
+  const { title, description } = metadataMessages[await getRequestLanguage()].offers;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 export default function Page() {
   return <Suspense fallback={null}><OffersContent /></Suspense>;
@@ -249,6 +250,31 @@ async function OffersContent() {
         </div>
       </section>
 
+      <section id="digital-media-rights" aria-labelledby="digital-media-rights-heading" className="border-t border-[color:var(--nsg-border)]/10 bg-slate-950/30 px-6 py-20 sm:px-8 sm:py-28">
+        <div className="mx-auto max-w-4xl">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">{messages.digitalRights.label}</p>
+            <h2 id="digital-media-rights-heading" className="mt-4 font-serif text-3xl text-white sm:text-4xl">{messages.digitalRights.heading}</h2>
+            <p className="mt-5 leading-7 text-slate-300">{messages.digitalRights.intro}</p>
+          </div>
+          <div className="mt-12 grid gap-4 sm:grid-cols-2">
+            {messages.digitalRights.questions.map((item) => (
+              <article key={item.question} className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-6 sm:p-7">
+                <h3 className="font-serif text-xl text-white">{item.question}</h3>
+                <p className="mt-4 font-semibold text-[color:var(--nsg-accent-light)]">{item.answer}</p>
+                <p className="mt-2 text-sm leading-7 text-slate-300">{item.description}</p>
+              </article>
+            ))}
+          </div>
+          <div className="mt-12 text-center font-serif text-xl leading-8 text-white">
+            {messages.digitalRights.closing.map((line) => <p key={line}>{line}</p>)}
+          </div>
+        </div>
+      </section>
+
+      <footer className="border-t border-[color:var(--nsg-border)]/10 px-6 py-8 text-center sm:px-8">
+        <p className="font-serif text-lg text-white"><Link href="/" className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Never Say Goodbye</Link></p>
+      </footer>
     </main>
   );
 }

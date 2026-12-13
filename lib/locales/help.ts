@@ -34,7 +34,7 @@ export const helpMessages: Record<Language, HelpMessages> = {
     eyebrow: "Estamos aquí para tu familia", title: "Centro de ayuda", intro: "Todo lo que necesitas saber sobre Never Say Goodbye.",
     tagline: "La vida se llena de ocupaciones. La familia no debería tener que esperar.", topics: "Temas del centro de ayuda",
     membership: "Planes de membresía", support: "Ayuda y asistencia para la cuenta", ideas: "¿Tienes una idea?", important: "Importante:",
-    importantText: "Para que te encuentren en Search o te añadan como miembro existente de un Legacy Tree™, configura tu perfil como Searchable Only o Public. Después de conectarte y ser añadido al árbol, puedes volver a configurarlo como Private. La visibilidad pública de los momentos también depende de esta opción.",
+    importantText: "Para que te encuentren en la búsqueda o te añadan como miembro existente de un Legacy Tree™, configura tu perfil como Solo visible en búsquedas o Público. Después de conectarte y ser añadido al árbol, puedes volver a configurarlo como Privado. La visibilidad pública de los momentos también depende de esta opción.",
     screenshot: "📷 Captura de pantalla próximamente:", freeStart: "Las cuentas nuevas comienzan con Free Legacy.",
     paidEnabled: "Los miembros existentes pueden comprar planes de pago mediante el proceso seguro.", paidDisabled: "Las compras de pago no están disponibles temporalmente.",
     beta: "Por defecto, los límites del plan no se aplican durante la versión beta.",
@@ -45,7 +45,7 @@ export const helpMessages: Record<Language, HelpMessages> = {
     supportInstructions: "Al contactar con asistencia, incluye tu correo electrónico, tipo de dispositivo, una descripción del problema y capturas de pantalla si están disponibles. No envíes tu contraseña.",
     forgotBefore: "¿Olvidaste tu contraseña? Usa", forgot: "Olvidé mi contraseña", forgotAfter: "para solicitar un restablecimiento. Para otros problemas de cuenta, contacta con asistencia.",
     ideasIntro: "Muchas de las mejores mejoras de Never Say Goodbye provienen directamente de las familias que usan la plataforma cada día.",
-    ideasBefore: "Comparte ideas sobre Moments, Connected Lives™, Legacy Tree™, Honored Lives™, Future Moment Makers™, fotos o videos con", ideasAfter: ".",
+    ideasBefore: "Comparte ideas sobre momentos, Connected Lives™, Legacy Tree™, Honored Lives™, Future Moment Makers™, fotos o videos con", ideasAfter: ".",
     closing: "Never Say Goodbye se está creando con las familias, no solo para las familias.",
   },
 };

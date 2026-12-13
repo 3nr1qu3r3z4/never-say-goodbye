@@ -5,13 +5,17 @@ import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { searchAccessibleMoments } from "@/lib/moment-access";
 import { searchOwnedLegacy } from "@/lib/legacy-search";
+import { getGuestLanguage, getRequestLanguage } from "@/lib/request-language";
+import { searchMessages } from "@/lib/locales/search";
 import MomentCard from "@/app/moments/moment-card";
 import SearchForm from "./search-form";
 
-export const metadata: Metadata = {
-  title: "Search Legacy | Never Say Goodbye",
-  description: "Search your Never Say Goodbye legacy.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const messages = searchMessages[await getRequestLanguage()];
+  const title = messages.metadataTitle;
+  const description = messages.metadataDescription;
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 export const instant = false;
 
@@ -48,11 +52,13 @@ export default async function SearchPage({
   const homeLocation = rawHomeLocation?.trim().slice(0, 100) ?? "";
   const sql = getSql();
   const user = await getCurrentUser();
+  const language = user ? user.preferredLanguage : await getGuestLanguage();
+  const messages = searchMessages[language];
   const [profileRows, moments, legacy] = await Promise.all([
     name ? sql`
         SELECT
           u.id,
-          COALESCE(NULLIF(BTRIM(u.display_name), ''), 'Moment Maker') AS "displayName",
+          COALESCE(NULLIF(BTRIM(u.display_name), ''), ${messages.momentMaker}) AS "displayName",
           CASE
             WHEN COALESCE((to_jsonb(u) ->> 'public_profile_bio')::boolean, TRUE)
             THEN COALESCE(to_jsonb(u) ->> 'bio', '')
@@ -87,7 +93,7 @@ export default async function SearchPage({
     ].filter(Boolean);
 
   return (
-    <main className="min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
+    <main lang={language} className="min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
       <section className="relative isolate px-6 py-16 sm:px-8 sm:py-24">
         <div
           aria-hidden="true"
@@ -96,11 +102,12 @@ export default async function SearchPage({
         <div className="mx-auto max-w-5xl">
           <header className="mt-4 text-center sm:mt-8">
             <h1 className="font-serif text-4xl tracking-tight text-white sm:text-5xl md:text-6xl">
-              Search Legacy
+              {messages.heading}
             </h1>
           </header>
 
           <SearchForm
+            language={language}
             initialName={name}
             initialBirthYear={birthYear}
             initialBirthLocation={birthLocation}
@@ -110,11 +117,11 @@ export default async function SearchPage({
           {name ? (
             <section aria-live="polite" className="mt-12">
               <h2 className="font-serif text-2xl text-white sm:text-3xl">
-                Search results for “{name}”
+                {messages.resultsFor(name)}
               </h2>
               {profiles.length > 0 ? (
                 <>
-                <h3 className="mt-8 font-serif text-xl text-white">People</h3>
+                <h3 className="mt-8 font-serif text-xl text-white">{messages.people}</h3>
                 <ul className="mt-4 grid gap-4 sm:grid-cols-2">
                   {profiles.map((profile) => (
                     <li
@@ -152,7 +159,7 @@ export default async function SearchPage({
                         </div>
                         <div className="min-w-0">
                           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--nsg-accent)]">
-                            Moment Maker
+                            {messages.momentMaker}
                           </p>
                           <h3 className="mt-1 font-serif text-xl text-white">
                             {profile.displayName}
@@ -173,7 +180,7 @@ export default async function SearchPage({
                             </p>
                           )}
                           <span className="mt-4 inline-flex text-sm font-semibold text-[color:var(--nsg-accent-light)]">
-                            View Profile →
+                            {messages.viewProfile}
                           </span>
                         </div>
                       </Link>
@@ -184,16 +191,16 @@ export default async function SearchPage({
               ) : null}
               {moments.length > 0 && (
                 <section aria-labelledby="moment-results-heading" className="mt-8">
-                  <h3 id="moment-results-heading" className="font-serif text-xl text-white">Shared Moments</h3>
+                  <h3 id="moment-results-heading" className="font-serif text-xl text-white">{messages.sharedMoments}</h3>
                   <ul className="mt-4 grid gap-4 sm:grid-cols-2">
-                    {moments.map((moment) => <MomentCard key={moment.id} moment={moment} />)}
+                    {moments.map((moment) => <MomentCard key={moment.id} moment={moment} language={language} />)}
                   </ul>
                 </section>
               )}
               {[
-                { label: "Legacy Trees™", items: legacy.trees.map((tree) => ({ id: tree.id, title: tree.name, href: `/legacy-tree#legacy-tree-item-${encodeURIComponent(tree.id)}` })) },
-                { label: "Future Moment Makers™", items: legacy.futureMakers.map((maker) => ({ id: maker.id, title: maker.name, href: `/future-moment-maker/${encodeURIComponent(maker.id)}` })) },
-                { label: "Drafts", items: legacy.drafts.map((draft) => ({ id: draft.id, title: draft.title, href: `/drafts#draft-${encodeURIComponent(draft.id)}` })) },
+                { label: messages.legacyTrees, items: legacy.trees.map((tree) => ({ id: tree.id, title: tree.name, href: `/legacy-tree#legacy-tree-item-${encodeURIComponent(tree.id)}` })) },
+                { label: messages.futureMakers, items: legacy.futureMakers.map((maker) => ({ id: maker.id, title: maker.name, href: `/future-moment-maker/${encodeURIComponent(maker.id)}` })) },
+                { label: messages.drafts, items: legacy.drafts.map((draft) => ({ id: draft.id, title: draft.title, href: `/drafts#draft-${encodeURIComponent(draft.id)}` })) },
               ].map((group) => group.items.length > 0 && (
                 <section key={group.label} className="mt-8">
                   <h3 className="font-serif text-xl text-white">{group.label}</h3>
@@ -204,7 +211,7 @@ export default async function SearchPage({
               ))}
               {!hasResults && (
                 <p className="mt-6 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-6 text-slate-300">
-                  No results found.
+                  {messages.noResults}
                 </p>
               )}
             </section>

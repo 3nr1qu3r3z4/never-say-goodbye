@@ -4,6 +4,14 @@ import { requireUser } from "@/lib/auth";
 import { cannotOpenUntilEnabled } from "@/lib/cannot-open-until";
 import { getSql } from "@/lib/db";
 import { restrictedMomentBorder } from "@/lib/moment-card-style";
+import { getRequestLanguage } from "@/lib/request-language";
+import { cannotOpenUntilMessages } from "@/lib/locales/cannot-open-until";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const m = cannotOpenUntilMessages[await getRequestLanguage()];
+  const title = `${m.ownerTitle} | Never Say Goodbye`;
+  return { title, description: m.ownerDescription, openGraph: { title, description: m.ownerDescription }, twitter: { title, description: m.ownerDescription } };
+}
 
 export const instant = false;
 
@@ -12,6 +20,7 @@ type Item = { id: string; title: string; review: boolean; released: boolean; arc
 export default async function TimeCapsulesPage() {
   const user = await requireUser();
   if (!cannotOpenUntilEnabled(user.id)) notFound();
+  const m = cannotOpenUntilMessages[user.preferredLanguage];
   const sql = getSql();
   const items = await sql`
     SELECT m.id, m.title, (COALESCE(s.status, 'review_required') = 'review_required') AS review,
@@ -32,24 +41,25 @@ export default async function TimeCapsulesPage() {
   const active = items.filter((item) => !item.review);
   return <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-10 text-slate-100 sm:px-8 sm:py-14">
     <div className="mx-auto max-w-4xl">
-      <Link href="/my-profile/membership/content" className="text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline">Manage Content</Link>
+      <Link href="/my-profile/membership/content" className="text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:underline">{m.manage}</Link>
       <h1 className="mt-8 font-serif text-4xl text-white">Cannot Open Until™</h1>
-      <p className="mt-4 leading-7 text-slate-300">Manage your preserved Moments. Existing Moments remain inactive until you choose a recipient and activate a date.</p>
-      <Link href="/create-moment/cannot-open-until" className="mt-5 inline-block text-sm font-semibold text-[color:var(--nsg-accent-light)] underline">Create a Moment</Link>
-      <Link href="/cannot-open-until/inbox" className="ml-5 mt-5 inline-block text-sm font-semibold text-[color:var(--nsg-accent-light)] underline">Received Moments</Link>
+      <p className="mt-4 leading-7 text-slate-300">{m.intro}</p>
+      <Link href="/create-moment/cannot-open-until" className="mt-5 inline-block text-sm font-semibold text-[color:var(--nsg-accent-light)] underline">{m.create}</Link>
+      <Link href="/cannot-open-until/inbox" className="ml-5 mt-5 inline-block text-sm font-semibold text-[color:var(--nsg-accent-light)] underline">{m.inbox}</Link>
       {[
-        { title: "Review Required", items: review, empty: "No Moments need review." },
-        { title: "Active schedules", items: active, empty: "No active schedules yet." },
+        { title: m.review, items: review, empty: m.reviewEmpty },
+        { title: m.active, items: active, empty: m.activeEmpty },
       ].map((group) => <section key={group.title} className="mt-10">
         <h2 className="font-serif text-2xl text-white">{group.title}</h2>
         {group.items.length ? <ul className="mt-4 space-y-3">{group.items.map((item) =>
           <li key={item.id} className={`rounded-2xl border ${restrictedMomentBorder} bg-white/[0.03] p-5`}>
             <Link href={`/cannot-open-until/${encodeURIComponent(item.id)}`} className="break-words font-semibold text-[color:var(--nsg-accent-light)] hover:underline">{item.title}</Link>
-            <p className="mt-2 text-sm text-slate-400">{item.review ? "Review Required" : item.released ? "Released · Read-only" : "Scheduled"}{item.archived ? " · Archived" : ""}</p>
-            {!item.review && <p className="mt-1 text-sm text-slate-400">{item.recipient ? `Recipient: ${item.recipient}${item.hasAccess ? "" : " · Awaiting claim or re-authorization"}` : "Recipient unavailable — owner review required"}</p>}
-            {item.claimPending && <p className="mt-1 text-sm text-[color:var(--nsg-accent-light)]">Claim awaiting your review</p>}
+            <p className="mt-2 text-sm text-slate-400">{item.review ? m.review : item.released ? m.released : m.scheduled}{item.archived ? m.archived : ""}</p>
+            {!item.review && <p className="mt-1 text-sm text-slate-400">{item.recipient ? `${m.recipient(item.recipient)}${item.hasAccess ? "" : m.awaiting}` : m.recipientUnavailable}</p>}
+            {item.claimPending && <p className="mt-1 text-sm text-[color:var(--nsg-accent-light)]">{m.claimPending}</p>}
           </li>)}</ul> : <p className="mt-4 text-sm text-slate-400">{group.empty}</p>}
       </section>)}
     </div>
   </main>;
 }
+import type { Metadata } from "next";

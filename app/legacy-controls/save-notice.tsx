@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-export default function LegacyControlsSaveNotice() {
+export default function LegacyControlsSaveNotice({ message }: { message: string }) {
   const [visible, setVisible] = useState(true);
   const [mounted, setMounted] = useState(true);
 
@@ -24,7 +24,7 @@ export default function LegacyControlsSaveNotice() {
         visible ? "opacity-100" : "opacity-0"
       }`}
     >
-      Legacy Controls™ saved successfully.
+      {message}
     </p>
   );
 }

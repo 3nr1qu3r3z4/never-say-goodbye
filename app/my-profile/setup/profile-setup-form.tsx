@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { saveProfileSetup } from "@/app/actions/profile";
 import SearchabilityWarning from "@/app/searchability-warning";
+import type { Language } from "@/lib/language";
+import { profileSetupMessages } from "@/lib/locales/profile-setup";
 
 export type ProfileSetup = {
   displayName: string;
@@ -20,25 +22,13 @@ export type ProfileSetup = {
 const fieldClassName =
   "mt-2 min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
 
-const visibilityOptions = [
-  {
-    value: "private",
-    label: "Private",
-    description: "Only approved connections can find me.",
-  },
-  {
-    value: "searchable",
-    label: "Searchable",
-    description: "People may find my profile, but access depends on my visibility settings.",
-  },
-  {
-    value: "public",
-    label: "Public",
-    description: "People may find my profile and view content I have chosen to make public.",
-  },
-] as const;
-
-export default function ProfileSetupForm({ profile }: { profile: ProfileSetup }) {
+export default function ProfileSetupForm({ profile, language }: { profile: ProfileSetup; language: Language }) {
+  const m = profileSetupMessages[language];
+  const visibilityOptions = [
+    { value: "private", label: m.private, description: m.privateHelp },
+    { value: "searchable", label: m.searchable, description: m.searchableHelp },
+    { value: "public", label: m.public, description: m.publicHelp },
+  ] as const;
   const [status, setStatus] = useState<{ error?: string; success?: string }>({});
   const [isSaving, startSaving] = useTransition();
   const [discoverability, setDiscoverability] = useState(profile.discoverability);
@@ -53,7 +43,7 @@ export default function ProfileSetupForm({ profile }: { profile: ProfileSetup })
       try {
         setStatus(await saveProfileSetup(formData));
       } catch {
-        setStatus({ error: "Your profile setup could not be saved. Please try again." });
+        setStatus({ error: m.saveFailure });
       }
     });
   }
@@ -61,15 +51,16 @@ export default function ProfileSetupForm({ profile }: { profile: ProfileSetup })
   return (
     <form onSubmit={handleSubmit} className="space-y-7">
       <label className="block text-sm font-medium text-slate-200">
-        Display Name
-        <input name="displayName" defaultValue={profile.displayName} required maxLength={120} autoComplete="name" className={fieldClassName} />
+        {m.displayName}
+        <input name="displayName" defaultValue={profile.displayName} required maxLength={120} autoComplete="name" className={fieldClassName}
+          onInvalid={(event) => event.currentTarget.setCustomValidity(m.nameRequired)}
+          onInput={(event) => event.currentTarget.setCustomValidity("")} />
       </label>
 
       <fieldset>
-        <legend className="font-serif text-xl text-white">Discoverability</legend>
+        <legend className="font-serif text-xl text-white">{m.discoverability}</legend>
         <p className="mt-2 text-sm leading-6 text-slate-400">
-          Profile Visibility controls whether other people can find your profile.
-          Your other Legacy Controls™ determine what they can see.
+          {m.visibilityHelp}
         </p>
         <div className="mt-4 space-y-3">
           {visibilityOptions.map((option) => (
@@ -93,19 +84,19 @@ export default function ProfileSetupForm({ profile }: { profile: ProfileSetup })
             </label>
           ))}
         </div>
-        <SearchabilityWarning open={showSearchWarning} onChoose={(choice) => { setDiscoverability(choice); setShowSearchWarning(false); }} />
+        <SearchabilityWarning language={language} open={showSearchWarning} onChoose={(choice) => { setDiscoverability(choice); setShowSearchWarning(false); }} />
         <Link href="/legacy-controls" className="mt-3 inline-block text-sm text-[color:var(--nsg-accent-light)] underline decoration-[color:var(--nsg-accent)]/40 underline-offset-4 hover:text-white">
-          Review other Legacy Controls™
+          {m.controls}
         </Link>
       </fieldset>
 
       <fieldset>
-        <legend className="text-sm font-medium text-slate-200">Three Words That Describe You</legend>
+        <legend className="text-sm font-medium text-slate-200">{m.words}</legend>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {([
-            ["descriptorOne", "First word", profile.descriptorOne],
-            ["descriptorTwo", "Second word", profile.descriptorTwo],
-            ["descriptorThree", "Third word", profile.descriptorThree],
+            ["descriptorOne", m.first, profile.descriptorOne],
+            ["descriptorTwo", m.second, profile.descriptorTwo],
+            ["descriptorThree", m.third, profile.descriptorThree],
           ] as const).map(([name, label, value]) => (
             <label key={name} className="block text-xs text-slate-400">
               {label}
@@ -117,29 +108,31 @@ export default function ProfileSetupForm({ profile }: { profile: ProfileSetup })
 
       <div className="grid gap-5 sm:grid-cols-2">
         <label className="block text-sm font-medium text-slate-200">
-          Birthplace <span className="text-slate-500">(Optional)</span>
-          <input name="birthplace" defaultValue={profile.birthplace} maxLength={120} placeholder="City, State" className={fieldClassName} />
+          {m.birthplace} <span className="text-slate-500">{m.optional}</span>
+          <input name="birthplace" defaultValue={profile.birthplace} maxLength={120} placeholder={m.city} className={fieldClassName} />
           <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">
-            Control public visibility in Legacy Controls™.
+            {m.birthplaceHelp}
           </span>
         </label>
         <label className="block text-sm font-medium text-slate-200">
-          Current Location <span className="text-slate-500">(Optional)</span>
-          <input name="location" defaultValue={profile.location} maxLength={120} autoComplete="address-level2" placeholder="City, State" className={fieldClassName} />
+          {m.location} <span className="text-slate-500">{m.optional}</span>
+          <input name="location" defaultValue={profile.location} maxLength={120} autoComplete="address-level2" placeholder={m.city} className={fieldClassName} />
         </label>
       </div>
 
       <label className="block text-sm font-medium text-slate-200">
-        Birthday <span className="text-slate-500">(Optional)</span>
-        <input name="birthDate" type="date" min="1000-01-01" autoComplete="bday" defaultValue={profile.birthDate} className={fieldClassName} />
+        {m.birthday} <span className="text-slate-500">{m.optional}</span>
+        <input name="birthDate" type="date" min="1000-01-01" autoComplete="bday" defaultValue={profile.birthDate} className={fieldClassName}
+          onInvalid={(event) => event.currentTarget.setCustomValidity(m.birthdayInvalid)}
+          onInput={(event) => event.currentTarget.setCustomValidity("")} />
         <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">
-          Your birthday appears on your Family Calendar. Family sharing follows your existing family date settings.
+          {m.birthdayHelp}
         </span>
-        <Link href="/family-calendar" className="mt-1 inline-block text-xs text-[color:var(--nsg-accent-light)] underline">Manage birthday sharing</Link>
+        <Link href="/family-calendar" className="mt-1 inline-block text-xs text-[color:var(--nsg-accent-light)] underline">{m.birthdaySharing}</Link>
       </label>
 
       <label className="block text-sm font-medium text-slate-200">
-        Personal Motto <span className="text-slate-500">(Optional)</span>
+        {m.motto} <span className="text-slate-500">{m.optional}</span>
         <input name="personalMotto" defaultValue={profile.personalMotto} maxLength={120} className={fieldClassName} />
       </label>
 
@@ -149,10 +142,10 @@ export default function ProfileSetupForm({ profile }: { profile: ProfileSetup })
       </div>
       <div className="flex flex-col gap-3 border-t border-[color:var(--nsg-border)]/10 pt-6 sm:flex-row">
         <button type="submit" disabled={isSaving} className="inline-flex min-h-12 flex-1 items-center justify-center rounded-full bg-[color:var(--nsg-accent)] px-7 py-3 text-sm font-semibold text-[color:var(--nsg-background)] transition hover:bg-[color:var(--nsg-accent-hover)] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
-          {isSaving ? "Saving…" : "Save Profile Setup"}
+          {isSaving ? m.saving : m.save}
         </button>
         <Link href="/my-profile" className="inline-flex min-h-12 flex-1 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 px-7 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:border-[color:var(--nsg-accent)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
-          Back to My Profile
+          {m.back}
         </Link>
       </div>
     </form>

@@ -71,7 +71,7 @@ export const aboutMessages: Record<Language, AboutMessages> = {
     ],
     sections: [
       { title: "Por qué existimos", paragraphs: [
-        "Toda vida está hecha de momentos.", "Algunos son extraordinarios.", "La mayoría son maravillosamente ordinaries.",
+        "Toda vida está hecha de momentos.", "Algunos son extraordinarios.", "La mayoría son maravillosamente ordinarios.",
         "Una risa familiar.\nUna voz grabada.\nUna historia de familia.\nUna foto guardada durante años.",
         "Estos momentos ayudan a definir quiénes somos y cómo recordamos a quienes amamos.",
         "Never Say Goodbye existe para ayudar a conservar esos momentos y mantenerlos unidos a través de las generaciones.",
@@ -84,7 +84,7 @@ export const aboutMessages: Record<Language, AboutMessages> = {
       ] },
       { title: "Lo que ofrecemos", features: [
         { title: "❤️ Connected Lives™", description: "Conexiones significativas entre familiares, amistades cercanas, mentores y las personas más importantes." },
-        { title: "🌳 Legacy Tree™", description: "Crea y conserva las relaciones familiares a través de las generaciones, incluidos Future Moment Makers™ y Family Placeholders." },
+        { title: "🌳 Legacy Tree™", description: "Crea y conserva las relaciones familiares a través de las generaciones, incluidos Future Moment Makers™ y perfiles familiares provisionales." },
         { title: "✨ Future Moment Makers™", description: "Crea hoy momentos para personas cuyas historias aún se están desarrollando." },
         { title: "⏳ Cannot Open Until™", description: "Crea un momento para que un destinatario lo abra en una fecha futura elegida." },
         { title: "🖼 Legacy Frame™", description: "Lleva los momentos al hogar con una pantalla dedicada a los recuerdos familiares." },

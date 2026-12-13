@@ -4,13 +4,17 @@ const maxEncodedPhotoLength = 900_000;
 const photoDataUrlPattern =
   /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
 
-export function validatePhoto(value: unknown): string | { error: string } {
+export function validatePhoto(value: unknown, messages = {
+  tooLarge: "Choose an image smaller than 640 KB after optimization.",
+  wrongType: "Choose a JPG, JPEG, PNG, or WEBP image.",
+  invalid: "The selected image could not be saved. Please try another.",
+}): string | { error: string } {
   if (typeof value !== "string" || value.length > maxEncodedPhotoLength) {
-    return { error: "Choose an image smaller than 640 KB after optimization." };
+    return { error: messages.tooLarge };
   }
   const match = photoDataUrlPattern.exec(value);
   if (!match) {
-    return { error: "Choose a JPG, JPEG, PNG, or WEBP image." };
+    return { error: messages.wrongType };
   }
 
   const [, mimeType, encodedImage] = match;
@@ -28,7 +32,7 @@ export function validatePhoto(value: unknown): string | { error: string } {
       image.toString("ascii", 0, 4) === "RIFF" &&
       image.toString("ascii", 8, 12) === "WEBP");
   if (image.length === 0 || image.length > 640 * 1024 || !hasValidSignature) {
-    return { error: "The selected image could not be saved. Please try another." };
+    return { error: messages.invalid };
   }
 
   return value;

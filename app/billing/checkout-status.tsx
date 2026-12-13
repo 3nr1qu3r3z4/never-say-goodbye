@@ -26,12 +26,17 @@ export default function CheckoutStatus({ sessionId, language }: { sessionId: str
         });
         const data = await response.json() as CheckoutState;
         if (!active) return;
-        setState(data);
+        setState(response.status >= 500
+          ? { status: "unavailable", productKey: "", error: messages.unreachable }
+          : data);
         if (response.ok && data.status === "pending" && attempts < 20) {
           timer = setTimeout(poll, 1500);
         }
-      } catch {
-        if (active) setState({ status: "unavailable", productKey: "", error: messages.unreachable });
+      } catch (error) {
+        if (active) {
+          console.error("Could not load checkout status.", error);
+          setState({ status: "unavailable", productKey: "", error: messages.unreachable });
+        }
       }
     };
     void poll();
@@ -58,7 +63,7 @@ export default function CheckoutStatus({ sessionId, language }: { sessionId: str
       ) : state?.error ? (
         <>
           <h2 className="font-serif text-2xl text-white">{messages.unable}</h2>
-          <p className="mt-3 leading-7 text-slate-300">{messages.signIn}</p>
+          <p className="mt-3 leading-7 text-slate-300">{state.error === messages.unreachable ? messages.unreachable : messages.signIn}</p>
         </>
       ) : (
         <>

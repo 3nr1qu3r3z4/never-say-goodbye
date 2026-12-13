@@ -13,6 +13,24 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
+function timeZoneMessages() {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "locales", "account-time-zone.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports });
+  return exports;
+}
+
+function claimMessages() {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "locales", "cannot-open-until.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports });
+  return exports;
+}
+
 test("preview access is limited to explicit accounts while public rollout is off", () => {
   const code = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "cannot-open-until.ts"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
@@ -46,6 +64,8 @@ test("restricted actions distinguish sign-in from approved-account access", asyn
     "@/lib/password": { hashSecret: async () => "hash" },
     "@/lib/time-capsule-schedule": {},
     "@/lib/membership-quota": { membershipQuotaError: () => null },
+    "@/lib/request-language": { getGuestLanguage: async () => "en" },
+    "@/lib/locales/cannot-open-until": claimMessages(),
   };
   function load(file) {
     const code = ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {
@@ -69,9 +89,137 @@ test("restricted actions distinguish sign-in from approved-account access", asyn
   for (const action of functions) {
     user = null;
     assert.match((await action()).error, /Sign in/);
-    user = { id: "unapproved" };
+    user = { id: "unapproved", preferredLanguage: "en" };
     assert.match((await action()).error, /currently limited to approved accounts/);
   }
+});
+
+test("claim responses use the guest or account language without changing claim validation", async () => {
+  let user = null;
+  let allowed = true;
+  let rows = [];
+  const dependencies = {
+    "node:crypto": crypto,
+    "next/cache": { revalidatePath() {} },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/db": { getSql: () => async () => rows },
+    "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => allowed },
+    "@/lib/profile-photo": {},
+    "@/lib/membership-quota": {},
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/locales/cannot-open-until": claimMessages(),
+  };
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "actions", "cannot-open-until.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports, require: (name) => {
+    if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
+    return dependencies[name];
+  } });
+  const form = new FormData();
+  assert.match((await exports.requestTimeCapsuleClaim({}, form)).error, /Inicia sesión/);
+  user = { id: "recipient", preferredLanguage: "es" };
+  allowed = false;
+  assert.match((await exports.requestTimeCapsuleClaim({}, form)).error, /cuentas aprobadas/);
+  allowed = true;
+  assert.match((await exports.requestTimeCapsuleClaim({}, form)).error, /no es válido/);
+  form.set("token", "a".repeat(43));
+  assert.match((await exports.requestTimeCapsuleClaim({}, form)).error, /no es válido/);
+  rows = [{ id: "claim" }];
+  assert.match((await exports.requestTimeCapsuleClaim({}, form)).success, /Se envió tu solicitud/);
+  user.preferredLanguage = "en";
+  assert.match((await exports.requestTimeCapsuleClaim({}, form)).success, /Your request was sent/);
+});
+
+test("claim page and form localize metadata and signed-in and guest content", async () => {
+  let user = null;
+  const dependencies = {
+    "react/jsx-runtime": jsxRuntime,
+    react: {
+      useActionState: () => [{}, () => {}, false],
+      useEffect: () => {},
+      useSyncExternalStore: () => "token",
+    },
+    "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
+    "next/navigation": { notFound: () => { throw new Error("not found"); } },
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => true },
+    "@/lib/request-language": { getRequestLanguage: async () => user?.preferredLanguage ?? "es" },
+    "@/lib/locales/cannot-open-until": claimMessages(),
+    "@/app/actions/cannot-open-until": { requestTimeCapsuleClaim: async () => ({}) },
+  };
+  const load = (file) => {
+    const code = ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText;
+    const exports = {};
+    vm.runInNewContext(code, { exports, require: (name) => {
+      if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
+      return dependencies[name];
+    } });
+    return exports;
+  };
+  dependencies["./claim-form"] = load("app\\cannot-open-until\\claim\\claim-form.tsx");
+  const page = load("app\\cannot-open-until\\claim\\page.tsx");
+  const metadata = await page.generateMetadata();
+  assert.match(metadata.title, /Reclamar un momento/);
+  assert.equal(metadata.openGraph.title, metadata.title);
+  assert.equal(metadata.twitter.description, metadata.description);
+  assert.match(renderToStaticMarkup(await page.default()), /Inicia sesión o crea una cuenta/);
+  user = { id: "recipient", preferredLanguage: "en" };
+  assert.match(renderToStaticMarkup(await page.default()), /Request this Moment using your account/);
+  user.preferredLanguage = "es";
+  assert.match(renderToStaticMarkup(await page.default()), /Solicitar reclamación/);
+});
+
+test("recipient inbox localizes populated, empty, time-zone and metadata states", async () => {
+  const scheduleCode = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "time-capsule-schedule.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const schedule = {};
+  vm.runInNewContext(scheduleCode, { exports: schedule, Date, Intl, Number, RangeError });
+  let moments = [];
+  const user = { id: "recipient", preferredLanguage: "es", timeZone: "America/New_York" };
+  const dependencies = {
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
+    "next/navigation": { notFound: () => { throw new Error("not found"); } },
+    "@/lib/auth": { requireUser: async () => user },
+    "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => true, getReceivedTimeCapsules: async () => moments },
+    "@/lib/time-capsule-schedule": schedule,
+    "@/lib/moment-card-style": { restrictedMomentBorder: "border" },
+    "@/lib/request-language": { getRequestLanguage: async () => user.preferredLanguage },
+    "@/lib/locales/cannot-open-until": claimMessages(),
+  };
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "cannot-open-until", "inbox", "page.tsx"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports, require: (name) => {
+    if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
+    return dependencies[name];
+  } });
+  const metadata = await exports.generateMetadata();
+  assert.match(metadata.title, /Momentos Cannot Open Until™ recibidos/);
+  assert.equal(metadata.openGraph.title, metadata.title);
+  assert.equal(metadata.twitter.description, metadata.description);
+  assert.match(renderToStaticMarkup(await exports.default()), /No tienes momentos/);
+  moments = [
+    { id: "1", title: "Original title", sender: "Alex", released: false, unlockAt: "2099-12-25T13:00:00.000Z" },
+    { id: "2", title: "Other", sender: "Taylor", released: true, unlockAt: "2099-12-25T13:00:00.000Z" },
+  ];
+  const html = renderToStaticMarkup(await exports.default());
+  assert.match(html, /Original title/);
+  assert.match(html, /De Alex/);
+  assert.match(html, /Bloqueado/);
+  assert.match(html, /Liberado/);
+  assert.match(html, /25 de diciembre de 2099/);
+  user.timeZone = null;
+  assert.match(renderToStaticMarkup(await exports.default()), /Hora local no disponible/);
+  user.preferredLanguage = "en";
+  user.timeZone = "America/New_York";
+  assert.match(renderToStaticMarkup(await exports.default()), /December 25, 2099 at 8:00 AM/);
 });
 
 test("custom delays and displayed times use the approved limits and time zone", () => {
@@ -113,6 +261,7 @@ test("account local time is detected automatically and updated only when request
       calls.push([zone, replace]);
       return { timeZone: zone };
     } },
+    "@/lib/locales/account-time-zone": timeZoneMessages(),
   };
   vm.runInNewContext(code, { exports,
     Intl: { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: "America/New_York" }) }) },
@@ -122,7 +271,7 @@ test("account local time is detected automatically and updated only when request
       return deps[name];
     },
   });
-  const render = (initialize) => { index = 0; return exports.default({ initialize }); };
+  const render = (initialize, language = "en") => { index = 0; return exports.default({ initialize, language }); };
   assert.equal(render(true), null);
   timer();
   await new Promise((resolve) => setImmediate(resolve));
@@ -134,6 +283,30 @@ test("account local time is detected automatically and updated only when request
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(calls[1], ["America/New_York", true]);
   assert.match(states[0], /Existing schedules stay the same/);
+  const spanish = render(false, "es");
+  assert.match(spanish.props.children[0].props.children, /horarios existentes no cambiarán/);
+  assert.match(spanish.props.children.find((child) => child?.type === "button").props.children, /hora local de este dispositivo/);
+});
+
+test("local time errors follow account language without accepting a language override", async () => {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "actions", "account-time-zone.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  let user = { id: "owner", preferredLanguage: "es" };
+  let queries = 0;
+  const deps = {
+    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/db": { getSql: () => async () => { queries++; return []; } },
+    "@/lib/locales/account-time-zone": timeZoneMessages(),
+  };
+  vm.runInNewContext(code, { exports, require: (name) => deps[name] });
+  assert.match((await exports.saveAccountTimeZone("", true, "en")).error, /No pudimos detectar/);
+  assert.equal(queries, 0);
+  assert.match((await exports.saveAccountTimeZone("UTC", true, "en")).error, /Comunícate con soporte/);
+  user = null;
+  assert.match((await exports.saveAccountTimeZone("UTC", true, "es")).error, /Inicia sesión/);
+  assert.equal(queries, 1);
 });
 
 test("deployment status checks account access and reports missing migrations", async () => {
@@ -141,15 +314,18 @@ test("deployment status checks account access and reports missing migrations", a
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   let allowed = false;
+  let language = "en";
   let versions = ["030_cannot_open_until", "031_cannot_open_until_media", "032_cannot_open_until_commit_guard"];
   const exports = {};
   const deps = {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
-    "@/lib/auth": { requireUser: async () => ({ id: "founder" }) },
+    "@/lib/auth": { requireUser: async () => ({ id: "founder", preferredLanguage: language }) },
     "@/lib/cannot-open-until": { cannotOpenUntilPreviewEnabled: (id) => allowed && id === "founder" },
     "@/lib/db": { getSql: () => async () => versions.map((version) => ({ version })) },
+    "@/lib/request-language": { getRequestLanguage: async () => language },
+    "@/lib/locales/cannot-open-until": claimMessages(),
   };
   vm.runInNewContext(code, { exports, process: { env: {} }, require: (name) => {
     if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
@@ -167,6 +343,17 @@ test("deployment status checks account access and reports missing migrations", a
   assert.match(html, /Cannot Open Until™ Deployment Status/);
   assert.doesNotMatch(html, /preview/i);
   assert.match(html, /Create a Moment/);
+  language = "es";
+  html = renderToStaticMarkup(await exports.default());
+  assert.match(html, /Lanzamiento público: desactivado/);
+  assert.match(html, /033_time_capsule_recipients: Instalada/);
+  assert.match(html, /Bandeja de destinatarios/);
+  const metadata = await exports.generateMetadata();
+  assert.match(metadata.title, /Estado de implementación/);
+  assert.equal(metadata.openGraph.title, metadata.title);
+  assert.equal(metadata.twitter.description, metadata.description);
+  versions = [];
+  assert.match(renderToStaticMarkup(await exports.default()), /Instala las migraciones faltantes/);
 });
 
 test("intended recipients receive locked Moments and claims require owner approval", {
@@ -240,7 +427,7 @@ test("intended recipients receive locked Moments and claims require owner approv
     assert.equal(access.cannotOpenUntilEnabled(), false);
     assert.equal(await access.getReceivedTimeCapsule("hidden", "legacy-active"), null);
     const common = { "@/lib/auth": { getCurrentUser: async () => ({
-      id: viewer, timeZone: (await db.query("SELECT time_zone FROM users WHERE id = $1", [viewer])).rows[0].time_zone,
+      id: viewer, preferredLanguage: "en", timeZone: (await db.query("SELECT time_zone FROM users WHERE id = $1", [viewer])).rows[0].time_zone,
     }) }, "@/lib/db": { getSql: () => sql } };
     common["@/lib/membership-quota"] = { membershipQuotaError: () => null };
     const creator = load("lib\\moment-actions.ts", {
@@ -252,8 +439,10 @@ test("intended recipients receive locked Moments and claims require owner approv
     const actions = load("app\\actions\\cannot-open-until.ts", {
       ...common, "node:crypto": crypto, "next/cache": { revalidatePath() {} },
       "@/lib/cannot-open-until": access, "@/lib/profile-photo": { validatePhoto: (photo) => photo },
+      "@/lib/request-language": { getGuestLanguage: async () => "en" },
+      "@/lib/locales/cannot-open-until": claimMessages(),
     });
-    const accountTime = load("app\\actions\\account-time-zone.ts", common);
+    const accountTime = load("app\\actions\\account-time-zone.ts", { ...common, "@/lib/locales/account-time-zone": timeZoneMessages() });
     await db.exec("UPDATE users SET time_zone = NULL WHERE id = 'owner'");
     assert.ok((await accountTime.saveAccountTimeZone("Not/A_Zone", false)).error);
     assert.equal((await accountTime.saveAccountTimeZone("America/Los_Angeles", false)).timeZone, "America/Los_Angeles");
@@ -489,11 +678,36 @@ test("creation asks for an NSG recipient before content and does not present an 
     "@/lib/moment-types": types, "@/lib/prepare-moment-photo": { prepareMomentPhoto: noop },
     "@/lib/personal-recipient-options": load("lib\\personal-recipient-options.ts", {}),
     "@/lib/time-capsule-schedule": load("lib\\time-capsule-schedule.ts", {}),
+    "@/lib/locales/moment-editor": load("lib\\locales\\moment-editor.ts", {}),
     "@/lib/moment-video-actions": { beginMomentVideoUpload: noop, completeMomentVideoUpload: noop },
     "@/lib/moment-video": {}, "@/lib/moment-audio-actions": { beginMomentAudioUpload: noop, completeMomentAudioUpload: noop },
     "@/lib/moment-audio": {},
   });
   const html = renderToStaticMarkup(React.createElement(editor.default, { kind: "cannot-open-until", timeCapsuleEnabled: true }));
+  const sharedSpanish = renderToStaticMarkup(React.createElement(editor.default, { kind: "shared", language: "es" }));
+  assert.match(sharedSpanish, /Foto/);
+  assert.match(sharedSpanish, /Video/);
+  assert.match(sharedSpanish, /Audio/);
+  assert.match(sharedSpanish, /value="connections"[^>]*\/>Solo conexiones/);
+  assert.match(sharedSpanish, /value="family"[^>]*\/>Solo familia/);
+  assert.match(sharedSpanish, /value="private"[^>]*\/>Privado/);
+  assert.match(sharedSpanish, /Publicar momento/);
+  assert.match(sharedSpanish, /Momento compartido/);
+  assert.doesNotMatch(sharedSpanish, /Tell the story|Bring This Moment To Life|Save Draft|Publish Moment|Family Only/);
+  const personalSpanish = renderToStaticMarkup(React.createElement(editor.default, { kind: "personal", language: "es" }));
+  assert.match(personalSpanish, /Momento personal/);
+  assert.match(personalSpanish, /Conserva este momento/);
+  assert.doesNotMatch(personalSpanish, /Your Story|Bring This Moment To Life|Save Draft|Publish Moment/);
+  const futureSpanish = renderToStaticMarkup(React.createElement(editor.default, { kind: "future-moment-maker", language: "es" }));
+  assert.match(futureSpanish, /¿Para quién es este momento\?/);
+  assert.match(futureSpanish, /Nombre del destinatario/);
+  assert.doesNotMatch(futureSpanish, /Your Story|Bring This Moment To Life|Save Draft|Publish Moment/);
+  const capsuleSpanish = renderToStaticMarkup(React.createElement(editor.default, { kind: "cannot-open-until", timeCapsuleEnabled: true, language: "es" }));
+  assert.match(capsuleSpanish, /¿Para quién es\?/);
+  assert.match(capsuleSpanish, /Elige cuándo se abre/);
+  assert.match(capsuleSpanish, /Abrir después de un plazo/);
+  assert.match(capsuleSpanish, /Enviar momento/);
+  assert.doesNotMatch(capsuleSpanish, /Your Story|Bring This Moment To Life|Save Draft|Send Moment|Open after delay/);
   assert.ok(html.indexOf("Who is this for?") < html.indexOf("Your Story"));
   assert.ok(html.indexOf("Your Story") < html.indexOf("Choose When It Opens"));
   assert.ok(html.indexOf("Recipient · Connected Life™") < html.indexOf("Is this for a Future Moment Maker™?"));

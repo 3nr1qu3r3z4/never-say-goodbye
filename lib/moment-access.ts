@@ -31,7 +31,7 @@ export type AccessibleMoment = {
 
 export type AccessibleSharedMoment = AccessibleMoment & { updatedAt: string };
 
-async function findAccessibleMoments(viewerId: string | null, momentId: string | null, includePhoto: boolean, familyActivity = false, profileAuthorId: string | null = null, ownerOnly = false, searchTerm: string | null = null, discovery = false) {
+async function findAccessibleMoments(viewerId: string | null, momentId: string | null, includePhoto: boolean, familyActivity = false, profileAuthorId: string | null = null, ownerOnly = false, searchTerm: string | null = null, discovery = false, limit: number | null = familyActivity || ownerOnly ? 5 : searchTerm !== null ? 30 : null) {
   const sql = getSql();
   return (await sql`
     SELECT m.id, m.audience, m.title, m.story, m.tags,
@@ -133,7 +133,7 @@ async function findAccessibleMoments(viewerId: string | null, momentId: string |
         )
       )
     ORDER BY m.created_at DESC, m.id
-    LIMIT ${familyActivity || ownerOnly ? 5 : searchTerm !== null ? 30 : null}
+    LIMIT ${limit}
   `) as AccessibleSharedMoment[];
 }
 
@@ -147,6 +147,10 @@ export async function getMomentsForUs(viewerId: string, momentId: string | null 
 
 export async function getRecentOwnMoments(viewerId: string) {
   return findAccessibleMoments(viewerId, null, false, false, null, true);
+}
+
+export async function getOwnMoments(viewerId: string) {
+  return findAccessibleMoments(viewerId, null, false, false, null, true, null, false, null);
 }
 
 export async function searchAccessibleMoments(viewerId: string, searchTerm: string) {

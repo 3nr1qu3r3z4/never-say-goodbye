@@ -18,6 +18,7 @@ function UsageCard({ label, quota, grandfathered, language }: {
   language: Language;
 }) {
   const messages = membershipMessages[language];
+  const locale = language === "es" ? "es" : undefined;
   const limit = quota.planLimit;
   const showProgress = !grandfathered && typeof limit === "number" && limit > 0;
   const percentage = showProgress ? quota.current / limit * 100 : 0;
@@ -29,12 +30,12 @@ function UsageCard({ label, quota, grandfathered, language }: {
     <div className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-slate-950/30 p-4">
       <h3 className="text-sm font-semibold text-slate-200">{label}</h3>
       <p className="mt-3 font-serif text-2xl text-white">
-        {quota.current.toLocaleString()}
-        {!grandfathered && typeof limit === "number" && <span className="text-slate-400"> / {limit.toLocaleString()}</span>}
+        {quota.current.toLocaleString(locale)}
+        {!grandfathered && typeof limit === "number" && <span className="text-slate-400"> / {limit.toLocaleString(locale)}</span>}
       </p>
       {grandfathered ? (
         <p className="mt-2 text-xs text-slate-400">
-          {messages.unlimited}{typeof limit === "number" ? messages.reference(limit.toLocaleString()) : ""}
+          {messages.unlimited}{typeof limit === "number" ? messages.reference(limit.toLocaleString(locale)) : ""}
         </p>
       ) : limit === null ? (
         <p className="mt-2 text-xs text-slate-400">{messages.unlimited}</p>
@@ -125,7 +126,7 @@ export default function MembershipUsage({ report, planName, themes, subscription
           ) : (
             <div className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-slate-950/30 p-4">
               <h3 className="text-sm font-semibold text-slate-200">{messages.videos}</h3>
-              <p className="mt-3 font-serif text-2xl text-white">{report.videos.total.toLocaleString()}</p>
+              <p className="mt-3 font-serif text-2xl text-white">{report.videos.total.toLocaleString(language === "es" ? "es" : undefined)}</p>
               <p className="mt-2 text-xs text-slate-400">{grandfathered ? messages.unlimited : messages.unavailable}</p>
             </div>
           )}

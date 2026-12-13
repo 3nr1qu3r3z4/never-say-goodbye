@@ -22,6 +22,7 @@ export type FamilyFeedActivity = {
   createdAt: string;
   message: string;
   actorName: string;
+  actorNameIsFallback: boolean;
   treeId: string | null;
   eventId: string | null;
   eventDate: string | null;
@@ -69,6 +70,7 @@ export async function getUnreadFamilyFeedActivity(userId: string): Promise<Famil
   const rows = await sql`
     SELECT n.id, n.type, n.related_entity_id AS "entityId", n.created_at AS "createdAt",
       n.message, COALESCE(NULLIF(BTRIM(actor.display_name), ''), 'Someone') AS "actorName",
+      (NULLIF(BTRIM(actor.display_name), '') IS NULL) AS "actorNameIsFallback",
       COALESCE(b.tree_id, e.tree_id) AS "treeId", e.event_id AS "eventId",
       e.occurrence_date::text AS "eventDate"
     FROM notifications n

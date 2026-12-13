@@ -1,17 +1,55 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { catchError, type ErrorInfo } from "next/error";
 import {
   respondToConnectedLivesRequest,
   type ConnectionActionResult,
 } from "@/app/actions/connected-lives";
 import RelationshipOptions from "./relationship-options";
+import type { Language } from "@/lib/language";
+import { connectedLivesLinkMessages } from "@/lib/locales/connected-lives-links";
+
+const ConnectionResponseBoundary = catchError(function ResponseError(
+  { language }: { language: Language },
+  { error, retry }: ErrorInfo,
+) {
+  const text = connectedLivesLinkMessages[language];
+  useEffect(() => {
+    console.error("Connected Lives response failed.", error);
+  }, [error]);
+  return (
+    <div role="alert" className="mt-4 text-sm text-rose-300">
+      <p>{text.responseFailed}</p>
+      <button type="button" onClick={retry} className="mt-3 min-h-11 underline">
+        {text.refreshResponse}
+      </button>
+    </div>
+  );
+});
 
 export default function ConnectionResponse({
   requestId,
+  language = "en",
 }: {
   requestId: string;
+  language?: Language;
 }) {
+  return (
+    <ConnectionResponseBoundary language={language}>
+      <ConnectionResponseForm requestId={requestId} language={language} />
+    </ConnectionResponseBoundary>
+  );
+}
+
+function ConnectionResponseForm({
+  requestId,
+  language = "en",
+}: {
+  requestId: string;
+  language?: Language;
+}) {
+  const text = connectedLivesLinkMessages[language];
   const [state, formAction, isPending] = useActionState<
     ConnectionActionResult,
     FormData
@@ -22,7 +60,7 @@ export default function ConnectionResponse({
     <div>
       <form action={formAction} className="mt-4">
         <input type="hidden" name="requestId" value={requestId} />
-        {choosingRelationship && <RelationshipOptions />}
+        {choosingRelationship && <RelationshipOptions language={language} />}
         <div className="mt-3 flex flex-wrap gap-3">
           {choosingRelationship ? (
             <>
@@ -33,7 +71,7 @@ export default function ConnectionResponse({
                 disabled={isPending}
                 className="min-h-11 rounded-full bg-[color:var(--nsg-accent)] px-5 text-sm font-semibold text-[color:var(--nsg-background)] transition hover:bg-[color:var(--nsg-accent-hover)] disabled:opacity-60"
               >
-                {isPending ? "Saving…" : "Confirm"}
+                {isPending ? text.saving : text.confirm}
               </button>
               <button
                 type="button"
@@ -41,7 +79,7 @@ export default function ConnectionResponse({
                 disabled={isPending}
                 className="min-h-11 rounded-full border border-[color:var(--nsg-border)]/15 px-5 text-sm font-semibold text-slate-300 transition hover:border-[color:var(--nsg-border)]/30 hover:text-white disabled:opacity-60"
               >
-                Cancel
+                {text.cancel}
               </button>
             </>
           ) : (
@@ -52,7 +90,7 @@ export default function ConnectionResponse({
                 disabled={isPending}
                 className="min-h-11 rounded-full bg-[color:var(--nsg-accent)] px-5 text-sm font-semibold text-[color:var(--nsg-background)] transition hover:bg-[color:var(--nsg-accent-hover)] disabled:opacity-60"
               >
-                Accept
+                {text.accept}
               </button>
               <button
                 type="submit"
@@ -61,7 +99,7 @@ export default function ConnectionResponse({
                 disabled={isPending}
                 className="min-h-11 rounded-full border border-[color:var(--nsg-border)]/15 px-5 text-sm font-semibold text-slate-300 transition hover:border-[color:var(--nsg-border)]/30 hover:text-white disabled:opacity-60"
               >
-                {isPending ? "Saving…" : "Decline"}
+                {isPending ? text.saving : text.decline}
               </button>
             </>
           )}

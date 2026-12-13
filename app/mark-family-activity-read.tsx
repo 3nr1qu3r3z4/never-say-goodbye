@@ -2,8 +2,10 @@
 
 import { startTransition, useCallback, useEffect, useState } from "react";
 import { markFamilyFeedActivityRead } from "@/app/actions/family-activity";
+import type { Language } from "@/lib/language";
+import { momentDetailMessages } from "@/lib/locales/moment-detail";
 
-export default function MarkFamilyActivityRead({ notificationIds }: { notificationIds: string[] }) {
+export default function MarkFamilyActivityRead({ notificationIds, language }: { notificationIds: string[]; language: Language }) {
   const [failed, setFailed] = useState(false);
   const ids = notificationIds.join(",");
   const markRead = useCallback(() => {
@@ -21,8 +23,9 @@ export default function MarkFamilyActivityRead({ notificationIds }: { notificati
   }, [ids]);
   useEffect(() => { markRead(); }, [markRead]);
   if (!failed) return null;
+  const messages = momentDetailMessages[language];
   return <p role="alert" className="mt-4 text-sm text-rose-300">
-    This activity could not be marked as read.{" "}
-    <button type="button" className="underline" onClick={markRead}>Try again</button>
+    {messages.readFailed}{" "}
+    <button type="button" className="underline" onClick={markRead}>{messages.tryAgain}</button>
   </p>;
 }

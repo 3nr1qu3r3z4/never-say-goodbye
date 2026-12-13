@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import ResetForm from "./reset-form";
 import { Suspense } from "react";
 import { getRequestLanguage } from "@/lib/request-language";
+import { recoveryMessages } from "@/lib/locales/recovery";
 
-export const metadata: Metadata = {
-  title: "Reset Password | Never Say Goodbye",
-  referrer: "no-referrer",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description } = recoveryMessages[await getRequestLanguage()].resetMetadata;
+  return { title, description, openGraph: { title, description }, twitter: { title, description }, referrer: "no-referrer" };
+}
 
 export default function ResetPasswordPage() {
   return <Suspense fallback={null}><Content /></Suspense>;

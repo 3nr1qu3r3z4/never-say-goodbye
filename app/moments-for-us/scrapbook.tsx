@@ -8,6 +8,7 @@ import FamilyFeed from "@/app/family-feed";
 import { sortMomentsForUs, type ScrapbookOrder } from "@/lib/moments-for-us-sort";
 import type { ScrapbookMemory } from "@/lib/scrapbook-types";
 import type { Language } from "@/lib/language";
+import { scrapbookMessages } from "@/lib/locales/scrapbook";
 
 export default function Scrapbook({ moments, language }: {
   moments: ScrapbookMemory[];
@@ -30,22 +31,23 @@ export default function Scrapbook({ moments, language }: {
   }, [router]);
 
   const sorted = sortMomentsForUs(moments, order);
+  const messages = scrapbookMessages[language];
 
-  return <main className="min-h-screen bg-[color:var(--nsg-background)] px-5 pt-10 pb-28 text-slate-100 sm:px-8">
+  return <main lang={language} className="min-h-screen bg-[color:var(--nsg-background)] px-5 pt-10 pb-28 text-slate-100 sm:px-8">
     <div className="mx-auto max-w-3xl">
       <header className="mb-6">
-        <h1 className="font-serif text-2xl text-white">Moments for Us.</h1>
-        <p className="mt-1 text-sm text-slate-400">By Moments from You.</p>
+        <h1 className="font-serif text-2xl text-white">{messages.heading}</h1>
+        <p className="mt-1 text-sm text-slate-400">{messages.tagline}</p>
       </header>
       <details className="mb-6 text-sm">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-slate-600 px-4 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]">Sort By</summary>
+        <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-slate-600 px-4 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]">{messages.sortBy}</summary>
         <fieldset className="mt-3 space-y-2">
-          <legend className="sr-only">Sort memories</legend>
+          <legend className="sr-only">{messages.sortMemories}</legend>
           {([
-            ["newest", "Newest First"],
-            ["oldest", "Oldest First"],
-            ["taken", "Date Taken"],
-            ["uploaded", "Date Uploaded"],
+            ["newest", messages.newest],
+            ["oldest", messages.oldest],
+            ["taken", messages.taken],
+            ["uploaded", messages.uploaded],
           ] as const).map(([value, label]) => <label key={value} className="flex min-h-11 items-center gap-3">
             <input type="radio" name="scrapbook-order" value={value} checked={order === value} onChange={() => setOrder(value)} />
             {label}
@@ -61,29 +63,29 @@ export default function Scrapbook({ moments, language }: {
           {moment.hasPhoto && <Image src={`${moment.source === "moment"
             ? `/api/moments/${encodeURIComponent(moment.id)}/photo`
             : `/api/honored-lives/${encodeURIComponent(moment.id)}/photo`}?v=${encodeURIComponent(moment.photoRevision ?? "")}`}
-            alt={`Photo for ${moment.title}`} width={1600} height={1200} unoptimized
+            alt={messages.photo(moment.title)} width={1600} height={1200} unoptimized
             className="max-h-[42rem] w-full bg-black object-contain" />}
           {moment.source === "moment" && moment.hasVideo && <video controls playsInline preload="metadata"
-            src={`/api/moments/${encodeURIComponent(moment.id)}/video?v=${encodeURIComponent(moment.videoUploadedAt ?? "")}`} aria-label={`Video for ${moment.title}`}
-            className="max-h-[42rem] w-full bg-black">Your browser does not support video playback.</video>}
+            src={`/api/moments/${encodeURIComponent(moment.id)}/video?v=${encodeURIComponent(moment.videoUploadedAt ?? "")}`} aria-label={messages.video(moment.title)}
+            className="max-h-[42rem] w-full bg-black">{messages.noVideoSupport}</video>}
           {moment.source === "moment" && moment.hasAudio && <audio controls preload="none"
-            src={`/api/moments/${encodeURIComponent(moment.id)}/audio?v=${encodeURIComponent(moment.audioRevision ?? "")}`} aria-label={`Audio for ${moment.title}`}
-            className="w-full">Your browser does not support audio playback.</audio>}
+            src={`/api/moments/${encodeURIComponent(moment.id)}/audio?v=${encodeURIComponent(moment.audioRevision ?? "")}`} aria-label={messages.audio(moment.title)}
+            className="w-full">{messages.noAudioSupport}</audio>}
           <div className="p-5">
             <h2 className="font-serif text-xl text-white"><Link href={href} className="hover:underline">{moment.title}</Link></h2>
-            <p className="mt-1 text-sm text-slate-400">{moment.authorName ? `By ${moment.authorName}` : "Honored Lives™"}</p>
+            <p className="mt-1 text-sm text-slate-400">{moment.authorName ? messages.by(moment.authorName) : "Honored Lives™"}</p>
             {moment.story && <p className="mt-4 whitespace-pre-wrap break-words leading-7 text-slate-200">{moment.story}</p>}
             {moment.source === "moment" && moment.writtenMessage && <p className="mt-4 whitespace-pre-wrap break-words leading-7 text-slate-200">{moment.writtenMessage}</p>}
           </div>
         </li>})}
-      </ul> : <p className="py-8 text-sm text-slate-400">No shared memories to show.</p>}
-      <nav aria-label="Quick navigation" className="fixed right-5 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 flex max-w-[calc(100vw-2.5rem)] items-center gap-3">
+      </ul> : <p className="py-8 text-sm text-slate-400">{messages.empty}</p>}
+      <nav aria-label={messages.quickNavigation} className="fixed right-5 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 flex max-w-[calc(100vw-2.5rem)] items-center gap-3">
         <FamilyFeed inline language={language} />
-        <button type="button" aria-label="Scroll to Top"
+        <button type="button" aria-label={messages.scrollTop}
           onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })}
           className="group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 bg-[color:var(--nsg-surface)] text-xl text-[color:var(--nsg-accent-light)] shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
           <span aria-hidden="true">↑</span>
-          <span aria-hidden="true" className="pointer-events-none invisible absolute right-0 bottom-full mb-2 whitespace-nowrap rounded-lg bg-[color:var(--nsg-surface)] px-3 py-2 text-xs font-semibold text-[color:var(--nsg-accent-light)] shadow-lg group-hover:visible group-focus-visible:visible group-active:visible">Scroll to Top</span>
+          <span aria-hidden="true" className="pointer-events-none invisible absolute right-0 bottom-full mb-2 whitespace-nowrap rounded-lg bg-[color:var(--nsg-surface)] px-3 py-2 text-xs font-semibold text-[color:var(--nsg-accent-light)] shadow-lg group-hover:visible group-focus-visible:visible group-active:visible">{messages.scrollTop}</span>
         </button>
       </nav>
     </div>

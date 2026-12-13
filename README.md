@@ -16,6 +16,15 @@ Rehearse the migration and removal with synthetic accounts in Preview, and
 verify the target and a backup before applying it to production. Apply the
 migration before the application so that the removal function is available.
 
+## Connected Lives invitation history
+
+Apply `062_connected_lives_invitation_history.sql` before deploying invitation
+history controls. Grid/List changes only the presentation. Clear all hides the
+current inviter's accepted, declined, and cancelled invitations across devices.
+It retains invitation records, send history, and existing connections. Pending,
+signed-up, and expired invitations remain visible and unchanged. Validate on the
+isolated Preview database before any separately approved Production rollout.
+
 ## Honored Lives management
 
 Apply migrations through `054_independent_honored_lives.sql` before deploying
@@ -544,9 +553,16 @@ status was not recorded. Existing Shared Moment deletion remains permanent.
 ## My Legacy
 
 The signed-in landing page at `/dashboard` brings together the owner's profile,
-recent Shared Moments, family activity, accepted connections, and tree links.
+owned Shared Moments, family activity, accepted connections, and tree links.
 Quick Actions include the Legacy Tree and Family Calendar, and the profile card
 links to profile settings, including Email Preferences.
+Your Moments has Grid/List and a minimal in-section search. Search matches a
+literal word or phrase, case-insensitively, in titles, stories, tags, or written
+messages across all eligible Shared Moments owned by the signed-in user.
+Entering a search switches to a list; clearing it or closing Search restores
+all eligible moments. Personal Moments, drafts, archived moments, and
+access-code-protected moments remain outside this section. No records are
+created, cleared, or duplicated by these controls.
 Other Moment types do not yet have viewing pages. Profile editing, appearance,
 privacy controls, and the owner profile preview remain on their existing pages.
 

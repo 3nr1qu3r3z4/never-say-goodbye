@@ -7,11 +7,10 @@ import { getRequestLanguage } from "@/lib/request-language";
 import { frameMessages } from "@/lib/locales/legacy-frame";
 import { offersMessages } from "@/lib/locales/offers";
 
-export const metadata: Metadata = {
-  title: "Legacy Frame™ | Never Say Goodbye",
-  description:
-    "Display your family's moments, photos, videos, and audio at home with Legacy Frame™.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { metadataTitle: title, metadataDescription: description } = frameMessages[await getRequestLanguage()];
+  return { title, description, openGraph: { title, description }, twitter: { title, description } };
+}
 
 export default function LegacyFramePage() {
   return <Suspense fallback={null}><FrameContent /></Suspense>;

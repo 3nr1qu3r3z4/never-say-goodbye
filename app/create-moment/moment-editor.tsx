@@ -29,8 +29,10 @@ import { getMomentVideoFormat, MAX_MOMENT_VIDEO_BYTES } from "@/lib/moment-video
 import { beginMomentAudioUpload, completeMomentAudioUpload } from "@/lib/moment-audio-actions";
 import { getMomentAudioFormat, MAX_MOMENT_AUDIO_BYTES } from "@/lib/moment-audio";
 import { formatTimeCapsuleInstant, timeCapsuleDelayMinutes, type DelayUnit } from "@/lib/time-capsule-schedule";
+import { translateMomentEditorTemplate, translateMomentEditorText } from "@/lib/locales/moment-editor";
 import MoreMomentsOptions from "@/app/more-moments-options";
 import type { MembershipPlan } from "@/lib/membership-plans";
+import type { Language } from "@/lib/language";
 
 const popularDelays: { label: string; amount: string; unit: DelayUnit; minutes: string }[] = [
   { label: "15 Min", amount: "15", unit: "minutes", minutes: "15" },
@@ -112,7 +114,9 @@ const sectionClassName =
 const secondaryButtonClassName =
   "inline-flex min-h-12 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:border-[color:var(--nsg-accent)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]";
 
-export default function MomentEditor({ kind, timeCapsuleEnabled = false, accountTimeZone = null, personalSendingEnabled = false, personalMediaEnabled = false, dateTakenEnabled = false }: { kind: MomentKind; timeCapsuleEnabled?: boolean; accountTimeZone?: string | null; personalSendingEnabled?: boolean; personalMediaEnabled?: boolean; dateTakenEnabled?: boolean }) {
+export default function MomentEditor({ kind, timeCapsuleEnabled = false, accountTimeZone = null, personalSendingEnabled = false, personalMediaEnabled = false, dateTakenEnabled = false, language = "en" }: { kind: MomentKind; timeCapsuleEnabled?: boolean; accountTimeZone?: string | null; personalSendingEnabled?: boolean; personalMediaEnabled?: boolean; dateTakenEnabled?: boolean; language?: Language }) {
+  const t = (message: string) => translateMomentEditorText(language, message);
+  const tTemplate = (template: string, values: Record<string, string>) => translateMomentEditorTemplate(language, template, values);
   const router = useRouter();
   const [draft, setDraft] = useState<MomentDraft>(kind === "cannot-open-until" && timeCapsuleEnabled
     ? { ...initialMomentDraft, timeCapsuleRecipientKind: "current", releaseTimezone: accountTimeZone ?? "" } : initialMomentDraft);
@@ -159,9 +163,9 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
     (kind === "personal" && personalSendingEnabled && personalMediaEnabled);
   const delayMinutes = timeCapsuleDelayMinutes(draft.delayAmount ?? "1", draft.delayUnit ?? "hours");
   const delayPreview = previewNow !== null && delayMinutes !== null
-    && accountTimeZone ? formatTimeCapsuleInstant(previewNow + delayMinutes * 60000, accountTimeZone) : null;
+    && accountTimeZone ? formatTimeCapsuleInstant(previewNow + delayMinutes * 60000, accountTimeZone, language) : null;
   const datePreview = draft.releaseDate && draft.releaseTime
-    ? formatTimeCapsuleInstant(`${draft.releaseDate}T${draft.releaseTime}:00Z`, "UTC") : null;
+    ? formatTimeCapsuleInstant(`${draft.releaseDate}T${draft.releaseTime}:00Z`, "UTC", language) : null;
 
   const resetSentEditor = useCallback(() => {
     setDraft(kind === "cannot-open-until" && timeCapsuleEnabled
@@ -173,7 +177,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
     setIsPreviewOpen(false);
     setStatusMessage("");
     setSendFeedback(null);
-  }, [kind, timeCapsuleEnabled, accountTimeZone]);
+  }, [kind, timeCapsuleEnabled, accountTimeZone, setDraft, setIsPreviewOpen]);
 
   useLayoutEffect(() => {
     editorVisible.current = true;
@@ -476,16 +480,16 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
       }
     } catch {
       setStatusMessage(sending
-        ? `We couldn’t confirm whether this Moment was sent. Check your ${sendingTimeCapsule ? "Cannot Open Until™ Moments" : "Personal Moments"} before trying again.`
-        : "We couldn’t publish this moment. Please try again.");
+        ? tTemplate("We couldn’t confirm whether this Moment was sent. Check your {momentType} before trying again.", {
+          momentType: t(sendingTimeCapsule ? "Cannot Open Until™ Moments" : "Personal Moments"),
+        })
+        : t("We couldn’t publish this moment. Please try again."));
       if (sending) setSendFeedback("uncertain");
       setIsSaving(false);
     }
   }
 
-  const audienceLabel =
-    audiences.find((audience) => audience.value === draft.audience)?.label ??
-    "Connections Only";
+  const audienceLabel = t(audiences.find((audience) => audience.value === draft.audience)?.label ?? "Connections Only");
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
@@ -498,19 +502,19 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
           href="/create-moment"
           className="text-xs font-medium uppercase tracking-[0.2em] text-slate-400 transition hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]"
         >
-          ← All Moment Types
+          ← {t("All Moment Types")}
         </Link>
         <header className="mx-auto mt-10 max-w-2xl text-center sm:mt-14">
           <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--nsg-accent)]">
-            {momentConfig.icon} A story worth keeping
+            {momentConfig.icon} {t("A story worth keeping")}
           </p>
           <h1 className="mt-4 font-serif text-4xl leading-tight tracking-tight text-white sm:text-5xl">
-            {momentConfig.title}
+            {t(momentConfig.title)}
           </h1>
           <p className="mx-auto mt-4 max-w-xl font-serif text-lg leading-7 text-slate-300 sm:text-xl">
             {kind === "cannot-open-until" && timeCapsuleEnabled
-              ? "Choose who this is for, create your Moment, and send it for a future date."
-              : momentConfig.subtitle}
+              ? t("Choose who this is for, create your Moment, and send it for a future date.")
+              : t(momentConfig.subtitle)}
           </p>
         </header>
 
@@ -520,38 +524,44 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
         >
           {kind === "personal" && (personalSendingEnabled ? (
             <section aria-labelledby="personal-recipient-heading" className={sectionClassName}>
-              <StepHeading number="01" id="personal-recipient-heading" title="Who is this Moment for?" />
-              <label className="mt-5 block text-sm text-slate-300">Who would you like to send this to?
+              <StepHeading number="01" id="personal-recipient-heading" title={t("Who is this Moment for?")} />
+              <label className="mt-5 block text-sm text-slate-300">{t("Who would you like to send this to?")}
                 <select required value={personalRecipientSelected ? draft.personalRecipientId ?? "" : ""} className={fieldClassName}
+                  onInvalid={(event) => event.currentTarget.setCustomValidity(t("Select a person"))}
                   onChange={(event) => {
+                    event.currentTarget.setCustomValidity("");
                     const id = event.target.value;
                     setDraft((current) => ({ ...current, ...choosePersonalRecipient(personalPeople, id, current) }));
                   }}>
-                  <option value="">Select a person</option>
+                  <option value="">{t("Select a person")}</option>
                   {personalPeople.map((person) =>
                     <option key={person.id} value={person.id}>{person.name}</option>)}
                 </select>
               </label>
-              {!personalRecipientSelected && <p className="mt-2 text-sm text-slate-400">Select a recipient before creating your Moment.</p>}
+              {!personalRecipientSelected && <p className="mt-2 text-sm text-slate-400">{t("Select a recipient before creating your Moment.")}</p>}
             </section>
-          ) : <p role="status" className={sectionClassName}>Personal Moment sending is being prepared. You can continue saving drafts, but sending is not available yet.</p>)}
+          ) : <p role="status" className={sectionClassName}>{t("Personal Moment sending is being prepared. You can continue saving drafts, but sending is not available yet.")}</p>)}
           {kind === "cannot-open-until" && timeCapsuleEnabled && (
             <section aria-labelledby="recipient-heading" className={sectionClassName}>
-              <StepHeading number="01" id="recipient-heading" title="Who is this for?" />
+              <StepHeading number="01" id="recipient-heading" title={t("Who is this for?")} />
               <label className="mt-5 block text-sm text-slate-300">
                 {draft.timeCapsuleRecipientKind === "future" ? "Future Moment Maker™" : draft.timeCapsuleRecipientKind === "placeholder" ? "Family Placeholder™" : "Recipient · Connected Life™"}
                 <select required value={draft.timeCapsuleRecipientId ?? ""} className={fieldClassName}
-                  onChange={(event) => updateDraft("timeCapsuleRecipientId", event.target.value)}>
-                  <option value="">Select a person</option>
+                  onInvalid={(event) => event.currentTarget.setCustomValidity(t("Select a person"))}
+                  onChange={(event) => {
+                    event.currentTarget.setCustomValidity("");
+                    updateDraft("timeCapsuleRecipientId", event.target.value);
+                  }}>
+                  <option value="">{t("Select a person")}</option>
                   {(draft.timeCapsuleRecipientKind === "future" ? recipients.future
                     : draft.timeCapsuleRecipientKind === "placeholder" ? recipients.placeholders : recipients.current).map((person) =>
                     <option key={person.id} value={person.id}>{person.name}{"relationship" in person ? ` · ${person.relationship}` : ""}</option>)}
                 </select>
               </label>
               <fieldset className="mt-5">
-                <legend className="text-sm text-slate-300">Is this for a Future Moment Maker™?</legend>
+                <legend className="text-sm text-slate-300">{t("Is this for a Future Moment Maker™?")}</legend>
                 <div className="mt-3 flex gap-6 text-sm text-slate-200">
-                  {([{ label: "No", value: "current" }, { label: "Yes", value: "future" }] as const).map((option) =>
+                  {([{ label: t("No"), value: "current" }, { label: t("Yes"), value: "future" }] as const).map((option) =>
                     <label key={option.value} className="flex items-center gap-2">
                       <input type="radio" name="future-recipient" checked={option.value === "future" ? draft.timeCapsuleRecipientKind === "future" : draft.timeCapsuleRecipientKind !== "future"}
                         onChange={() => setDraft((current) => ({ ...current, timeCapsuleRecipientKind: option.value, timeCapsuleRecipientId: "" }))}
@@ -561,38 +571,42 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
               </fieldset>
               {draft.timeCapsuleRecipientKind !== "future" && <button type="button" className="mt-4 text-sm text-[color:var(--nsg-accent-light)] underline"
                 onClick={() => setDraft((current) => ({ ...current, timeCapsuleRecipientKind: current.timeCapsuleRecipientKind === "placeholder" ? "current" : "placeholder", timeCapsuleRecipientId: "" }))}>
-                {draft.timeCapsuleRecipientKind === "placeholder" ? "Choose a Connected Life™ instead" : "Choose a Family Placeholder™ instead"}
+                {t(draft.timeCapsuleRecipientKind === "placeholder" ? "Choose a Connected Life™ instead" : "Choose a Family Placeholder™ instead")}
               </button>}
               {draft.timeCapsuleRecipientKind === "current" && <div className="mt-4">
-                <label className="block text-sm text-slate-300">Find a searchable Moment Maker
+                <label className="block text-sm text-slate-300">{t("Find a searchable Moment Maker")}
                   <input value={recipientSearch} onChange={(event) => setRecipientSearch(event.target.value)} className={fieldClassName} />
                 </label>
-                <button type="button" className={`${secondaryButtonClassName} mt-3`} onClick={() => void searchRecipients()}>Search</button>
-                {recipientSearchError && <p role="status" className="mt-2 text-sm text-amber-300">{recipientSearchError}</p>}
+                <button type="button" className={`${secondaryButtonClassName} mt-3`} onClick={() => void searchRecipients()}>{t("Search")}</button>
+                {recipientSearchError && <p role="status" className="mt-2 text-sm text-amber-300">{t(recipientSearchError)}</p>}
               </div>}
-              <p className="mt-3 text-sm text-slate-400">Choose an existing NSG person. Future Moment Makers™ and Family Placeholders™ receive their Moment after an owner-approved claim.</p>
+              <p className="mt-3 text-sm text-slate-400">{t("Choose an existing NSG person. Future Moment Makers™ and Family Placeholders™ receive their Moment after an owner-approved claim.")}</p>
             </section>
           )}
           <section aria-labelledby="story-heading" className={sectionClassName}>
-            <StepHeading number={(kind === "cannot-open-until" && timeCapsuleEnabled) || (kind === "personal" && personalSendingEnabled) ? "02" : "01"} id="story-heading" title="Your Story" />
+            <StepHeading number={(kind === "cannot-open-until" && timeCapsuleEnabled) || (kind === "personal" && personalSendingEnabled) ? "02" : "01"} id="story-heading" title={t("Your Story")} />
             <div className="mt-5 space-y-4">
               <div>
                 <label htmlFor="moment-title" className="block text-sm text-slate-300">
-                  Moment Title
+                  {t("Moment Title")}
                 </label>
                 <input
                   id="moment-title"
                   required
+                  onInvalid={(event) => event.currentTarget.setCustomValidity(t("Add a title of 200 characters or fewer."))}
                   disabled={!personalRecipientSelected}
                   value={draft.title}
-                  onChange={(event) => updateDraft("title", event.target.value)}
-                  placeholder="Give this moment a name"
+                  onChange={(event) => {
+                    event.currentTarget.setCustomValidity("");
+                    updateDraft("title", event.target.value);
+                  }}
+                  placeholder={t("Give this moment a name")}
                   className={fieldClassName}
                 />
               </div>
               <div>
                 <label htmlFor="moment-story" className="block text-sm text-slate-300">
-                  Tell the story
+                  {t("Tell the story")}
                 </label>
                 <textarea
                   id="moment-story"
@@ -600,26 +614,26 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   rows={5}
                   value={draft.story}
                   onChange={(event) => updateDraft("story", event.target.value)}
-                  placeholder={momentConfig.prompt}
+                  placeholder={t(momentConfig.prompt)}
                   className={`${fieldClassName} py-3 leading-6`}
                 />
               </div>
               <div>
                 <label htmlFor="moment-tags" className="block text-sm text-slate-300">
-                  Tags <span className="text-slate-500">(optional)</span>
+                  {t("Tags")} <span className="text-slate-500">{t("(optional)")}</span>
                 </label>
                 <input
                   id="moment-tags"
                   disabled={!personalRecipientSelected}
                   value={draft.tags}
                   onChange={(event) => updateDraft("tags", event.target.value)}
-                  placeholder="Family, celebration, a day to remember..."
+                  placeholder={t("Family, celebration, a day to remember...")}
                   className={fieldClassName}
                 />
               </div>
               {kind === "shared" && dateTakenEnabled && <div>
                 <label htmlFor="moment-date-taken" className="block text-sm text-slate-300">
-                  Date Taken <span className="text-slate-500">(optional)</span>
+                  {t("Date Taken")} <span className="text-slate-500">{t("(optional)")}</span>
                 </label>
                 <input id="moment-date-taken" type="date" value={draft.dateTaken ?? ""}
                   onChange={(event) => updateDraft("dateTaken", event.target.value)}
@@ -629,16 +643,16 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
           </section>
 
           <section aria-labelledby="content-heading" className={sectionClassName}>
-            {kind === "cannot-open-until" && timeCapsuleEnabled ? <h2 id="content-heading" className="font-serif text-2xl text-white">Bring This Moment To Life</h2> : <StepHeading
+            {kind === "cannot-open-until" && timeCapsuleEnabled ? <h2 id="content-heading" className="font-serif text-2xl text-white">{t("Bring This Moment To Life")}</h2> : <StepHeading
               number={kind === "personal" && personalSendingEnabled ? "03" : "02"}
               id="content-heading"
-              title="Bring This Moment To Life"
+              title={t("Bring This Moment To Life")}
             />}
             <p className="mt-2 text-sm leading-6 text-slate-400">
-              Choose one or more ways to tell this story.
+              {t("Choose one or more ways to tell this story.")}
             </p>
             <fieldset className="mt-5 grid gap-3 sm:grid-cols-2">
-              <legend className="sr-only">Choose moment content</legend>
+              <legend className="sr-only">{t("Choose moment content")}</legend>
               {contentOptions.map((option) => (
                 <label
                   key={option.value}
@@ -658,20 +672,20 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   <span aria-hidden="true" className="text-xl">
                     {option.icon}
                   </span>
-                  {option.label}
+                  {t(option.label)}
                   {(option.value === "video" || option.value === "voice") && !uploadedMediaEnabled && (
                     <span className="text-xs text-slate-400">
                       {kind === "personal" && personalSendingEnabled
-                        ? "(Not available for sending yet)"
+                        ? t("(Not available for sending yet)")
                         : kind === "cannot-open-until"
-                          ? "(Available to approved accounts)"
-                          : "(Shared Moments and approved Cannot Open Until™ accounts only)"}
+                          ? t("(Available to approved accounts)")
+                          : t("(Shared Moments and approved Cannot Open Until™ accounts only)")}
                     </span>
                   )}
                 </label>
               ))}
             </fieldset>
-            {kind === "personal" && personalSendingEnabled && !personalMediaEnabled && <p className="mt-3 text-sm text-slate-400">Photos, audio, and video are not available for Personal Moment sending yet. Existing media drafts remain saved; remove media before sending.</p>}
+            {kind === "personal" && personalSendingEnabled && !personalMediaEnabled && <p className="mt-3 text-sm text-slate-400">{t("Photos, audio, and video are not available for Personal Moment sending yet. Existing media drafts remain saved; remove media before sending.")}</p>}
 
             {contentOptions
               .filter(
@@ -687,7 +701,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                     htmlFor={`moment-${option.value}`}
                     className="block text-sm text-slate-300"
                   >
-                    {option.icon} Add {option.value === "voice" ? "audio" : `a ${option.label.toLowerCase()}`}
+                    {`${option.icon} ${t(`Add ${option.value === "voice" ? "audio" : `a ${option.label.toLowerCase()}`}`)}`}
                   </label>
                   <input
                     id={`moment-${option.value}`}
@@ -704,13 +718,13 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   />
                   {draft.attachmentNames[option.value] && (
                     <p className="mt-2 text-xs text-slate-400">
-                      Selected: {draft.attachmentNames[option.value]}
+                      {t("Selected:")} {draft.attachmentNames[option.value]}
                     </p>
                   )}
                   {option.value === "photo" && draft.photoData && (
                     <Image
                       src={draft.photoData}
-                      alt="Selected moment photo"
+                      alt={t("Selected moment photo")}
                       width={1600}
                       height={1600}
                       unoptimized
@@ -718,47 +732,49 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                     />
                   )}
                   {option.value === "photo" && isPhotoPreparing && (
-                    <p className="mt-2 text-xs text-slate-400" role="status">Preparing your photo…</p>
+                    <p className="mt-2 text-xs text-slate-400" role="status">{t("Preparing your photo…")}</p>
                   )}
                   {option.value === "photo" && photoError && (
-                    <p className="mt-2 text-xs text-amber-300" role="alert">{photoError}</p>
+                    <p className="mt-2 text-xs text-amber-300" role="alert">{t(photoError)}</p>
                   )}
                   {option.value === "photo" && draft.attachmentNames.photo && !draft.photoData && (
                     <p className="mt-2 text-xs text-amber-300">
-                      This older draft saved only the file name. Choose the photo again to include it.
+                      {t("This older draft saved only the file name. Choose the photo again to include it.")}
                     </p>
                   )}
                   {option.value === "video" && uploadedMediaEnabled && (
-                    <p className="mt-2 text-xs text-slate-400">MP4, MOV, or M4V, up to 100 MiB. Playback depends on your browser and video codec.</p>
+                    <p className="mt-2 text-xs text-slate-400">{t("MP4, MOV, or M4V, up to 100 MiB. Playback depends on your browser and video codec.")}</p>
                   )}
                   {option.value === "video" && videoLimitPlan && (
                     <div role="alert" className="mt-3 rounded-xl border border-[color:var(--nsg-accent)]/30 bg-white/[0.03] p-4 text-sm leading-6 text-slate-300">
-                      <p className="mb-3 font-semibold text-white">You&apos;ve reached your video limit.</p>
-                      <p className="mb-3">You can still save this video as a draft, but publishing another video exceeds your current allowance.</p>
-                      <MoreMomentsOptions plan={videoLimitPlan} checkoutEnabled={videoCheckoutEnabled} />
+                      <p className="mb-3 font-semibold text-white">{t("You’ve reached your video limit.")}</p>
+                      <p className="mb-3">{t("You can still save this video as a draft, but publishing another video exceeds your current allowance.")}</p>
+                      <MoreMomentsOptions plan={videoLimitPlan} checkoutEnabled={videoCheckoutEnabled} language={language} />
                     </div>
                   )}
                   {option.value === "video" && isVideoUploading && (
-                    <p className="mt-2 text-xs text-slate-400" role="status">Uploading video: {videoProgress}%</p>
+                    <p className="mt-2 text-xs text-slate-400" role="status">{tTemplate("Uploading video: {progress}%", { progress: String(videoProgress) })}</p>
                   )}
                   {option.value === "video" && videoError && (
-                    <p className="mt-2 text-xs text-amber-300" role="alert">{videoError}</p>
+                    <p className="mt-2 text-xs text-amber-300" role="alert">{t(videoError)}</p>
                   )}
                   {option.value === "video" && uploadedMediaEnabled && draft.attachmentNames.video && !draft.videoUploadId && (
-                    <p className="mt-2 text-xs text-amber-300">This older draft saved only the file name. Choose the video again to include it.</p>
+                    <p className="mt-2 text-xs text-amber-300">{t("This older draft saved only the file name. Choose the video again to include it.")}</p>
                   )}
                   {option.value === "voice" && uploadedMediaEnabled && (
-                    <p className="mt-2 text-xs text-slate-400">MP3, M4A, or WAV, up to 100 MiB. Playback depends on your browser and audio codec.</p>
+                    <p className="mt-2 text-xs text-slate-400">{t("MP3, M4A, or WAV, up to 100 MiB. Playback depends on your browser and audio codec.")}</p>
                   )}
                   {option.value === "voice" && isAudioUploading && (
-                    <p className="mt-2 text-xs text-slate-400" role="status">Uploading audio: {audioProgress}%</p>
+                    <p className="mt-2 text-xs text-slate-400" role="status">{tTemplate("Uploading audio: {progress}%", { progress: String(audioProgress) })}</p>
                   )}
                   {option.value === "voice" && audioError && (
-                    <p className="mt-2 text-xs text-amber-300" role="alert">{audioError}</p>
+                    <p className="mt-2 text-xs text-amber-300" role="alert">{t(audioError)}</p>
                   )}
                   {option.value === "voice" && draft.attachmentNames.voice && !draft.audioUploadId && (
                     <p className="mt-2 text-xs text-amber-300">
-                      This older draft saved only the file name. {uploadedMediaEnabled ? "Choose the audio again to include it." : "Audio uploads are available for Shared Moments."}
+                      {tTemplate("This older draft saved only the file name. {nextStep}", {
+                        nextStep: t(uploadedMediaEnabled ? "Choose the audio again to include it." : "Audio uploads are available for Shared Moments."),
+                      })}
                     </p>
                   )}
                 </div>
@@ -770,7 +786,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   htmlFor="written-message"
                   className="block text-sm text-slate-300"
                 >
-                  ✍ Write a message to go with this moment
+                  ✍ {t("Write a message to go with this moment")}
                 </label>
                 <textarea
                   id="written-message"
@@ -780,7 +796,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   onChange={(event) =>
                     updateDraft("writtenMessage", event.target.value)
                   }
-                  placeholder="Write from the heart..."
+                  placeholder={t("Write from the heart...")}
                   className={`${fieldClassName} py-3 leading-6`}
                 />
               </div>
@@ -793,15 +809,14 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
             </p>
           )}
           {kind !== "personal" && <section aria-labelledby="purpose-heading" className={sectionClassName}>
-            <StepHeading number="03" id="purpose-heading" title={purposeHeading(kind)} />
+            <StepHeading number="03" id="purpose-heading" title={t(purposeHeading(kind))} />
             {kind === "shared" && (
               <>
                 <p className="mt-2 text-sm leading-6 text-slate-400">
-                  Choose who may share in this story. Your Legacy Controls™ still
-                  guide what visitors can see.
+                  {t("Choose who may share in this story. Your Legacy Controls™ still guide what visitors can see.")}
                 </p>
                 <fieldset className="mt-5 space-y-3">
-                  <legend className="sr-only">Who can view this shared moment?</legend>
+                  <legend className="sr-only">{t("Who can view this shared moment?")}</legend>
                   {audiences.map((audience) => (
                     <label
                       key={audience.value}
@@ -815,7 +830,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                         onChange={() => updateDraft("audience", audience.value)}
                         className="h-4 w-4 accent-[color:var(--nsg-accent)]"
                       />
-                      {audience.label}
+                      {t(audience.label)}
                     </label>
                   ))}
                 </fieldset>
@@ -824,22 +839,20 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
 
             {kind === "cannot-open-until" && (
               <>
-                <p className="mt-2 text-sm leading-6 text-slate-400">
-                  Choose when this message will be ready to open.
-                </p>
+                <p className="mt-2 text-sm leading-6 text-slate-400">{t("Choose when this message will be ready to open.")}</p>
                 {timeCapsuleEnabled && <fieldset className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <legend className="text-sm font-semibold text-slate-300">Release Type</legend>
+                  <legend className="text-sm font-semibold text-slate-300">{t("Release Type")}</legend>
                   {([{ value: "date", label: "Open on specific date and time" }, { value: "delay", label: "Open after delay" }] as const).map((choice) =>
                     <label key={choice.value} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[color:var(--nsg-border)]/10 bg-white/[0.02] p-4 text-sm text-white">
                       <input type="radio" name="time-capsule-release-mode" value={choice.value}
                         checked={(draft.timeCapsuleReleaseMode ?? "date") === choice.value}
                         onChange={() => updateDraft("timeCapsuleReleaseMode", choice.value)}
                         className="h-4 w-4 accent-[color:var(--nsg-accent)]" />
-                      {choice.label}
+                      {t(choice.label)}
                     </label>)}
                 </fieldset>}
                 {!timeCapsuleEnabled && <fieldset className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <legend className="sr-only">Choose a release type</legend>
+                  <legend className="sr-only">{t("Choose a release type")}</legend>
                   {[
                     { value: "date" as const, label: "A specific date" },
                     { value: "occasion" as const, label: "A special occasion" },
@@ -855,64 +868,75 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                         onChange={() => updateDraft("releaseKind", choice.value)}
                         className="h-4 w-4 accent-[color:var(--nsg-accent)]"
                       />
-                      {choice.label}
+                      {t(choice.label)}
                     </label>
                   ))}
                 </fieldset>}
                 {timeCapsuleEnabled && draft.timeCapsuleReleaseMode === "delay" ? (
                   <div className="mt-5">
-                    <p className="text-sm font-semibold text-slate-300">Popular Delays</p>
+                    <p className="text-sm font-semibold text-slate-300">{t("Popular Delays")}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {popularDelays.map((delay) => <button key={delay.minutes} type="button"
                         aria-pressed={(draft.delayChoice ?? "60") === delay.minutes}
                         className={`${secondaryButtonClassName} aria-pressed:bg-[color:var(--nsg-accent)]/20`}
                         onClick={() => setDraft((current) => ({ ...current, delayChoice: delay.minutes, delayAmount: delay.amount, delayUnit: delay.unit }))}>
-                        {delay.label}
+                        {t(delay.label)}
                       </button>)}
                       <button type="button" aria-pressed={draft.delayChoice === "custom"}
                         className={`${secondaryButtonClassName} aria-pressed:bg-[color:var(--nsg-accent)]/20`}
-                        onClick={() => updateDraft("delayChoice", "custom")}>Custom</button>
+                        onClick={() => updateDraft("delayChoice", "custom")}>{t("Custom")}</button>
                     </div>
                     {draft.delayChoice === "custom" && <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                      <label className="block text-sm text-slate-300">Amount
+                      <label className="block text-sm text-slate-300">{t("Amount")}
                         <input type="number" min="1" step="1" required value={draft.delayAmount ?? ""}
-                          onChange={(event) => updateDraft("delayAmount", event.target.value)} className={fieldClassName} />
+                          onInvalid={(event) => event.currentTarget.setCustomValidity(t("Enter a valid delay of at most 365 days."))}
+                          onChange={(event) => {
+                            event.currentTarget.setCustomValidity("");
+                            updateDraft("delayAmount", event.target.value);
+                          }} className={fieldClassName} />
                       </label>
-                      <label className="block text-sm text-slate-300">Unit
+                      <label className="block text-sm text-slate-300">{t("Unit")}
                         <select value={draft.delayUnit ?? "hours"} onChange={(event) => {
                           const unit = event.target.value;
                           if (unit === "minutes" || unit === "hours" || unit === "days") updateDraft("delayUnit", unit);
                         }} className={fieldClassName}>
-                          <option value="minutes">Minutes</option><option value="hours">Hours</option><option value="days">Days</option>
+                          <option value="minutes">{t("Minutes")}</option><option value="hours">{t("Hours")}</option><option value="days">{t("Days")}</option>
                         </select>
                       </label>
                     </div>}
-                    <p className="mt-3 text-xs text-slate-400">Choose a whole number from 1 minute to 365 days. The delay starts when you send.</p>
-                    {delayMinutes === null && <p role="status" className="mt-2 text-sm text-amber-300">Enter a valid delay of at most 365 days.</p>}
+                    <p className="mt-3 text-xs text-slate-400">{t("Choose a whole number from 1 minute to 365 days. The delay starts when you send.")}</p>
+                    {delayMinutes === null && <p role="status" className="mt-2 text-sm text-amber-300">{t("Enter a valid delay of at most 365 days.")}</p>}
                   </div>
                 ) : timeCapsuleEnabled || draft.releaseKind === "date" ? (
                   <div className="mt-4">
                     <label htmlFor="release-date" className="block text-sm text-slate-300">
-                      Open Date
+                      {t("Open Date")}
                     </label>
                     <input
                       id="release-date"
                       type="date"
                       required={timeCapsuleEnabled}
+                      onInvalid={(event) => event.currentTarget.setCustomValidity(t("Choose an open date for this moment."))}
                       value={draft.releaseDate}
-                      onChange={(event) =>
-                        updateDraft("releaseDate", event.target.value)
-                      }
+                      onChange={(event) => {
+                        event.currentTarget.setCustomValidity("");
+                        updateDraft("releaseDate", event.target.value);
+                      }}
                       className={fieldClassName}
                     />
-                    {timeCapsuleEnabled && <label className="mt-4 block text-sm text-slate-300">Open Time
-                      <input type="time" required value={draft.releaseTime ?? "00:00"} onChange={(event) => updateDraft("releaseTime", event.target.value)} className={fieldClassName} />
+                    {timeCapsuleEnabled && <label className="mt-4 block text-sm text-slate-300">{t("Open Time")}
+                      <input type="time" required value={draft.releaseTime ?? "00:00"}
+                        onInvalid={(event) => event.currentTarget.setCustomValidity(t("Choose a valid opening time."))}
+                        onChange={(event) => {
+                          event.currentTarget.setCustomValidity("");
+                          updateDraft("releaseTime", event.target.value);
+                        }} className={fieldClassName} />
                     </label>}
                   </div>
                 ) : (
                   <div className="mt-4">
                     <label htmlFor="occasion" className="block text-sm text-slate-300">
-                      Special Occasion
+                      {t("Special Occasion")}
                     </label>
                     <select
                       id="occasion"
@@ -924,14 +948,14 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                     >
                       {occasions.map((occasion) => (
                         <option key={occasion} value={occasion}>
-                          {occasion}
+                          {t(occasion)}
                         </option>
                       ))}
                     </select>
                     {draft.occasion === "Custom Date" && (
                       <input
                         type="date"
-                        aria-label="Custom occasion date"
+                        aria-label={t("Custom occasion date")}
                         value={draft.customOccasionDate}
                         onChange={(event) =>
                           updateDraft("customOccasionDate", event.target.value)
@@ -943,13 +967,13 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                 )}
                 {timeCapsuleEnabled && <>
                   <p className="mt-4 text-sm text-slate-400">{accountTimeZone
-                    ? "Dates and times use your account’s local time."
-                    : "Your local time is not available yet. Please wait or try again above."}</p>
+                    ? t("Dates and times use your account’s local time.")
+                    : t("Your local time is not available yet. Please wait or try again above.")}</p>
                   {draft.timeCapsuleReleaseMode === "delay" && delayPreview && <p className="mt-4 text-sm text-slate-300">
-                    Estimated if sent now: This Moment will unlock on {delayPreview}.
+                    {tTemplate("Estimated if sent now: This Moment will unlock on {date}.", { date: delayPreview })}
                   </p>}
                   {draft.timeCapsuleReleaseMode !== "delay" && datePreview && <p className="mt-4 text-sm text-slate-300">
-                    This Moment is set to unlock on {datePreview} in your local time.
+                    {tTemplate("This Moment is set to unlock on {date} in your local time.", { date: datePreview })}
                   </p>}
                 </>}
               </>
@@ -957,14 +981,11 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
 
             {kind === "future-moment-maker" && (
               <>
-                <p className="mt-2 text-sm leading-6 text-slate-400">
-                  Whose story are you beginning, and how are they connected to
-                  your family?
-                </p>
+                <p className="mt-2 text-sm leading-6 text-slate-400">{t("Whose story are you beginning, and how are they connected to your family?")}</p>
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="recipient-name" className="block text-sm text-slate-300">
-                      Recipient Name
+                      {t("Recipient Name")}
                     </label>
                     <input
                       id="recipient-name"
@@ -972,13 +993,13 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                       onChange={(event) =>
                         updateDraft("recipientName", event.target.value)
                       }
-                      placeholder="e.g. Debbie Doe"
+                      placeholder={t("e.g. Debbie Doe")}
                       className={fieldClassName}
                     />
                   </div>
                   <div>
                     <label htmlFor="relationship" className="block text-sm text-slate-300">
-                      Relationship
+                      {t("Relationship")}
                     </label>
                     <input
                       id="relationship"
@@ -986,7 +1007,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                       onChange={(event) =>
                         updateDraft("relationship", event.target.value)
                       }
-                      placeholder="e.g. Daughter"
+                      placeholder={t("e.g. Daughter")}
                       className={fieldClassName}
                     />
                   </div>
@@ -1001,13 +1022,12 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                     className="mt-1 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)]"
                   />
                   <span className="text-sm text-white">
-                    This person does not have an account yet
+                    {t("This person does not have an account yet")}
                   </span>
                 </label>
                 {draft.createRecipient && (
                   <p className="mt-3 rounded-xl border border-[color:var(--nsg-accent)]/20 bg-[color:var(--nsg-accent)]/[0.05] p-4 text-sm leading-6 text-slate-300">
-                    A Future Moment Maker™ profile will hold a place for their
-                    story until they are ready to claim it.
+                    {t("A Future Moment Maker™ profile will hold a place for their story until they are ready to claim it.")}
                   </p>
                 )}
               </>
@@ -1021,8 +1041,8 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   htmlFor="family-placeholder"
                   className="block text-sm font-medium text-slate-200"
                 >
-                  Attach to a Family Placeholder{" "}
-                  <span className="text-slate-500">(Optional)</span>
+                  {t("Attach to a Family Placeholder")}
+                  {" "}<span className="text-slate-500">{t("(Optional)")}</span>
                 </label>
                 <select
                   id="family-placeholder"
@@ -1032,25 +1052,21 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                   }
                   className={fieldClassName}
                 >
-                  <option value="">Do not attach to a placeholder</option>
+                  <option value="">{t("Do not attach to a placeholder")}</option>
                   {draft.familyPlaceholderId && !familyPlaceholders.some((placeholder) => placeholder.id === draft.familyPlaceholderId) &&
-                    <option value={draft.familyPlaceholderId}>Previously selected placeholder (no longer available)</option>}
+                    <option value={draft.familyPlaceholderId}>{t("Previously selected placeholder (no longer available)")}</option>}
                   {familyPlaceholders.map((placeholder) => (
                     <option key={placeholder.id} value={placeholder.id}>
                       {placeholder.name} · {placeholder.relationship}
                     </option>
                   ))}
                 </select>
-                <p className="mt-2 text-xs leading-5 text-slate-400">
-                  This written moment will be connected to the selected person
-                  in your Legacy Tree™. Your existing audience and access
-                  settings still apply.
-                </p>
+                <p className="mt-2 text-xs leading-5 text-slate-400">{t("This written moment will be connected to the selected person in your Legacy Tree™. Your existing audience and access settings still apply.")}</p>
               </div>
             )}
-            <StepHeading number={kind === "personal" ? (personalSendingEnabled ? "04" : "03") : "04"} id="save-heading" title="Keep This Moment" />
+            <StepHeading number={kind === "personal" ? (personalSendingEnabled ? "04" : "03") : "04"} id="save-heading" title={t("Keep This Moment")} />
             <p className="mt-2 text-sm leading-6 text-slate-400">
-              Save your progress or preview how this story will appear.
+              {t("Save your progress or preview how this story will appear.")}
             </p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <button
@@ -1059,14 +1075,14 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                 onClick={saveDraft}
                 className={secondaryButtonClassName}
               >
-                {isSaving ? "Saving..." : "Save Draft"}
+                {isSaving ? t("Saving...") : t("Save Draft")}
               </button>
               <button
                 type="button"
                 onClick={() => setIsPreviewOpen(true)}
                 className={secondaryButtonClassName}
               >
-                Preview
+                {t("Preview")}
               </button>
             </div>
             <p
@@ -1074,7 +1090,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
               aria-live="polite"
               className="mt-4 min-h-6 text-sm text-[color:var(--nsg-accent-light)]"
             >
-              {statusMessage}
+              {t(statusMessage)}
             </p>
           </section>
 
@@ -1083,21 +1099,21 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
             disabled={!isReady || isSaving || isPhotoPreparing || isVideoUploading || isAudioUploading || (kind === "personal" && !personalSendingEnabled)}
             className="min-h-14 w-full rounded-full bg-[color:var(--nsg-accent)] px-8 py-4 text-sm font-semibold tracking-wide text-[color:var(--nsg-background)] shadow-lg shadow-[color:var(--nsg-accent)]/10 transition hover:bg-[color:var(--nsg-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)] sm:text-base"
           >
-            {isSaving ? "Saving..." : (kind === "cannot-open-until" && timeCapsuleEnabled) || (kind === "personal" && personalSendingEnabled) ? "Send Moment" : "Publish Moment"}
+            {isSaving ? t("Saving...") : (kind === "cannot-open-until" && timeCapsuleEnabled) || (kind === "personal" && personalSendingEnabled) ? t("Send Moment") : t("Publish Moment")}
           </button>
           {sendFeedback && <p role="status" className="text-center text-sm font-semibold text-[color:var(--nsg-accent-light)]">
-            {sendFeedback === "sent" ? "Moment sent successfully."
-              : sendFeedback === "awaiting-claim" ? "Moment saved successfully. The recipient will need an approved claim."
-              : sendFeedback === "failed" ? "Delivery failed. See the message above."
-              : "Delivery could not be confirmed. See the message above."}
+            {sendFeedback === "sent" ? t("Moment sent successfully.")
+              : sendFeedback === "awaiting-claim" ? t("Moment saved successfully. The recipient will need an approved claim.")
+              : sendFeedback === "failed" ? t("Delivery failed. See the message above.")
+              : t("Delivery could not be confirmed. See the message above.")}
           </p>}
         </form>
 
         <footer className="py-10 text-center">
           <p className="font-serif text-xl leading-relaxed text-white">
-            Build it today.
+            {t("Build it today.")}
             <br />
-            Leave it forever.
+            {t("Leave it forever.")}
           </p>
         </footer>
       </div>
@@ -1118,18 +1134,18 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[color:var(--nsg-accent)]">
-                  {momentConfig.icon} {momentConfig.title}
+                  {momentConfig.icon} {t(momentConfig.title)}
                 </p>
                 <h2
                   id="moment-preview-heading"
                   className="mt-2 font-serif text-2xl text-white sm:text-3xl"
                 >
-                  {draft.title || "Your Moment"}
+                  {draft.title || t("Your Moment")}
                 </h2>
               </div>
               <button
                 type="button"
-                aria-label="Close preview"
+                aria-label={t("Close preview")}
                 onClick={() => setIsPreviewOpen(false)}
                 className="rounded-full border border-[color:var(--nsg-border)]/10 px-3 py-1 text-xl text-slate-300 transition hover:border-[color:var(--nsg-accent)]/40 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
               >
@@ -1138,7 +1154,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
             </div>
             <div className="mt-6 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 sm:p-7">
               <p className="whitespace-pre-wrap leading-7 text-slate-300">
-                {draft.story || "Your story will appear here."}
+                {draft.story || t("Your story will appear here.")}
               </p>
               {draft.content.includes("written") && draft.writtenMessage && (
                 <p className="mt-5 whitespace-pre-wrap border-l-2 border-[color:var(--nsg-accent)]/50 pl-4 font-serif leading-7 text-white">
@@ -1160,7 +1176,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                         key={contentType}
                         className="rounded-full border border-[color:var(--nsg-border)]/10 bg-white/[0.04] px-3 py-1.5 text-xs text-slate-300"
                       >
-                        {content?.icon} {fileName || content?.label}
+                        {content?.icon} {fileName || (content && t(content.label))}
                       </span>
                     );
                   })}
@@ -1170,22 +1186,22 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                 <p className="mt-5 text-sm text-[color:var(--nsg-accent-light)]">{draft.tags}</p>
               )}
               <p className="mt-6 border-t border-[color:var(--nsg-border)]/10 pt-4 text-xs text-slate-500">
-                {kind === "shared" && `Shared with: ${audienceLabel}`}
+                {kind === "shared" && `${t("Shared with")}: ${audienceLabel}`}
                 {kind === "personal" &&
-                  `Personal Moment${draft.accessCodeRequired ? " · Access code protected" : " · Private"}`}
+                  `${t("Personal Moment")}${draft.accessCodeRequired ? t(" · Access code protected") : t(" · Private")}`}
                 {kind === "cannot-open-until" &&
                   `Cannot Open Until™ · ${
                     timeCapsuleEnabled && draft.timeCapsuleReleaseMode === "delay"
-                      ? delayPreview ? `Estimated opening: ${delayPreview}` : "Choose a valid delay"
+                      ? delayPreview ? tTemplate("Estimated opening: {date}", { date: delayPreview }) : t("Choose a valid delay")
                     : draft.releaseKind === "date"
-                      ? `${draft.releaseDate || "Choose an open date"}${timeCapsuleEnabled && draft.releaseDate ? ` at ${draft.releaseTime ?? "00:00"} (your local time)` : ""}`
+                      ? `${draft.releaseDate || t("Choose an open date")}${timeCapsuleEnabled && draft.releaseDate ? tTemplate(" at {time} (your local time)", { time: draft.releaseTime ?? "00:00" }) : ""}`
                       : draft.occasion === "Custom Date"
-                        ? draft.customOccasionDate || "Choose a custom date"
-                        : draft.occasion
+                        ? draft.customOccasionDate || t("Choose a custom date")
+                        : t(draft.occasion)
                   }`}
                 {kind === "future-moment-maker" &&
-                  `For ${draft.recipientName || "your Future Moment Maker™"}${
-                    draft.relationship ? ` · ${draft.relationship}` : ""
+                  `${t("For {recipient}").replace("{recipient}", draft.recipientName || t("your Future Moment Maker™"))}${
+                    draft.relationship ? tTemplate(" · {relationship}", { relationship: draft.relationship }) : ""
                   }`}
               </p>
             </div>
@@ -1195,7 +1211,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                 onClick={() => setIsPreviewOpen(false)}
                 className={secondaryButtonClassName}
               >
-                Return To Editing
+                {t("Return To Editing")}
               </button>
             </div>
           </section>

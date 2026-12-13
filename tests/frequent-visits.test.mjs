@@ -55,15 +55,25 @@ test("dashboard keeps suggested connections separate from visits", () => {
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/image": { default: () => null },
+    "@/lib/locales/dashboard": loadModule("lib/locales/dashboard.ts"),
   }).default;
   const html = renderToStaticMarkup(React.createElement(component, {
     visited: [{ id: "a", displayName: "Visited Person", profilePhoto: null, relationship: "Moment Maker" }],
     suggested: [{ id: "b", displayName: "Suggested Person", profilePhoto: null, relationship: "Family" }],
+    language: "en",
   }));
   assert.ok(html.indexOf("Frequently Visited") < html.indexOf("Visited Person"));
   assert.ok(html.indexOf("Visited Person") < html.indexOf("Suggested Connections"));
   assert.ok(html.indexOf("Suggested Connections") < html.indexOf("Suggested Person"));
   assert.doesNotMatch(html, /visit count|ranking/i);
+  const spanish = renderToStaticMarkup(React.createElement(component, {
+    visited: [], suggested: [{ id: "b", displayName: "Suggested Person", profilePhoto: null, relationship: "Family" }], language: "es",
+  }));
+  assert.match(spanish, /Visitados con frecuencia/);
+  assert.match(spanish, /Aquí aparecerán los perfiles que visites/);
+  assert.match(spanish, /Conexiones sugeridas/);
+  assert.match(spanish, /Familia/);
+  assert.match(spanish, /Suggested Person/);
 });
 
 test("private visit tracking, suggestions, authorization and retention in PostgreSQL", {
