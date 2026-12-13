@@ -33,7 +33,8 @@ export async function sendEmail(
   to: string,
   subject: string,
   text: string,
-  logPrefix: "account-recovery" | "connected-lives-invitation",
+  logPrefix: "account-recovery" | "connected-lives-invitation" | "inactivity-release" | "account-email-change",
+  idempotencyKey?: string,
 ) {
   let response: Response;
   try {
@@ -42,6 +43,7 @@ export async function sendEmail(
       headers: {
         Authorization: `Bearer ${config.apiKey}`,
         "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
       body: JSON.stringify({ from: config.from, to: [to], subject, text }),
       cache: "no-store",

@@ -6,6 +6,7 @@ import { getSql } from "@/lib/db";
 import { emailPreferenceOptions, type EmailPreferences } from "@/lib/email-preferences";
 import { emailPreferenceMessages } from "@/lib/locales/email-preferences";
 import { getRequestLanguage } from "@/lib/request-language";
+import AccountEmailForm from "./account-email-form";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { metadataTitle: title, metadataDescription: description } = emailPreferenceMessages[await getRequestLanguage()];
@@ -61,6 +62,9 @@ export default async function EmailPreferencesPage({
         <form action={saveEmailPreferences} className="mt-9 space-y-6 rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 shadow-2xl shadow-black/20 sm:mt-11 sm:p-9">
           <p className="rounded-xl border border-[color:var(--nsg-accent)]/20 bg-[color:var(--nsg-accent)]/[0.05] px-4 py-3 text-sm leading-6 text-slate-300">
             {messages.disabled}
+            {process.env.INACTIVITY_RELEASE_ENABLED === "true" && (user.preferredLanguage === "es"
+              ? " Los avisos de seguridad y de liberación por inactividad son independientes de estas preferencias."
+              : " Security and inactivity release notices are separate from these preferences.")}
           </p>
           {saved === "1" && (
             <p role="status" className="rounded-xl border border-emerald-300/20 bg-emerald-300/[0.06] px-4 py-3 text-sm text-emerald-200">
@@ -100,6 +104,7 @@ export default async function EmailPreferencesPage({
             {messages.save}
           </button>
         </form>
+        {process.env.INACTIVITY_RELEASE_ENABLED === "true" && <AccountEmailForm language={user.preferredLanguage} />}
       </div>
     </main>
   );

@@ -34,7 +34,16 @@ export async function createSession(userId: string) {
   const now = new Date();
   const expiresAt = new Date(now.getTime() + sessionDurationMs);
 
+  const [inactivitySchema] = await sql`
+    SELECT to_regprocedure('record_inactivity_login(text)') IS NOT NULL AS ready
+  ` as { ready: boolean }[];
+  if (!inactivitySchema?.ready && process.env.INACTIVITY_RELEASE_ENABLED === "true") {
+    throw new Error("Inactivity release schema is not installed.");
+  }
   await sql.transaction([
+    ...(inactivitySchema?.ready
+      ? [sql`SELECT record_inactivity_login(${userId})`]
+      : []),
     sql`INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
         VALUES (${hashToken(token)}, ${userId}, ${expiresAt.toISOString()}, ${now.toISOString()})`,
     sql`UPDATE users SET last_activity_at = GREATEST(last_activity_at, clock_timestamp()) WHERE id = ${userId}`,

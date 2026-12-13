@@ -41,7 +41,7 @@ export default async function ReceivedTimeCapsulePage({ params }: { params: Prom
         <p className="mt-3 leading-7 text-slate-300">{m.lockedDescription}</p>
         <LockedCountdown unlockAt={listing.unlockAt} language={user.preferredLanguage} />
       </section> : <>
-        <p className="mt-8 text-sm font-semibold text-[color:var(--nsg-accent-light)]">{m.inboxReleased}</p>
+        <p className="mt-8 text-sm font-semibold text-[color:var(--nsg-accent-light)]">{listing.releasedByInactivity ? m.inactivityReleased : m.inboxReleased}</p>
         {moment.story && <p className="mt-5 whitespace-pre-wrap break-words leading-7 text-slate-300">{moment.story}</p>}
         {moment.writtenMessage && <p className="mt-5 whitespace-pre-wrap break-words leading-7 text-slate-300">{moment.writtenMessage}</p>}
         {moment.hasPhoto && <Image src={`/api/moments/${encodeURIComponent(moment.id)}/photo`} alt={m.photoFor(moment.title)} width={1600} height={1600} unoptimized className="mt-8 max-h-[42rem] w-auto max-w-full rounded-2xl object-contain" />}
