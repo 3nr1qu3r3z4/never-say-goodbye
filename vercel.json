@@ -1,4 +1,10 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "inactivity-baseline-prep": false,
+      "inactivity-release-review": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/profile-visits",
