@@ -123,6 +123,17 @@ test("homepage heading displays the approved logo without duplicate brand text",
   assert.doesNotMatch(html, />Never Say Goodbye<\/h1>/);
 });
 
+test("the sunset background and dark overlay are confined to the hero", async () => {
+  const page = loadPage(["app", "page.tsx"], null, {
+    "next/image": { default: ({ src, alt, className }) => React.createElement("img", { src, alt, className }) },
+  });
+  const html = renderToStaticMarkup(await page().props.children.type());
+  const [hero, band] = html.split("</section>");
+  assert.match(hero, /src="\/images\/sunset-field\.png" alt="" class="[^"]*object-cover/);
+  assert.match(hero, /bg-\[#080f1d\]\/80/);
+  assert.doesNotMatch(band, /sunset-field/);
+});
+
 test("homepage sharing metadata follows the request language", async () => {
   let language = "es";
   const page = loadPage(["app", "page.tsx"], null, {
@@ -165,7 +176,7 @@ test("partial routes provide localized sharing metadata", async () => {
   }
 });
 
-test("homepage keeps its hero and footer, with matching links to mission and discovery", async () => {
+test("homepage keeps its hero and adds the separate legacy band", async () => {
   const page = loadPage(["app", "page.tsx"]);
   const html = renderToStaticMarkup(await page().props.children.type());
   const mission = html.match(/<p class="([^"]+)">Not quite ready\?<br\/><a href="\/about" class="([^"]+)">Learn why Never Say Goodbye exists\.<\/a><\/p>/);
@@ -180,8 +191,7 @@ test("homepage keeps its hero and footer, with matching links to mission and dis
   assert.ok(html.indexOf("Introducing Family Media™") < html.indexOf("Built for Families."));
   assert.ok(html.indexOf("Not for Followers.") < html.indexOf("Connection Beyond Goodbye."));
   assert.equal((html.match(/Connection Beyond Goodbye/g) ?? []).length, 1);
-  assert.match(html, /<footer\b[^>]*>[\s\S]*?NeverSayGoodbye\.life[\s\S]*?<\/footer>/);
-  assert.doesNotMatch(html, /<footer\b[^>]*>[\s\S]*?Connection Beyond Goodbye[\s\S]*?<\/footer>/);
+  assert.match(html, /<\/section><section\b[^>]*>[\s\S]*?aria-hidden="true"[^>]*>NSG<\/span>[\s\S]*?Connection Beyond Goodbye\.[\s\S]*?Where Moments Become Legacy/);
 });
 
 test("homepage preserves the approved hierarchy in Spanish", async () => {
@@ -338,11 +348,12 @@ test("the shared layout provides localized footer navigation", async () => {
   const tree = await layout.default({ children: React.createElement("main", null, "Page content") });
   assert.equal(tree.props.lang, "es");
   const footer = tree.props.children.props.children.at(-1);
-  const suspense = footer.props.children;
+  const [suspense, copyright] = footer.props.children;
   const fallback = renderToStaticMarkup(suspense.props.fallback);
   const spanish = renderToStaticMarkup(await suspense.props.children.type());
   assert.doesNotMatch(fallback, /Membership|Help|Pricing/);
   assert.match(spanish, /lang="es".*aria-label="Navegación del pie de página".*href="\/pricing".*Planes y precios de membresía.*href="\/help".*Centro de ayuda/);
+  assert.match(renderToStaticMarkup(copyright), /Todos los derechos reservados/);
   const metadata = await layout.generateMetadata();
   assert.equal(metadata.title, "Never Say Goodbye");
   assert.match(metadata.description, /Constrúyelo hoy.*Conserva tu presencia/);

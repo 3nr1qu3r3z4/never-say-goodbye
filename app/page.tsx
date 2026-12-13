@@ -46,10 +46,18 @@ async function HomepageContent() {
   const messages = getTranslations(language).homepage;
   return (
     <main lang={language} className="overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">
-      <section className="relative isolate flex min-h-[92svh] flex-col items-center justify-center px-6 pt-8 pb-32 text-center sm:px-8 sm:pt-8 sm:pb-32">
+      <section className="relative isolate flex min-h-[92svh] flex-col items-center justify-center px-6 pt-8 pb-32 text-center [--color-slate-200:#e2e8f0] [--color-slate-400:#cbd5e1] [--nsg-accent:#d1aa4b] [--nsg-accent-light:#f2d89a] [--nsg-accent-hover:#e3bd5c] [--nsg-background:#0f172a] sm:px-8 sm:pt-8 sm:pb-32">
+        <Image
+          src="/images/sunset-field.png"
+          alt=""
+          fill
+          preload
+          sizes="100vw"
+          className="-z-20 object-cover object-center"
+        />
         <div
           aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_35%,color-mix(in_srgb,var(--nsg-accent)_12%,transparent),transparent_58%)]"
+          className="absolute inset-0 -z-10 bg-[#080f1d]/80"
         />
         <div
           aria-hidden="true"
@@ -97,19 +105,21 @@ async function HomepageContent() {
             {messages.connected}
           </Link>
         </p>
-        <p className="mt-12 text-sm text-slate-400">
-          {messages.connection}.
-        </p>
-        <p className="mt-2 text-xs uppercase tracking-[0.1em] text-slate-500 sm:tracking-[0.24em]">
-          {messages.legacy}
-        </p>
       </section>
 
-      <footer className="border-t border-[color:var(--nsg-border)]/10 px-6 py-4 text-center sm:px-8">
-        <p className="text-xs tracking-wide text-slate-500">
-          NeverSayGoodbye.life
-        </p>
-      </footer>
+      <section className="relative flex min-h-48 items-center justify-center overflow-hidden bg-[#1c283c] px-6 py-10 text-center">
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center text-[clamp(10rem,25vw,17rem)] leading-none font-bold tracking-tight text-white/[0.04]">
+          NSG
+        </span>
+        <div className="relative">
+          <p className="text-sm text-[#cbd5e1]">
+            {messages.connection}.
+          </p>
+          <p className="mt-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#d1aa4b] sm:tracking-[0.24em]">
+            {messages.legacy}
+          </p>
+        </div>
+      </section>
     </main>
   );
 }

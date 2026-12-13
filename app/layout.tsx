@@ -75,10 +75,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <SiteNavigation />
         <ErrorLanguageProvider language={language}>{children}</ErrorLanguageProvider>
         <Suspense fallback={null}><AuthenticatedFamilyFeed /></Suspense>
-        <footer className="mt-auto bg-[color:var(--nsg-background)] px-6 py-4 text-center">
+        <footer className="mt-auto bg-[color:var(--nsg-background)] px-6 py-8 text-center">
           <Suspense fallback={<div aria-hidden="true" className="min-h-11" />}>
             <LocalizedFooter />
           </Suspense>
+          <p className="mt-4 text-xs text-slate-500">&copy; Never Say Goodbye. {language === "es" ? "Todos los derechos reservados." : "All rights reserved."}</p>
         </footer>
       </body>
     </html>

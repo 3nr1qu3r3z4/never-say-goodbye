@@ -24,7 +24,7 @@ export const en = {
     learnWhy: "Learn why Never Say Goodbye exists.",
     learnHow: "Learn How,",
     connected: "We Keep Families Connected",
-    legacy: "Where Moments Become Legacy.",
+    legacy: "Where Moments Become Legacy",
     connection: "Connection Beyond Goodbye",
   },
   languageSettings: {

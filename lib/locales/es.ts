@@ -26,7 +26,7 @@ export const es: Translation = {
     learnWhy: "Conoce por qué existe Never Say Goodbye.",
     learnHow: "Descubre cómo",
     connected: "mantenemos unidas a las familias",
-    legacy: "Donde los momentos se convierten en legado.",
+    legacy: "Donde los momentos se convierten en legado",
     connection: "Conexión más allá de la despedida",
   },
   languageSettings: {
