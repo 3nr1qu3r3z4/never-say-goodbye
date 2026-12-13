@@ -31,6 +31,15 @@ function claimMessages() {
   return exports;
 }
 
+function ownerMessages() {
+  const code = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "locales", "cannot-open-until-owner.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports });
+  return exports;
+}
+
 test("preview access is limited to explicit accounts while public rollout is off", () => {
   const code = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "cannot-open-until.ts"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
@@ -66,6 +75,7 @@ test("restricted actions distinguish sign-in from approved-account access", asyn
     "@/lib/membership-quota": { membershipQuotaError: () => null },
     "@/lib/request-language": { getGuestLanguage: async () => "en" },
     "@/lib/locales/cannot-open-until": claimMessages(),
+    "@/lib/locales/cannot-open-until-owner": ownerMessages(),
   };
   function load(file) {
     const code = ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {
@@ -108,6 +118,7 @@ test("claim responses use the guest or account language without changing claim v
     "@/lib/membership-quota": {},
     "@/lib/request-language": { getGuestLanguage: async () => "es" },
     "@/lib/locales/cannot-open-until": claimMessages(),
+    "@/lib/locales/cannot-open-until-owner": ownerMessages(),
   };
   const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "actions", "cannot-open-until.ts"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
@@ -441,6 +452,7 @@ test("intended recipients receive locked Moments and claims require owner approv
       "@/lib/cannot-open-until": access, "@/lib/profile-photo": { validatePhoto: (photo) => photo },
       "@/lib/request-language": { getGuestLanguage: async () => "en" },
       "@/lib/locales/cannot-open-until": claimMessages(),
+      "@/lib/locales/cannot-open-until-owner": ownerMessages(),
     });
     const accountTime = load("app\\actions\\account-time-zone.ts", { ...common, "@/lib/locales/account-time-zone": timeZoneMessages() });
     await db.exec("UPDATE users SET time_zone = NULL WHERE id = 'owner'");
@@ -807,6 +819,7 @@ test("send feedback distinguishes success, claim, failure and an uncertain respo
       "@/app/actions/family-tree": { searchFamilyMomentMakers: noop }, "@/lib/moment-types": types,
       "@/lib/personal-recipient-options": load("lib\\personal-recipient-options.ts", {}),
       "@/lib/time-capsule-schedule": load("lib\\time-capsule-schedule.ts", {}),
+      "@/lib/locales/moment-editor": load("lib\\locales\\moment-editor.ts", {}),
       "@/lib/prepare-moment-photo": {}, "@/lib/moment-video-actions": {}, "@/lib/moment-video": {},
       "@/lib/moment-audio-actions": {}, "@/lib/moment-audio": {},
     }, { window: { setTimeout: (callback, ms) => { timer = callback; delay = ms; return 1; }, clearTimeout() {} } }).default;
