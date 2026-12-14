@@ -648,6 +648,13 @@ repeated during a clock change must be replaced with a nearby time. Account
 zone changes made while a scheduling form is open require that form to be
 refreshed and reviewed before submission.
 
+### Theme access
+
+Apply migration 077 before deploying this version. It permanently grants all
+themes to accounts existing at migration time without changing their beta status
+or other membership limits. Later accounts continue to follow the configured
+theme-enforcement policy.
+
 ### Account deletion
 
 The Delete Account control is in the Danger Zone on Membership & Usage.

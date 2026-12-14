@@ -119,12 +119,12 @@ export function getThemeAccess(entitlements: Entitlements, theme: SiteTheme) {
 export async function getEntitlements(userId: string): Promise<Entitlements> {
   const sql = getSql();
   const [row] = await sql`
-    SELECT u.membership, r.status AS "betaAccess",
+    SELECT u.membership, u.theme_access_grandfathered AS "themeAccessGrandfathered", r.status AS "betaAccess",
       COALESCE((SELECT SUM(b.video_capacity)::int FROM billing_orders b
         WHERE b.user_id = u.id AND b.status = 'paid'), 0) AS "purchasedVideoCapacity"
     FROM users u LEFT JOIN beta_access_reviews r ON r.user_id = u.id
     WHERE u.id = ${userId}
-  ` as { membership: string; betaAccess: BetaAccess | null; purchasedVideoCapacity: number }[];
+  ` as { membership: string; themeAccessGrandfathered: boolean; betaAccess: BetaAccess | null; purchasedVideoCapacity: number }[];
   if (!row) throw new Error("Cannot resolve entitlements for an unknown account.");
   const betaAccess = row.betaAccess ?? "unreviewed";
   const entitlements = row.membership === "free"
@@ -135,6 +135,10 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
         ? resolveLegacyEntitlements(row.membership, betaAccess)
         : null;
   if (!entitlements) throw new Error(`Unknown stored membership: ${row.membership}`);
+  if (row.themeAccessGrandfathered) {
+    entitlements.currentThemes = familyThemes;
+    entitlements.futureThemes = familyThemes;
+  }
   if (row.purchasedVideoCapacity > 0 && entitlements.limits?.videos.kind === "total") {
     entitlements.limits = {
       ...entitlements.limits,

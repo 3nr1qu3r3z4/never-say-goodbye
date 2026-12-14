@@ -154,6 +154,7 @@ test("unknown accounts error and legacy memberships remain explicitly unreviewed
     photos: 26, stories: 0, audioMoments: 0, futureMomentMakers: 0,
     cannotOpenUntil: 0, publicVideos: 1, nonPublicVideos: 2,
   });
+
   assert.equal(report.photos.planLimit, "unreviewed");
   assert.equal(report.photos.effectiveLimit, null);
   assert.equal(report.videos.kind, "unreviewed");
@@ -167,6 +168,29 @@ test("unknown accounts error and legacy memberships remain explicitly unreviewed
     assert.equal((await service.getEntitlements("paid")).plan, membership);
   }
   assert.throws(() => service.resolveEntitlements("unknown", "unreviewed"), /Unknown membership plan/);
+});
+
+test("theme-only grandfathering preserves quota enforcement", async () => {
+  const oldTheme = process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED;
+  const oldQuota = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+  try {
+    process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED = "true";
+    process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = "true";
+    const service = loadEntitlements(async () => [{
+      membership: "free", betaAccess: "not-grandfathered",
+      themeAccessGrandfathered: true, purchasedVideoCapacity: 0,
+    }]);
+    const entitlements = await service.getEntitlements("existing");
+    assert.equal(service.getThemeAccess(entitlements, "sunset").availableNow, true);
+    assert.equal(service.getThemeAccess(entitlements, "sunset").eligibleAfterBeta, true);
+    assert.equal(entitlements.enforcementEnabled, true);
+    assert.equal(entitlements.limits.photos, 25);
+  } finally {
+    if (oldTheme === undefined) delete process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED;
+    else process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED = oldTheme;
+    if (oldQuota === undefined) delete process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+    else process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = oldQuota;
+  }
 });
 
 test("purchased More Moments video capacity adds to plan limits without changing beta status", async () => {

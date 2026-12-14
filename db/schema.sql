@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS users (
   display_style TEXT NOT NULL CHECK (display_style IN ('full-name', 'first-last', 'custom')),
   membership TEXT NOT NULL CHECK (membership IN ('free', 'tier-2', 'tier-3')),
   site_theme TEXT NOT NULL DEFAULT 'classic',
+  theme_access_grandfathered BOOLEAN NOT NULL DEFAULT FALSE,
   preferred_language VARCHAR(2) NOT NULL DEFAULT 'en' CHECK (preferred_language IN ('en', 'es')),
   time_zone TEXT,
   default_start_page TEXT NOT NULL DEFAULT 'moments-for-us' CHECK (default_start_page IN ('moments-for-us', 'my-legacy', 'family-tree')),
@@ -3283,5 +3284,20 @@ FOR EACH ROW EXECUTE FUNCTION count_anonymous_signup();
 
 INSERT INTO schema_migrations (version) VALUES ('076_anonymous_signup_counts')
 ON CONFLICT (version) DO NOTHING;
+
+COMMIT;
+
+BEGIN;
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS theme_access_grandfathered BOOLEAN NOT NULL DEFAULT FALSE;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '077_grandfather_theme_access') THEN
+    UPDATE users SET theme_access_grandfathered = TRUE;
+    INSERT INTO schema_migrations (version) VALUES ('077_grandfather_theme_access');
+  END IF;
+END;
+$$;
 
 COMMIT;
