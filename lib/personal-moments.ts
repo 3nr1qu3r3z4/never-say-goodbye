@@ -20,7 +20,7 @@ export type PersonalMoment = {
 
 export async function getPersonalMoments(viewerId: string, momentId: string | null = null, includePhoto = false) {
   const sql = getSql();
-  return await sql`
+  const moments = await sql`
     SELECT m.id, m.title, m.story, m.tags,
       m.details_json::jsonb ->> 'writtenMessage' AS "writtenMessage",
       CASE WHEN ${includePhoto}::boolean THEN m.details_json::jsonb ->> 'photoData' END AS "photoData",
@@ -39,6 +39,27 @@ export async function getPersonalMoments(viewerId: string, momentId: string | nu
       AND (m.user_id = ${viewerId} OR personal_moment_recipient_has_access(m.id, ${viewerId}))
     ORDER BY m.created_at DESC, m.id DESC
   ` as PersonalMoment[];
+  if (process.env.ACCOUNT_REMOVAL_RETENTION_ENABLED !== "true") return moments;
+  const retained = await sql`
+    SELECT m.id, m.title, m.story, m.tags,
+      m.details_json::jsonb ->> 'writtenMessage' AS "writtenMessage",
+      CASE WHEN ${includePhoto}::boolean THEN m.details_json::jsonb ->> 'photoData' END AS "photoData",
+      COALESCE(m.details_json::jsonb ->> 'photoData', '') <> '' AS "hasPhoto",
+      EXISTS (SELECT 1 FROM moment_audio a WHERE a.moment_id = m.id AND a.state = 'attached') AS "hasAudio",
+      EXISTS (SELECT 1 FROM moment_videos v WHERE v.moment_id = m.id AND v.state = 'attached') AS "hasVideo",
+      r.sender_display_name AS "authorName", recipient.display_name AS "recipientName",
+      FALSE AS "isAuthor", m.created_at AS "createdAt"
+    FROM moments m JOIN retained_moment_deliveries r ON r.moment_id = m.id
+    JOIN users recipient ON recipient.id = r.recipient_user_id
+    WHERE r.recipient_user_id = ${viewerId} AND m.user_id IS NULL
+      AND (${momentId}::text IS NULL OR m.id = ${momentId})
+      AND m.kind = 'personal' AND m.audience = 'private' AND m.archived_at IS NULL
+      AND m.access_code_hash IS NULL
+      AND m.content_json::jsonb <@ '["written", "photo", "voice", "video"]'::jsonb
+    ORDER BY m.created_at DESC, m.id DESC
+  ` as PersonalMoment[];
+  return [...new Map([...moments, ...retained].map((item) => [item.id, item])).values()]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
 }
 
 export async function getAccessiblePersonalMoment(viewerId: string | null, momentId: string, includePhoto = false) {

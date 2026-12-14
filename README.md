@@ -648,6 +648,20 @@ repeated during a clock change must be replaced with a nearby time. Account
 zone changes made while a scheduling form is open require that form to be
 refreshed and reviewed before submission.
 
+### Account deletion
+
+The Delete Account control is in the Danger Zone on Membership & Usage.
+Apply migrations 068 through 074 in order before deploying this version. Set
+`ACCOUNT_REMOVAL_RETENTION_ENABLED=true` and `ACCOUNT_DELETION_ENABLED=true`
+only after the migrations are installed. Keep the retention flag enabled after
+the first deletion, including when disabling new deletion requests. Checkout
+fencing and cleanup retries continue when new requests are disabled. The deletion worker requires
+`CRON_SECRET`, the Stripe credentials, and the Blob token; monitor the daily
+`/api/cron/account-deletion` job and provider failures. Non-Vercel deployments
+must schedule the endpoint and configure a public `VERCEL_BLOB_CALLBACK_URL`
+for upload-completion callbacks. Deletion disables sign-in immediately; external
+cleanup and final disposal may be retried after temporary provider failures.
+
 ### Video and audio deployment
 
 Apply migrations 021 and 026 before deploying. Connect a **private** Vercel Blob store

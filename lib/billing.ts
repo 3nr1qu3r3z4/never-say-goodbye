@@ -106,7 +106,11 @@ async function existingCheckout(userId: string, key: BillingProductKey) {
   throw new BillingError("This checkout is already being processed.", "checkoutProcessing");
 }
 
-async function stripeCustomer(userId: string, email: string, name: string) {
+async function assertCheckoutOperation(userId: string, operationId: string) {
+  await getSql()`SELECT assert_account_checkout(${userId}, ${operationId}::uuid)`;
+}
+
+async function stripeCustomer(userId: string, email: string, name: string, operationId: string) {
   const sql = getSql();
   const [existing] = await sql`
     SELECT stripe_customer_id AS "customerId" FROM stripe_customers WHERE user_id = ${userId}
@@ -114,10 +118,18 @@ async function stripeCustomer(userId: string, email: string, name: string) {
   if (existing) return existing.customerId;
 
   let customer: Stripe.Response<Stripe.Customer>;
+  await assertCheckoutOperation(userId, operationId);
+  const recorded = await sql`
+    UPDATE account_checkout_operations SET customer_creation_email = ${email},
+      customer_creation_name = ${name}, customer_creation_pending = TRUE
+    WHERE id = ${operationId}::uuid AND user_id = ${userId} AND finished_at IS NULL
+    RETURNING id
+  `;
+  if (recorded.length !== 1) throw new Error("Could not record the Stripe customer request.");
   try {
     customer = await getStripe().customers.create(
       { email, name, metadata: { nsg_user_id: userId } },
-      { idempotencyKey: `nsg-customer-${userId}` },
+      { idempotencyKey: `nsg-customer-${userId}`, timeout: 30000, maxNetworkRetries: 1 },
     );
   } catch (error) {
     if (error instanceof Stripe.errors.StripeError) {
@@ -134,6 +146,12 @@ async function stripeCustomer(userId: string, email: string, name: string) {
     SELECT stripe_customer_id AS "customerId" FROM stripe_customers WHERE user_id = ${userId}
   ` as { customerId: string }[];
   if (!saved) throw new Error("Could not save the Stripe customer mapping.");
+  if (saved.customerId !== customer.id) throw new Error("Stripe customer mapping does not match the created customer.");
+  await sql`
+    UPDATE account_checkout_operations SET customer_creation_pending = FALSE,
+      customer_creation_email = NULL, customer_creation_name = NULL
+    WHERE id = ${operationId}::uuid AND user_id = ${userId}
+  `;
   return saved.customerId;
 }
 
@@ -145,6 +163,21 @@ export async function createCheckout(user: {
   if (!isCheckoutEnabled()) {
     throw new BillingError("Checkout is temporarily unavailable. Please try again later.", "checkoutDisabled");
   }
+  const sql = getSql();
+  const [operation] = await sql`SELECT begin_account_checkout(${user.id}) AS id` as { id: string }[];
+  if (!operation?.id) throw new Error("Checkout operation could not be started.");
+  try {
+    return await createCheckoutWithOperation(user, key, operation.id);
+  } finally {
+    await sql`SELECT finish_account_checkout(${user.id}, ${operation.id}::uuid)`;
+  }
+}
+
+async function createCheckoutWithOperation(user: {
+  id: string;
+  email: string;
+  displayName: string;
+}, key: BillingProductKey, operationId: string) {
   const { product, priceId } = await checkoutPrice(key);
   const appUrl = getAppUrl();
   const account = await currentAccount(user.id);
@@ -203,7 +236,7 @@ export async function createCheckout(user: {
     }
   }
 
-  const customerId = await stripeCustomer(user.id, user.email, user.displayName);
+  const customerId = await stripeCustomer(user.id, user.email, user.displayName, operationId);
   let order: { id: string } | undefined;
   try {
     [order] = await sql`
@@ -228,6 +261,7 @@ export async function createCheckout(user: {
 
   let session: Stripe.Response<Stripe.Checkout.Session>;
   try {
+    await assertCheckoutOperation(user.id, operationId);
     session = await getStripe().checkout.sessions.create({
       mode: product.billingType === "subscription" ? "subscription" : "payment",
       allowed_payment_method_types: ["card"],
@@ -241,7 +275,7 @@ export async function createCheckout(user: {
       success_url: `${appUrl}/billing/return?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/pricing?checkout=cancelled`,
       expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
-    }, { idempotencyKey: `nsg-checkout-${order.id}` });
+    }, { idempotencyKey: `nsg-checkout-${order.id}`, timeout: 30000, maxNetworkRetries: 1 });
   } catch (error) {
     await sql`UPDATE billing_orders SET status = 'failed', updated_at = clock_timestamp()
       WHERE id = ${order.id} AND status = 'pending'`;

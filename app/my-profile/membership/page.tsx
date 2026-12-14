@@ -7,6 +7,7 @@ import { siteThemes } from "@/lib/site-themes";
 import { currentSubscription } from "@/lib/billing";
 import { isCheckoutEnabled } from "@/lib/checkout-enabled";
 import MembershipUsage from "./usage-summary";
+import AccountDeletionControls from "./account-deletion-controls";
 import { membershipMessages } from "@/lib/locales/membership";
 import { metadataMessages } from "@/lib/locales/metadata";
 import { getRequestLanguage } from "@/lib/request-language";
@@ -53,6 +54,9 @@ export default async function MembershipPage() {
         <Link href="/my-profile/membership/content" className="mt-6 inline-block rounded-full border border-[color:var(--nsg-accent)]/50 px-5 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-white/5">
           {messages.manage}
         </Link>
+        {process.env.ACCOUNT_DELETION_ENABLED === "true" && process.env.ACCOUNT_REMOVAL_RETENTION_ENABLED === "true" && (
+          <AccountDeletionControls language={language} />
+        )}
       </div>
     </main>
   );

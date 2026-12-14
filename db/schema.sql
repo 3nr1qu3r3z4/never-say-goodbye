@@ -2681,3 +2681,571 @@ END;
 $$;
 INSERT INTO schema_migrations (version) VALUES ('067_inactivity_creation') ON CONFLICT (version) DO NOTHING;
 COMMIT;
+
+BEGIN;
+
+CREATE TABLE account_deletion_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE RESTRICT,
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  preservation_completed_at TIMESTAMPTZ
+);
+
+CREATE FUNCTION protect_account_deletion_request_identity() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.user_id IS DISTINCT FROM OLD.user_id OR NEW.requested_at IS DISTINCT FROM OLD.requested_at THEN
+    RAISE EXCEPTION 'Account deletion request identity cannot be changed';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER account_deletion_request_identity_guard
+  BEFORE UPDATE ON account_deletion_requests
+  FOR EACH ROW EXECUTE FUNCTION protect_account_deletion_request_identity();
+
+CREATE TABLE account_deletion_moment_classifications (
+  request_id UUID NOT NULL REFERENCES account_deletion_requests(id) ON DELETE CASCADE,
+  moment_id TEXT NOT NULL,
+  classification TEXT NOT NULL CHECK (classification IN ('sender', 'recipient', 'shared')),
+  PRIMARY KEY (request_id, moment_id)
+);
+
+CREATE TABLE retained_moment_deliveries (
+  moment_id TEXT PRIMARY KEY REFERENCES moments(id) ON DELETE CASCADE,
+  recipient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  sender_display_name TEXT NOT NULL,
+  released_by_inactivity BOOLEAN NOT NULL DEFAULT FALSE,
+  retained_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX retained_moment_deliveries_recipient_idx
+  ON retained_moment_deliveries (recipient_user_id);
+
+CREATE FUNCTION protect_retained_moment_delivery() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW IS DISTINCT FROM OLD THEN
+    RAISE EXCEPTION 'Retained delivery ownership cannot be changed';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER retained_moment_delivery_immutable
+  BEFORE UPDATE ON retained_moment_deliveries
+  FOR EACH ROW EXECUTE FUNCTION protect_retained_moment_delivery();
+
+ALTER TABLE moments ALTER COLUMN user_id DROP NOT NULL;
+ALTER TABLE moments DROP CONSTRAINT moments_user_id_fkey;
+ALTER TABLE moments ADD CONSTRAINT moments_user_id_fkey
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE moments ADD CONSTRAINT moments_retained_kind_check
+  CHECK (user_id IS NOT NULL OR kind IN ('personal', 'cannot-open-until'));
+
+CREATE FUNCTION check_retained_moment_delivery() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+  target_id TEXT;
+BEGIN
+  IF TG_TABLE_NAME = 'moments' THEN target_id := NEW.id;
+  ELSIF TG_OP = 'DELETE' THEN target_id := OLD.moment_id;
+  ELSE target_id := NEW.moment_id;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM moments m WHERE m.id = target_id AND
+      ((m.user_id IS NULL) <> EXISTS (SELECT 1 FROM retained_moment_deliveries r WHERE r.moment_id = m.id))
+  ) THEN
+    RAISE EXCEPTION 'Detached Moments must have exactly one retained recipient';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER moments_retained_delivery_check
+  AFTER INSERT OR UPDATE ON moments DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION check_retained_moment_delivery();
+CREATE CONSTRAINT TRIGGER retained_delivery_moment_check
+  AFTER INSERT OR UPDATE OR DELETE ON retained_moment_deliveries DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION check_retained_moment_delivery();
+
+CREATE FUNCTION preserve_account_deletion_deliveries(p_request UUID)
+RETURNS INTEGER LANGUAGE plpgsql AS $$
+DECLARE
+  request account_deletion_requests%ROWTYPE;
+  sender_name TEXT;
+  preserved INTEGER;
+BEGIN
+  SELECT * INTO request FROM account_deletion_requests WHERE id = p_request FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Account deletion request not found'; END IF;
+  IF request.preservation_completed_at IS NOT NULL THEN
+    SELECT count(*) INTO preserved FROM account_deletion_moment_classifications
+      WHERE request_id = p_request AND classification = 'recipient';
+    RETURN preserved;
+  END IF;
+
+  SELECT display_name INTO sender_name FROM users
+    WHERE id = request.user_id AND account_status = 'inactive' FOR UPDATE;
+  IF NOT FOUND OR EXISTS (SELECT 1 FROM sessions WHERE user_id = request.user_id) THEN
+    RAISE EXCEPTION 'Account deletion access has not been disabled';
+  END IF;
+  PERFORM set_config('nsg.account_deletion_user', request.user_id, TRUE);
+
+  PERFORM 1 FROM moments WHERE user_id = request.user_id ORDER BY id FOR UPDATE;
+  PERFORM 1 FROM personal_moment_recipients r JOIN moments m ON m.id = r.moment_id
+    WHERE m.user_id = request.user_id ORDER BY r.moment_id FOR UPDATE OF r;
+  PERFORM 1 FROM cannot_open_until_settings s JOIN moments m ON m.id = s.moment_id
+    WHERE m.user_id = request.user_id ORDER BY s.moment_id FOR UPDATE OF s;
+  PERFORM 1 FROM moment_audio a JOIN moments m ON m.id = a.moment_id
+    WHERE m.user_id = request.user_id ORDER BY a.id FOR UPDATE OF a;
+  PERFORM 1 FROM moment_videos v JOIN moments m ON m.id = v.moment_id
+    WHERE m.user_id = request.user_id ORDER BY v.id FOR UPDATE OF v;
+
+  INSERT INTO account_deletion_moment_classifications (request_id, moment_id, classification)
+  SELECT request.id, m.id, CASE
+    WHEN m.kind = 'shared' THEN 'shared'
+    WHEN m.kind = 'personal' AND EXISTS (
+      SELECT 1 FROM personal_moment_recipients r
+      WHERE r.moment_id = m.id AND r.recipient_user_id <> request.user_id
+    ) THEN 'recipient'
+    WHEN m.kind = 'cannot-open-until' AND EXISTS (
+      SELECT 1 FROM cannot_open_until_settings s
+      WHERE s.moment_id = m.id AND s.status = 'active'
+        AND s.recipient_user_id IS NOT NULL AND s.recipient_user_id <> request.user_id
+        AND (s.manual_released_at <= request.requested_at OR s.unlock_at <= request.requested_at)
+    ) THEN 'recipient'
+    ELSE 'sender'
+  END
+  FROM moments m WHERE m.user_id = request.user_id;
+
+  INSERT INTO retained_moment_deliveries (moment_id, recipient_user_id, sender_display_name, released_by_inactivity)
+  SELECT m.id, COALESCE(r.recipient_user_id, s.recipient_user_id), sender_name,
+    EXISTS (SELECT 1 FROM cannot_open_until_inactivity i
+      WHERE i.moment_id = m.id AND i.released_at <= request.requested_at)
+  FROM account_deletion_moment_classifications c
+  JOIN moments m ON m.id = c.moment_id AND m.user_id = request.user_id
+  LEFT JOIN personal_moment_recipients r ON r.moment_id = m.id AND m.kind = 'personal'
+  LEFT JOIN cannot_open_until_settings s ON s.moment_id = m.id AND m.kind = 'cannot-open-until'
+  WHERE c.request_id = request.id AND c.classification = 'recipient';
+  GET DIAGNOSTICS preserved = ROW_COUNT;
+
+  UPDATE moment_audio a SET user_id = NULL
+  FROM account_deletion_moment_classifications c
+  WHERE c.request_id = request.id AND c.classification = 'recipient'
+    AND a.moment_id = c.moment_id AND a.user_id = request.user_id;
+  UPDATE moment_videos v SET user_id = NULL
+  FROM account_deletion_moment_classifications c
+  WHERE c.request_id = request.id AND c.classification = 'recipient'
+    AND v.moment_id = c.moment_id AND v.user_id = request.user_id;
+  UPDATE moments m SET user_id = NULL
+  FROM account_deletion_moment_classifications c
+  WHERE c.request_id = request.id AND c.classification = 'recipient'
+    AND m.id = c.moment_id AND m.user_id = request.user_id;
+
+  UPDATE cannot_open_until_settings s
+    SET connection_id = NULL, future_recipient_id = NULL, placeholder_recipient_id = NULL
+  FROM account_deletion_moment_classifications c
+  WHERE c.request_id = request.id AND c.classification = 'recipient' AND s.moment_id = c.moment_id;
+  DELETE FROM cannot_open_until_claims claim USING account_deletion_moment_classifications c
+    WHERE c.request_id = request.id AND c.classification = 'recipient' AND claim.moment_id = c.moment_id;
+
+  UPDATE account_deletion_requests SET preservation_completed_at = clock_timestamp()
+    WHERE id = request.id;
+  RETURN preserved;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('068_account_deletion_recipient_retention')
+ON CONFLICT (version) DO NOTHING;
+COMMIT;
+
+BEGIN;
+
+ALTER TABLE account_deletion_requests
+  ADD COLUMN state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'processing', 'completed')),
+  ADD COLUMN next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  ADD COLUMN last_error_code TEXT;
+
+CREATE FUNCTION prevent_deletion_pending_session() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM 1 FROM users WHERE id = NEW.user_id FOR UPDATE;
+  IF NOT FOUND OR EXISTS (SELECT 1 FROM account_deletion_requests WHERE user_id = NEW.user_id) THEN
+    RAISE EXCEPTION 'Account is unavailable';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER sessions_block_pending_deletion
+  BEFORE INSERT OR UPDATE OF user_id ON sessions
+  FOR EACH ROW EXECUTE FUNCTION prevent_deletion_pending_session();
+
+CREATE FUNCTION request_account_deletion(p_user TEXT, p_session_hash TEXT, p_password_hash TEXT)
+RETURNS UUID LANGUAGE plpgsql AS $$
+DECLARE
+  request_id UUID;
+BEGIN
+  PERFORM 1 FROM users WHERE id = p_user AND account_status = 'active'
+    AND password_hash = p_password_hash FOR UPDATE;
+  IF NOT FOUND OR NOT EXISTS (
+    SELECT 1 FROM sessions WHERE user_id = p_user AND token_hash = p_session_hash
+      AND expires_at::timestamptz > clock_timestamp()
+  ) THEN
+    RAISE EXCEPTION 'Account deletion authentication is unavailable';
+  END IF;
+  INSERT INTO account_deletion_requests (user_id) VALUES (p_user) RETURNING id INTO request_id;
+  UPDATE users SET account_status = 'inactive', discoverability = 'private', featured = FALSE
+    WHERE id = p_user;
+  DELETE FROM sessions WHERE user_id = p_user;
+  PERFORM preserve_account_deletion_deliveries(request_id);
+  RETURN request_id;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('069_account_deletion_request')
+ON CONFLICT (version) DO NOTHING;
+COMMIT;
+
+BEGIN;
+
+ALTER TABLE account_deletion_requests ADD COLUMN local_cleanup_at TIMESTAMPTZ;
+
+CREATE TABLE account_deletion_media_jobs (
+  request_id UUID NOT NULL REFERENCES account_deletion_requests(id) ON DELETE CASCADE,
+  media_kind TEXT NOT NULL CHECK (media_kind IN ('audio', 'video')),
+  media_id TEXT NOT NULL,
+  pathname TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('pending', 'processing', 'completed', 'shared_reference')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  lease_token UUID,
+  lease_expires_at TIMESTAMPTZ,
+  last_error_code TEXT,
+  PRIMARY KEY (request_id, media_kind, media_id)
+);
+CREATE INDEX account_deletion_media_jobs_due_idx
+  ON account_deletion_media_jobs (next_attempt_at) WHERE state IN ('pending', 'processing');
+
+CREATE TABLE account_deletion_upload_tombstones (
+  pathname TEXT PRIMARY KEY,
+  state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'pending', 'processing')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  lease_token UUID,
+  lease_expires_at TIMESTAMPTZ
+);
+
+CREATE FUNCTION account_deletion_owns_moment(p_user TEXT, p_moment TEXT)
+RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM moments m LEFT JOIN retained_moment_deliveries r ON r.moment_id = m.id
+    WHERE m.id = p_moment AND (m.user_id = p_user OR (m.user_id IS NULL AND r.recipient_user_id = p_user))
+  );
+$$;
+
+CREATE FUNCTION prepare_account_deletion_cleanup(p_request UUID)
+RETURNS INTEGER LANGUAGE plpgsql AS $$
+DECLARE
+  request account_deletion_requests%ROWTYPE;
+  job_count INTEGER;
+BEGIN
+  SELECT * INTO request FROM account_deletion_requests WHERE id = p_request FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Account deletion request not found'; END IF;
+  IF request.local_cleanup_at IS NOT NULL THEN
+    SELECT count(*) INTO job_count FROM account_deletion_media_jobs WHERE request_id = p_request;
+    RETURN job_count;
+  END IF;
+  PERFORM 1 FROM users WHERE id = request.user_id AND account_status = 'inactive' FOR UPDATE;
+  IF NOT FOUND OR request.preservation_completed_at IS NULL
+    OR EXISTS (SELECT 1 FROM sessions WHERE user_id = request.user_id) THEN
+    RAISE EXCEPTION 'Account deletion cleanup prerequisites are unavailable';
+  END IF;
+  PERFORM set_config('nsg.account_deletion_user', request.user_id, TRUE);
+
+  INSERT INTO account_deletion_media_jobs (request_id, media_kind, media_id, pathname, state)
+  WITH media AS (
+    SELECT 'audio'::TEXT AS kind, id, user_id, moment_id, pathname FROM moment_audio
+    UNION ALL
+    SELECT 'video'::TEXT, id, user_id, moment_id, pathname FROM moment_videos
+  ), candidates AS (
+    SELECT * FROM media x WHERE
+      account_deletion_owns_moment(request.user_id, x.moment_id)
+      OR x.user_id = request.user_id
+  )
+  SELECT request.id, c.kind, c.id, c.pathname, CASE WHEN EXISTS (
+    SELECT 1 FROM media other WHERE other.pathname = c.pathname
+      AND (other.kind, other.id) <> (c.kind, c.id)
+      AND NOT account_deletion_owns_moment(request.user_id, other.moment_id)
+      AND other.user_id IS DISTINCT FROM request.user_id
+  ) THEN 'shared_reference' ELSE 'pending' END
+  FROM candidates c;
+  GET DIAGNOSTICS job_count = ROW_COUNT;
+
+  INSERT INTO account_deletion_upload_tombstones (pathname)
+  SELECT pathname FROM moment_audio WHERE state = 'pending'
+    AND (user_id = request.user_id OR account_deletion_owns_moment(request.user_id, moment_id))
+  UNION
+  SELECT pathname FROM moment_videos WHERE state = 'pending'
+    AND (user_id = request.user_id OR account_deletion_owns_moment(request.user_id, moment_id))
+  ON CONFLICT (pathname) DO NOTHING;
+
+  DELETE FROM cannot_open_until_settings s
+    WHERE account_deletion_owns_moment(request.user_id, s.moment_id);
+  DELETE FROM moment_audio a USING account_deletion_media_jobs j
+    WHERE j.request_id = request.id AND j.media_kind = 'audio' AND j.media_id = a.id;
+  DELETE FROM moment_videos v USING account_deletion_media_jobs j
+    WHERE j.request_id = request.id AND j.media_kind = 'video' AND j.media_id = v.id;
+  UPDATE moment_audio SET user_id = NULL WHERE user_id = request.user_id;
+  UPDATE moment_videos SET user_id = NULL WHERE user_id = request.user_id;
+  DELETE FROM moments m WHERE account_deletion_owns_moment(request.user_id, m.id);
+  DELETE FROM connected_lives_invitations
+    WHERE inviter_user_id = request.user_id OR recipient_user_id = request.user_id;
+  DELETE FROM connected_lives
+    WHERE owner_user_id = request.user_id OR connected_user_id = request.user_id
+      OR relationship_subject_user_id = request.user_id;
+  DELETE FROM honored_lives WHERE contributor_user_id = request.user_id;
+  DELETE FROM family_calendar_events WHERE creator_user_id = request.user_id;
+  DELETE FROM legacy_trees WHERE owner_user_id = request.user_id;
+  DELETE FROM legacy_tree_members WHERE user_id = request.user_id;
+  DELETE FROM drafts WHERE user_id = request.user_id;
+  DELETE FROM notifications WHERE recipient_user_id = request.user_id OR actor_user_id = request.user_id;
+  DELETE FROM password_reset_tokens WHERE user_id = request.user_id;
+  DELETE FROM account_email_change_requests WHERE user_id = request.user_id;
+  UPDATE users SET email = 'deleted+' || request.id::TEXT || '@example.invalid',
+    username = 'deleted_' || replace(request.id::TEXT, '-', ''),
+    password_hash = 'disabled:' || request.id::TEXT,
+    first_name = 'Deleted', middle_name = NULL, last_name = 'Account', display_name = 'Deleted Account',
+    profile_photo_data = NULL, bio = '', descriptor_one = '', descriptor_two = '', descriptor_three = '',
+    birthplace = NULL, location = NULL, personal_motto = NULL, birth_date = NULL, birth_year = NULL,
+    memorial_date = NULL, share_birthday = FALSE, share_birthday_year = FALSE,
+    share_anniversary = FALSE, share_memorial_date = FALSE, share_relationship_milestones = FALSE,
+    public_profile_photo = FALSE, public_profile_bio = FALSE, public_birthplace = FALSE,
+    public_location = FALSE, public_shared_moments = FALSE, public_connected_lives = FALSE,
+    public_legacy_tree = FALSE, public_future_moment_makers = FALSE, public_personal_moments = FALSE
+  WHERE id = request.user_id;
+
+  UPDATE account_deletion_requests SET local_cleanup_at = clock_timestamp() WHERE id = request.id;
+  RETURN job_count;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('070_account_deletion_cleanup')
+ON CONFLICT (version) DO NOTHING;
+COMMIT;
+
+BEGIN;
+
+CREATE TABLE account_checkout_operations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  started_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp() + interval '10 minutes',
+  finished_at TIMESTAMPTZ,
+  customer_creation_email TEXT,
+  customer_creation_name TEXT,
+  customer_creation_pending BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE INDEX account_checkout_operations_user_idx ON account_checkout_operations (user_id, expires_at);
+
+CREATE FUNCTION begin_account_checkout(p_user TEXT) RETURNS UUID LANGUAGE plpgsql AS $$
+DECLARE
+  operation_id UUID;
+BEGIN
+  PERFORM 1 FROM users WHERE id = p_user FOR UPDATE;
+  IF NOT FOUND OR EXISTS (SELECT 1 FROM account_deletion_requests WHERE user_id = p_user) THEN
+    RAISE EXCEPTION 'Account checkout is unavailable';
+  END IF;
+  INSERT INTO account_checkout_operations (user_id) VALUES (p_user) RETURNING id INTO operation_id;
+  RETURN operation_id;
+END;
+$$;
+
+CREATE FUNCTION assert_account_checkout(p_user TEXT, p_operation UUID) RETURNS VOID LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM 1 FROM users WHERE id = p_user FOR UPDATE;
+  IF NOT FOUND OR EXISTS (SELECT 1 FROM account_deletion_requests WHERE user_id = p_user)
+    OR NOT EXISTS (SELECT 1 FROM account_checkout_operations WHERE id = p_operation AND user_id = p_user
+      AND finished_at IS NULL AND expires_at > clock_timestamp()) THEN
+    RAISE EXCEPTION 'Account checkout is unavailable';
+  END IF;
+END;
+$$;
+
+CREATE FUNCTION finish_account_checkout(p_user TEXT, p_operation UUID) RETURNS VOID LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE account_checkout_operations SET finished_at = clock_timestamp()
+    WHERE id = p_operation AND user_id = p_user AND finished_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Account checkout operation is unavailable'; END IF;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('071_account_deletion_billing_fence')
+ON CONFLICT (version) DO NOTHING;
+COMMIT;
+
+BEGIN;
+
+ALTER TABLE account_deletion_requests
+  ADD COLUMN billing_closed_at TIMESTAMPTZ,
+  ADD COLUMN billing_attempts INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN billing_next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  ADD COLUMN billing_lease_token UUID,
+  ADD COLUMN billing_lease_expires_at TIMESTAMPTZ,
+  ADD COLUMN billing_last_error_code TEXT;
+
+INSERT INTO schema_migrations (version) VALUES ('072_account_deletion_billing_jobs')
+ON CONFLICT (version) DO NOTHING;
+COMMIT;
+
+BEGIN;
+
+CREATE FUNCTION prevent_pending_deletion_content_write() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+  old_user TEXT;
+  new_user TEXT;
+  old_moment TEXT;
+  new_moment TEXT;
+  owner_id TEXT;
+BEGIN
+  IF TG_TABLE_NAME = 'moments' THEN
+    IF TG_OP <> 'INSERT' THEN old_user := OLD.user_id; old_moment := OLD.id; END IF;
+    IF TG_OP <> 'DELETE' THEN new_user := NEW.user_id; new_moment := NEW.id; END IF;
+  ELSIF TG_TABLE_NAME IN ('moment_audio', 'moment_videos') THEN
+    IF TG_OP <> 'INSERT' THEN old_user := OLD.user_id; old_moment := OLD.moment_id; END IF;
+    IF TG_OP <> 'DELETE' THEN new_user := NEW.user_id; new_moment := NEW.moment_id; END IF;
+  ELSE
+    IF TG_OP <> 'INSERT' THEN old_moment := OLD.moment_id; END IF;
+    IF TG_OP <> 'DELETE' THEN new_moment := NEW.moment_id; END IF;
+  END IF;
+  FOR owner_id IN
+    SELECT DISTINCT id FROM (
+      SELECT old_user AS id UNION ALL SELECT new_user
+      UNION ALL SELECT m.user_id FROM moments m WHERE m.id IN (old_moment, new_moment)
+      UNION ALL SELECT r.recipient_user_id FROM retained_moment_deliveries r
+        WHERE r.moment_id IN (old_moment, new_moment)
+    ) owners WHERE id IS NOT NULL ORDER BY id
+  LOOP
+    PERFORM 1 FROM users WHERE id = owner_id FOR SHARE;
+    IF EXISTS (SELECT 1 FROM account_deletion_requests WHERE user_id = owner_id)
+      AND current_setting('nsg.account_deletion_user', TRUE) IS DISTINCT FROM owner_id THEN
+      RAISE EXCEPTION 'Account deletion blocks content changes';
+    END IF;
+  END LOOP;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER moments_deletion_fence BEFORE INSERT OR UPDATE OR DELETE ON moments
+  FOR EACH ROW EXECUTE FUNCTION prevent_pending_deletion_content_write();
+CREATE TRIGGER audio_deletion_fence BEFORE INSERT OR UPDATE OR DELETE ON moment_audio
+  FOR EACH ROW EXECUTE FUNCTION prevent_pending_deletion_content_write();
+CREATE TRIGGER videos_deletion_fence BEFORE INSERT OR UPDATE OR DELETE ON moment_videos
+  FOR EACH ROW EXECUTE FUNCTION prevent_pending_deletion_content_write();
+CREATE TRIGGER personal_recipients_deletion_fence BEFORE INSERT OR UPDATE OR DELETE ON personal_moment_recipients
+  FOR EACH ROW EXECUTE FUNCTION prevent_pending_deletion_content_write();
+CREATE TRIGGER capsule_settings_deletion_fence BEFORE INSERT OR UPDATE OR DELETE ON cannot_open_until_settings
+  FOR EACH ROW EXECUTE FUNCTION prevent_pending_deletion_content_write();
+
+CREATE FUNCTION prevent_pending_deletion_user_update() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM account_deletion_requests WHERE user_id = OLD.id)
+    AND current_setting('nsg.account_deletion_user', TRUE) IS DISTINCT FROM OLD.id THEN
+    RAISE EXCEPTION 'Account deletion blocks account changes';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER users_deletion_fence BEFORE UPDATE ON users
+  FOR EACH ROW EXECUTE FUNCTION prevent_pending_deletion_user_update();
+
+CREATE OR REPLACE FUNCTION request_account_deletion(p_user TEXT, p_session_hash TEXT, p_password_hash TEXT)
+RETURNS UUID LANGUAGE plpgsql AS $$
+DECLARE
+  request_id UUID;
+BEGIN
+  PERFORM 1 FROM users WHERE id = p_user AND account_status = 'active'
+    AND password_hash = p_password_hash FOR UPDATE;
+  IF NOT FOUND OR NOT EXISTS (
+    SELECT 1 FROM sessions WHERE user_id = p_user AND token_hash = p_session_hash
+      AND expires_at::timestamptz > clock_timestamp()
+  ) THEN
+    RAISE EXCEPTION 'Account deletion authentication is unavailable';
+  END IF;
+  INSERT INTO account_deletion_requests (user_id) VALUES (p_user) RETURNING id INTO request_id;
+  PERFORM set_config('nsg.account_deletion_user', p_user, TRUE);
+  UPDATE users SET account_status = 'inactive', discoverability = 'private', featured = FALSE
+    WHERE id = p_user;
+  DELETE FROM sessions WHERE user_id = p_user;
+  PERFORM preserve_account_deletion_deliveries(request_id);
+  PERFORM prepare_account_deletion_cleanup(request_id);
+  RETURN request_id;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('073_account_deletion_fencing')
+ON CONFLICT (version) DO NOTHING;
+COMMIT;
+
+BEGIN;
+
+CREATE TABLE account_deletion_audit (
+  request_id UUID PRIMARY KEY,
+  requested_at TIMESTAMPTZ NOT NULL,
+  completed_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  media_jobs INTEGER NOT NULL CHECK (media_jobs >= 0)
+);
+
+CREATE TABLE account_deletion_accounting_records (
+  order_id UUID PRIMARY KEY,
+  request_id UUID NOT NULL REFERENCES account_deletion_audit(request_id),
+  product_key TEXT NOT NULL,
+  price_id TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  billing_type TEXT NOT NULL,
+  status TEXT NOT NULL,
+  payment_intent_id TEXT,
+  subscription_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE FUNCTION finalize_account_deletion(p_request UUID) RETURNS BOOLEAN LANGUAGE plpgsql AS $$
+DECLARE
+  request account_deletion_requests%ROWTYPE;
+  count_media INTEGER;
+BEGIN
+  SELECT * INTO request FROM account_deletion_requests WHERE id = p_request FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN EXISTS (SELECT 1 FROM account_deletion_audit WHERE request_id = p_request);
+  END IF;
+  PERFORM 1 FROM users WHERE id = request.user_id AND account_status = 'inactive' FOR UPDATE;
+  IF NOT FOUND OR request.local_cleanup_at IS NULL OR request.billing_closed_at IS NULL
+    OR EXISTS (SELECT 1 FROM sessions WHERE user_id = request.user_id)
+    OR EXISTS (SELECT 1 FROM account_deletion_media_jobs WHERE request_id = p_request
+      AND state NOT IN ('completed', 'shared_reference'))
+    OR EXISTS (SELECT 1 FROM moments WHERE user_id = request.user_id)
+    OR EXISTS (SELECT 1 FROM retained_moment_deliveries WHERE recipient_user_id = request.user_id)
+    OR EXISTS (SELECT 1 FROM moment_audio WHERE user_id = request.user_id)
+    OR EXISTS (SELECT 1 FROM moment_videos WHERE user_id = request.user_id)
+  THEN RAISE EXCEPTION 'Account deletion cleanup is incomplete'; END IF;
+  PERFORM 1 FROM billing_orders WHERE user_id = request.user_id FOR UPDATE;
+  SELECT count(*) INTO count_media FROM account_deletion_media_jobs WHERE request_id = p_request;
+  INSERT INTO account_deletion_audit (request_id, requested_at, media_jobs)
+    VALUES (request.id, request.requested_at, count_media);
+  INSERT INTO account_deletion_accounting_records
+    (order_id, request_id, product_key, price_id, amount_cents, currency, billing_type, status,
+      payment_intent_id, subscription_id, created_at, updated_at)
+  SELECT id, request.id, product_key, price_id, amount_cents, currency, billing_type, status,
+    payment_intent_id, subscription_id, created_at, updated_at
+  FROM billing_orders WHERE user_id = request.user_id;
+  UPDATE successor_transfers SET original_owner_user_id = 'deleted_' || request.id::TEXT
+    WHERE original_owner_user_id = request.user_id;
+  UPDATE successor_transfers SET successor_user_id = 'deleted_' || request.id::TEXT
+    WHERE successor_user_id = request.user_id;
+  DELETE FROM account_status_history WHERE user_id = request.user_id;
+  DELETE FROM account_deletion_requests WHERE id = request.id;
+  DELETE FROM users WHERE id = request.user_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Account deletion finalization failed'; END IF;
+  RETURN TRUE;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('074_account_deletion_finalization')
+ON CONFLICT (version) DO NOTHING;
+COMMIT;
