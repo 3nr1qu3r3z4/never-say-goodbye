@@ -1,6 +1,9 @@
 export const inactivityProtectionCopy = {
   en: {
     title: "Inactivity Release Protection", label: "Release if I become inactive", days: "Days",
+    creationExplanation: "If you don't log in for the selected number of days, this Moment may become accessible to its intended recipient.",
+    creationReminder: "We'll attempt to email you 7 days and 1 day before release so you can log in and keep it protected.",
+    creationEmail: "Please make sure your account email is correct.", changeEmail: "Change your email address.",
     description: "If you do not log in for the selected period, your Cannot Open Until messages may become accessible according to your inactivity instructions.",
     warning: "NSG will attempt to send reminders 7 days and 1 day before release. Your warning emails will be sent to the email address currently associated with your account.",
     delay: "Daily processing may delay reminders or release.", update: "Update Email Settings",
@@ -11,6 +14,9 @@ export const inactivityProtectionCopy = {
   },
   es: {
     title: "Protección de liberación por inactividad", label: "Liberar si dejo de estar activo", days: "días",
+    creationExplanation: "Si no inicias sesión durante la cantidad de días seleccionada, este Momento podría estar disponible para su destinatario.",
+    creationReminder: "Intentaremos enviarte correos 7 días y 1 día antes de la liberación para que puedas iniciar sesión y mantenerlo protegido.",
+    creationEmail: "Asegúrate de que el correo electrónico de tu cuenta sea correcto.", changeEmail: "Cambia tu dirección de correo electrónico.",
     description: "Si no inicias sesión durante el período seleccionado, tus mensajes Cannot Open Until podrían estar disponibles según tus instrucciones de inactividad.",
     warning: "NSG intentará enviar recordatorios 7 días y 1 día antes de la liberación. Los avisos se enviarán a la dirección de correo electrónico asociada actualmente con tu cuenta.",
     delay: "El procesamiento diario puede retrasar los recordatorios o la liberación.", update: "Actualizar configuración de correo",

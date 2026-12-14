@@ -101,6 +101,41 @@ test("creation requires confirmation before choosing inactivity protection", () 
   assert.equal(selected, "");
 });
 
+test("creation explains inactivity and links to email settings before duration selection", () => {
+  const locale = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, "lib", "locales", "inactivity-release.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText, { exports: locale });
+  const exports = {};
+  const deps = {
+    react: React, "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
+    "@/lib/locales/inactivity-release": locale,
+  };
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, "app", "create-moment", "inactivity-selection.tsx"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, { exports, require: (name) => {
+    if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
+    return deps[name];
+  } });
+  for (const language of ["en", "es"]) {
+    const html = renderToStaticMarkup(React.createElement(exports.default, {
+      language, email: "owner@example.test", value: "", onChange: () => {},
+    }));
+    const text = locale.inactivityProtectionCopy[language];
+    const selectIndex = html.indexOf("<select");
+    const reminderIndex = html.indexOf(language === "en" ? "attempt to email you 7 days and 1 day" : "correos 7 días y 1 día");
+    const emailIndex = html.indexOf(text.creationEmail);
+    const linkIndex = html.indexOf('href="/email-preferences"');
+    assert.ok(reminderIndex >= 0 && reminderIndex < selectIndex);
+    assert.ok(emailIndex >= 0 && emailIndex < selectIndex);
+    assert.ok(linkIndex >= 0 && linkIndex < selectIndex);
+    assert.ok(html.includes(text.changeEmail));
+    assert.doesNotMatch(html, new RegExp(text.label));
+    for (const days of [30, 60, 90, 180]) assert.match(html, new RegExp(`value="${days}"`));
+  }
+});
+
 test("creation saves confirmed inactivity settings atomically with the Moment", {
   skip: process.env.CANNOT_OPEN_TEST_PGLITE ? false : "Set CANNOT_OPEN_TEST_PGLITE to an installed PGlite package path.",
 }, async () => {

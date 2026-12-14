@@ -14,8 +14,15 @@ export default function InactivitySelection({ language, email, value, onChange }
   const dialog = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState<InactivityDuration>("");
   return <>
-    <label className="mt-4 block text-sm font-semibold text-slate-300">{text.label}
-      <select value={value} className="mt-2 block min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/20 bg-slate-950 p-3 text-white"
+    <div className="mt-4 space-y-2 text-sm leading-6 text-slate-300">
+      <p>{text.creationExplanation}</p>
+      <p>{text.creationReminder}</p>
+      <p>{text.creationEmail}</p>
+      <Link href="/email-preferences" target="_blank" rel="noopener noreferrer" className="inline-block text-[color:var(--nsg-accent-light)] underline">{text.changeEmail}</Link>
+    </div>
+    <label className="mt-4 block text-sm font-semibold text-slate-300">
+      <span className="sr-only">{text.choose}</span>
+      <select value={value} className="block min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/20 bg-slate-950 p-3 text-white"
         onChange={(event) => {
           const next = event.target.value;
           if (next === "") {
