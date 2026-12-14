@@ -21,7 +21,7 @@ export default function InactivitySelection({ language, email, value, onChange }
       <Link href="/email-preferences" target="_blank" rel="noopener noreferrer" className="inline-block text-[color:var(--nsg-accent-light)] underline">{text.changeEmail}</Link>
     </div>
     <label className="mt-4 block text-sm font-semibold text-slate-300">
-      <span className="sr-only">{text.choose}</span>
+      <span className="sr-only">{text.creationDuration}</span>
       <select value={value} className="block min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/20 bg-slate-950 p-3 text-white"
         onChange={(event) => {
           const next = event.target.value;
@@ -32,7 +32,7 @@ export default function InactivitySelection({ language, email, value, onChange }
             dialog.current?.showModal();
           }
         }}>
-        <option value="">{text.choose}</option>
+        <option value="">{text.creationDisabled}</option>
         {[30, 60, 90, 180].map((days) => <option key={days} value={days}>{days} {text.days}</option>)}
       </select>
     </label>

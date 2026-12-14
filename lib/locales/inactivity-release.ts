@@ -1,7 +1,8 @@
 export const inactivityProtectionCopy = {
   en: {
     title: "Inactivity Release Protection", label: "Release if I become inactive", days: "Days",
-    creationExplanation: "If you don't log in for the selected number of days, this Moment may become accessible to its intended recipient.",
+    creationExplanation: "If your account remains inactive, each Cannot Open Until Moment protected by inactivity release may become available to its intended recipient after that Moment's selected number of days.",
+    creationDuration: "Inactivity release duration", creationDisabled: "Disabled (Default)",
     creationReminder: "We'll attempt to email you 7 days and 1 day before release so you can log in and keep it protected.",
     creationEmail: "Please make sure your account email is correct.", changeEmail: "Change your email address.",
     description: "If you do not log in for the selected period, your Cannot Open Until messages may become accessible according to your inactivity instructions.",
@@ -14,7 +15,8 @@ export const inactivityProtectionCopy = {
   },
   es: {
     title: "Protección de liberación por inactividad", label: "Liberar si dejo de estar activo", days: "días",
-    creationExplanation: "Si no inicias sesión durante la cantidad de días seleccionada, este Momento podría estar disponible para su destinatario.",
+    creationExplanation: "Si tu cuenta permanece inactiva, cada Momento Cannot Open Until protegido por liberación por inactividad podría estar disponible para su destinatario después de la cantidad de días seleccionada para ese Momento.",
+    creationDuration: "Período de liberación por inactividad", creationDisabled: "Desactivado (predeterminado)",
     creationReminder: "Intentaremos enviarte correos 7 días y 1 día antes de la liberación para que puedas iniciar sesión y mantenerlo protegido.",
     creationEmail: "Asegúrate de que el correo electrónico de tu cuenta sea correcto.", changeEmail: "Cambia tu dirección de correo electrónico.",
     description: "Si no inicias sesión durante el período seleccionado, tus mensajes Cannot Open Until podrían estar disponibles según tus instrucciones de inactividad.",

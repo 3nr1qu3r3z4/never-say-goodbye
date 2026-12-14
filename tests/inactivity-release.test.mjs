@@ -132,6 +132,8 @@ test("creation explains inactivity and links to email settings before duration s
     assert.ok(linkIndex >= 0 && linkIndex < selectIndex);
     assert.ok(html.includes(text.changeEmail));
     assert.doesNotMatch(html, new RegExp(text.label));
+    assert.match(html, language === "en" ? /each Cannot Open Until Moment protected by inactivity release/ : /cada Momento Cannot Open Until protegido por liberación por inactividad/);
+    assert.ok(html.includes(`<option value="" selected="">${text.creationDisabled}</option>`));
     for (const days of [30, 60, 90, 180]) assert.match(html, new RegExp(`value="${days}"`));
   }
 });
