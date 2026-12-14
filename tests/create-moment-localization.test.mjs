@@ -16,6 +16,7 @@ function load(file, dependencies = {}) {
   const exports = {};
   vm.runInNewContext(code, {
     exports,
+    process: { env: { INACTIVITY_RELEASE_ENABLED: "true" } },
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -111,6 +112,8 @@ test("Spanish editor validation, draft failure, and preview dialog are localized
   const types = load("lib\\moment-types.ts");
   const noop = async () => [];
   const editor = load("app\\create-moment\\moment-editor.tsx", {
+    "./inactivity-selection": { default: () => null },
+    "@/lib/locales/inactivity-release": load("lib\\locales\\inactivity-release.ts"),
     "@/app/more-moments-options": { default: () => null },
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     react: {

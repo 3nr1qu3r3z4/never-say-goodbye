@@ -106,6 +106,8 @@ test("the person selector preserves eligible saved recipients and shows a placeh
       return [initial, () => {}];
     } };
     const editor = load("app\\create-moment\\moment-editor.tsx", {
+      "./inactivity-selection": { default: () => null },
+      "@/lib/locales/inactivity-release": load("lib\\locales\\inactivity-release.ts", {}),
       "react/jsx-runtime": jsxRuntime, react: hooks,
       "@vercel/blob/client": { upload: noop }, "next/image": { default: () => null },
       "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
@@ -114,6 +116,7 @@ test("the person selector preserves eligible saved recipients and shows a placeh
       "@/app/actions/family-tree": { searchFamilyMomentMakers: noop },
       "@/lib/moment-types": types, "@/lib/prepare-moment-photo": { prepareMomentPhoto: noop },
       "@/lib/time-capsule-schedule": load("lib\\time-capsule-schedule.ts", {}),
+      "@/lib/locales/moment-editor": load("lib\\locales\\moment-editor.ts", {}),
       "@/lib/personal-recipient-options": load("lib\\personal-recipient-options.ts", {}),
       "@/lib/moment-video-actions": {}, "@/lib/moment-video": {},
       "@/lib/moment-audio-actions": {}, "@/lib/moment-audio": {},

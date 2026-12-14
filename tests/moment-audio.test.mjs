@@ -111,6 +111,8 @@ test("editor uploads audio privately before saving and publishing", async () => 
   const jsx = (type, props) => ({ type, props });
   const initialDraft = loadModule("lib/moment-types.ts", {}).initialMomentDraft;
   const Editor = loadModule("app/create-moment/moment-editor.tsx", {
+    "./inactivity-selection": { default: () => null },
+    "@/lib/locales/inactivity-release": loadModule("lib/locales/inactivity-release.ts", {}),
     "@/app/more-moments-options": { default: () => null },
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     react: {

@@ -154,6 +154,8 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
   const initialDraft = loadModule("lib/moment-types.ts", {}).initialMomentDraft;
   const video = loadModule("lib/moment-video.ts", {});
   const Editor = loadModule("app/create-moment/moment-editor.tsx", {
+    "./inactivity-selection": { default: () => null },
+    "@/lib/locales/inactivity-release": loadModule("lib/locales/inactivity-release.ts", {}),
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     react: {
       useEffect() {},

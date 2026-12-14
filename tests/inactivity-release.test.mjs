@@ -26,6 +26,14 @@ test("owner control shows the approved durations, email and settings link", () =
     react: React, "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
     "@/app/actions/inactivity-release": { saveInactivityProtection: async () => ({}) },
+    "@/lib/locales/inactivity-release": (() => {
+      const localized = {};
+      const source = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "locales", "inactivity-release.ts"), "utf8"), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS },
+      }).outputText;
+      vm.runInNewContext(source, { exports: localized });
+      return localized;
+    })(),
   };
   const code = ts.transpileModule(fs.readFileSync(path.join(root, "app", "cannot-open-until", "[id]", "inactivity-protection.tsx"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -43,6 +51,147 @@ test("owner control shows the approved durations, email and settings link", () =
   assert.match(html, /attempt to send reminders 7 days and 1 day before release/);
   assert.match(html, /href="\/email-preferences"/);
   assert.match(html, /Enable Protection/);
+});
+
+test("creation requires confirmation before choosing inactivity protection", () => {
+  const locale = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, "lib", "locales", "inactivity-release.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText, { exports: locale });
+  let pending = "", shown = 0, closed = 0, selected = "";
+  const dialog = { current: { showModal: () => { shown++; }, close: () => { closed++; } } };
+  const jsx = (type, props) => ({ type, props });
+  const deps = {
+    react: { useRef: () => dialog, useState: () => [pending, (value) => { pending = value; }] },
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "next/link": { default: () => null }, "@/lib/locales/inactivity-release": locale,
+  };
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, "app", "create-moment", "inactivity-selection.tsx"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, { exports, require: (name) => {
+    if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
+    return deps[name];
+  } });
+  const render = () => exports.default({ language: "en", email: "owner@example.test", value: selected, onChange: (value) => { selected = value; } });
+  const find = (node, predicate) => {
+    if (!node || typeof node !== "object") return undefined;
+    if (predicate(node)) return node;
+    for (const child of [node.props?.children].flat(Infinity)) {
+      const found = find(child, predicate);
+      if (found) return found;
+    }
+  };
+  let tree = render();
+  find(tree, (node) => node.type === "select").props.onChange({ target: { value: "30" } });
+  assert.equal(shown, 1);
+  assert.equal(selected, "");
+  tree = render();
+  find(tree, (node) => node.type === "button" && node.props.children === "Cancel").props.onClick();
+  assert.equal(closed, 1);
+  assert.equal(selected, "");
+  find(tree, (node) => node.type === "dialog").props.onClose();
+  tree = render();
+  find(tree, (node) => node.type === "select").props.onChange({ target: { value: "30" } });
+  tree = render();
+  find(tree, (node) => node.type === "button" && node.props.children === "Enable Protection").props.onClick();
+  assert.equal(selected, "30");
+  tree = render();
+  find(tree, (node) => node.type === "select").props.onChange({ target: { value: "" } });
+  assert.equal(selected, "");
+});
+
+test("creation saves confirmed inactivity settings atomically with the Moment", {
+  skip: process.env.CANNOT_OPEN_TEST_PGLITE ? false : "Set CANNOT_OPEN_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.CANNOT_OPEN_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await installSchema(db, false);
+    await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "067_inactivity_creation.sql"), "utf8"));
+    await db.exec(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, discoverability, time_zone, created_at, updated_at)
+      VALUES ('owner', 'owner@example.test', 'hash', 'Owner', 'Test', 'Owner', 'full-name', 'free', 'searchable', 'UTC', now(), now()),
+        ('recipient', 'recipient@example.test', 'hash', 'Recipient', 'Test', 'Recipient', 'full-name', 'free', 'searchable', 'UTC', now(), now());
+      INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at) VALUES ('tree', 'owner', 'Family', now(), now());
+      INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at) VALUES ('tree', 'owner', 'owner', now());
+      INSERT INTO future_moment_makers (id, owner_user_id, legacy_tree_id, name, relationship, created_at, updated_at)
+      VALUES ('future', 'owner', 'tree', 'Future', 'Child', now(), now());
+      INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, created_at, updated_at)
+      VALUES ('placeholder', 'tree', 'owner', 'Placeholder', 'Child', now(), now());
+    `);
+    const sql = (strings, ...values) => {
+      const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
+      return { text, values, then: (resolve, reject) => db.query(text, values).then((result) => result.rows).then(resolve, reject) };
+    };
+    sql.transaction = (queries) => db.transaction(async (tx) => {
+      const results = [];
+      for (const query of queries) results.push((await tx.query(query.text, query.values)).rows);
+      return results;
+    });
+    const load = (file, deps, environment = {}) => {
+      const code = ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS },
+      }).outputText;
+      const exports = {};
+      vm.runInNewContext(code, { exports, process: { env: environment }, Date, Buffer, Error, console, require: (name) => {
+        if (!(name in deps)) throw new Error(`Unexpected import: ${name}`);
+        return deps[name];
+      } });
+      return exports;
+    };
+    const env = { INACTIVITY_RELEASE_ENABLED: "true" };
+    const actions = load("lib\\moment-actions.ts", {
+      "node:crypto": createRequire(import.meta.url)("node:crypto"),
+      "@/lib/auth": { getCurrentUser: async () => ({ id: "owner", preferredLanguage: "en", timeZone: "UTC" }) },
+      "@/lib/db": { getSql: () => sql }, "@/lib/password": {}, "@/lib/profile-photo": {},
+      "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => true },
+      "@/lib/personal-moments-enabled": {},
+      "@/lib/time-capsule-schedule": load("lib\\time-capsule-schedule.ts", {}),
+      "@/lib/membership-quota": { membershipQuotaError: () => null },
+    }, env);
+    const initial = load("lib\\moment-types.ts", {}).initialMomentDraft;
+    const draft = { ...initial, title: "Protected", story: "Test", audience: "private",
+      timeCapsuleRecipientKind: "current", timeCapsuleRecipientId: "recipient",
+      releaseDate: "2099-01-01", releaseTimezone: "UTC", inactivityDuration: "30" };
+    const saved = await actions.saveMomentDraft("cannot-open-until", "", draft);
+    assert.equal((await actions.loadMomentDraft("cannot-open-until")).draft.inactivityDuration, "30");
+    for (const duration of ["30", "60", "90", "180"]) {
+      const title = `Protected ${duration}`;
+      const result = await actions.publishMoment("cannot-open-until", duration === "30" ? saved.draftId : "", {
+        ...draft, title, inactivityDuration: duration,
+      });
+      assert.equal(result.success, true);
+      const rows = await db.query(`SELECT p.enabled, p.duration_days FROM cannot_open_until_inactivity p
+        JOIN moments m ON m.id = p.moment_id WHERE m.title = $1`, [title]);
+      assert.deepEqual(rows.rows, [{ enabled: true, duration_days: Number(duration) }]);
+    }
+    for (const kind of ["future", "placeholder"]) {
+      const title = `Protected ${kind}`;
+      assert.equal((await actions.publishMoment("cannot-open-until", "", {
+        ...draft, title, timeCapsuleRecipientKind: kind, timeCapsuleRecipientId: kind,
+      })).success, true);
+      assert.equal((await db.query(`SELECT p.enabled FROM cannot_open_until_inactivity p
+        JOIN moments m ON m.id = p.moment_id WHERE m.title = $1`, [title])).rows[0].enabled, true);
+    }
+    assert.equal((await actions.publishMoment("cannot-open-until", "", { ...draft, title: "Not protected", inactivityDuration: "" })).success, true);
+    assert.equal((await db.query(`SELECT count(*)::int AS count FROM cannot_open_until_inactivity p
+      JOIN moments m ON m.id = p.moment_id WHERE m.title = 'Not protected'`)).rows[0].count, 0);
+    assert.equal((await actions.publishMoment("cannot-open-until", "", { ...draft, inactivityDuration: "31" })).error,
+      "This moment has invalid data and could not be published.");
+    env.INACTIVITY_RELEASE_ENABLED = "false";
+    assert.match((await actions.publishMoment("cannot-open-until", "", draft)).error, /unavailable/);
+    env.INACTIVITY_RELEASE_ENABLED = "true";
+    await db.exec(`CREATE OR REPLACE FUNCTION enable_created_time_capsule_inactivity(p_owner TEXT, p_moment TEXT, p_duration INTEGER)
+      RETURNS VOID LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Inactivity protection could not be enabled'; END; $$;`);
+    const failure = await actions.publishMoment("cannot-open-until", "", { ...draft, title: "Rollback" });
+    assert.match(failure.error, /not sent/);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM moments WHERE title = 'Rollback'")).rows[0].count, 0);
+    await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "067_inactivity_creation.sql"), "utf8"));
+    await assert.rejects(db.query("SELECT enable_created_time_capsule_inactivity('owner', 'missing', 30)"), /could not be enabled/);
+  } finally {
+    await db.close();
+  }
 });
 
 test("successful sessions track login whenever the inactivity schema exists", async () => {

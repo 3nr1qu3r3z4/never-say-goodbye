@@ -687,7 +687,14 @@ test("creation asks for an NSG recipient before content and does not present an 
   };
   const types = load("lib\\moment-types.ts", {});
   const noop = async () => ({});
+  const inactivityCopy = load("lib\\locales\\inactivity-release.ts", {});
+  const inactivitySelection = load("app\\create-moment\\inactivity-selection.tsx", {
+    react: React, "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
+    "@/lib/locales/inactivity-release": inactivityCopy,
+  });
   const editor = load("app\\create-moment\\moment-editor.tsx", {
+    "./inactivity-selection": inactivitySelection, "@/lib/locales/inactivity-release": inactivityCopy,
     "@/app/more-moments-options": { default: () => null },
     "react/jsx-runtime": jsxRuntime, react: React,
     "@vercel/blob/client": { upload: noop }, "next/image": { default: () => null },
@@ -730,6 +737,17 @@ test("creation asks for an NSG recipient before content and does not present an 
   assert.doesNotMatch(capsuleSpanish, /Your Story|Bring This Moment To Life|Save Draft|Send Moment|Open after delay/);
   assert.ok(html.indexOf("Who is this for?") < html.indexOf("Your Story"));
   assert.ok(html.indexOf("Your Story") < html.indexOf("Choose When It Opens"));
+  const protectedHtml = renderToStaticMarkup(React.createElement(editor.default, {
+    kind: "cannot-open-until", timeCapsuleEnabled: true, inactivityReleaseEnabled: true, accountEmail: "owner@example.test",
+  }));
+  assert.ok(protectedHtml.indexOf("Choose When It Opens") < protectedHtml.indexOf("Inactivity Release Protection"));
+  assert.ok(protectedHtml.indexOf("Inactivity Release Protection") < protectedHtml.indexOf("Keep This Moment"));
+  assert.match(protectedHtml, /04<\/span>.*?id="inactivity-heading"/);
+  assert.match(protectedHtml, /05<\/span>.*?id="save-heading"/);
+  assert.match(protectedHtml, /grid gap-4 sm:grid-cols-2[^]*?Open Date[^]*?Open Time/);
+  for (const days of [30, 60, 90, 180]) assert.match(protectedHtml, new RegExp(`value="${days}"`));
+  assert.match(protectedHtml, /owner@example\.test/);
+  assert.doesNotMatch(html, /Inactivity Release Protection/);
   assert.ok(html.indexOf("Recipient · Connected Life™") < html.indexOf("Is this for a Future Moment Maker™?"));
   assert.match(html, /Is this for a Future Moment Maker™\?/);
   assert.match(html, /Choose a Family Placeholder™ instead/);
@@ -791,6 +809,8 @@ test("send feedback distinguishes success, claim, failure and an uncertain respo
     const jsx = (type, props) => ({ type, props });
     const noop = async () => ({});
     const Editor = load("app\\create-moment\\moment-editor.tsx", {
+      "./inactivity-selection": { default: () => null },
+      "@/lib/locales/inactivity-release": load("lib\\locales\\inactivity-release.ts", {}),
       "@/app/more-moments-options": { default: () => null },
       "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
       react: {

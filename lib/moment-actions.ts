@@ -65,7 +65,9 @@ function isMomentDraft(value: unknown): value is MomentDraft {
     (draft.releaseTime === undefined || typeof draft.releaseTime === "string") &&
     (draft.delayChoice === undefined || typeof draft.delayChoice === "string") &&
     (draft.delayAmount === undefined || typeof draft.delayAmount === "string") &&
-    (draft.delayUnit === undefined || draft.delayUnit === "minutes" || draft.delayUnit === "hours" || draft.delayUnit === "days")
+    (draft.delayUnit === undefined || draft.delayUnit === "minutes" || draft.delayUnit === "hours" || draft.delayUnit === "days") &&
+    (draft.inactivityDuration === undefined || draft.inactivityDuration === "" || draft.inactivityDuration === "30" ||
+      draft.inactivityDuration === "60" || draft.inactivityDuration === "90" || draft.inactivityDuration === "180")
   );
 }
 
@@ -374,6 +376,9 @@ export async function publishMoment(
     return { error: "Add an access code before publishing this protected moment." };
   }
   const sendTimeCapsule = kind === "cannot-open-until" && cannotOpenUntilEnabled(user.id);
+  if (draft.inactivityDuration && (!sendTimeCapsule || process.env.INACTIVITY_RELEASE_ENABLED !== "true")) {
+    return { error: "Inactivity protection is unavailable. Your draft has not been changed." };
+  }
   const delayMode = sendTimeCapsule && draft.timeCapsuleReleaseMode === "delay";
   if (sendTimeCapsule && !user.timeZone) {
     return { error: "Your local time is unavailable. Please refresh the page and try again." };
@@ -553,6 +558,10 @@ export async function publishMoment(
       ${user.id}, ${momentId}, ${draft.timeCapsuleRecipientKind}, ${draft.timeCapsuleRecipientId},
       ${delayMode ? null : draft.releaseDate}::date, ${draft.releaseTimezone},
       ${delayMode ? null : releaseTime}::time, ${delayMinutes}::integer)`);
+    if (draft.inactivityDuration) {
+      statements.push(sql`SELECT enable_created_time_capsule_inactivity(
+        ${user.id}, ${momentId}, ${Number(draft.inactivityDuration)}::integer)`);
+    }
   }
   if (kind === "personal") {
     statements.push(sql`SELECT deliver_personal_moment(
@@ -579,6 +588,9 @@ export async function publishMoment(
     }
     if (error instanceof Error && error.message.includes("Account time zone changed")) {
       return { error: "Your local time has changed. Please refresh the page and review the opening time." };
+    }
+    if (error instanceof Error && error.message.includes("Inactivity protection could not be enabled")) {
+      return { error: "Inactivity protection could not be enabled. Your Moment was not sent; please try again." };
     }
     if (error instanceof Error && error.message.includes("Personal recipient is unavailable")) {
       return { error: "That recipient is no longer available. Please choose another recipient." };

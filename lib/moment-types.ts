@@ -12,6 +12,7 @@ export type Audience = "public" | "connections" | "family" | "private";
 export type ReleaseKind = "date" | "occasion";
 export type AttachmentNames = Partial<Record<MediaContentKind, string>>;
 export type TimeCapsuleRecipientKind = "current" | "future" | "placeholder";
+export type InactivityDuration = "" | "30" | "60" | "90" | "180";
 
 export type MomentDraft = {
   title: string;
@@ -45,6 +46,7 @@ export type MomentDraft = {
   delayChoice?: string;
   delayAmount?: string;
   delayUnit?: DelayUnit;
+  inactivityDuration?: InactivityDuration;
 };
 
 export const initialMomentDraft: MomentDraft = {
@@ -79,4 +81,5 @@ export const initialMomentDraft: MomentDraft = {
   delayChoice: "60",
   delayAmount: "1",
   delayUnit: "hours",
+  inactivityDuration: "",
 };

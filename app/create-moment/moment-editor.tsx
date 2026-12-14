@@ -31,6 +31,8 @@ import { getMomentAudioFormat, MAX_MOMENT_AUDIO_BYTES } from "@/lib/moment-audio
 import { formatTimeCapsuleInstant, timeCapsuleDelayMinutes, type DelayUnit } from "@/lib/time-capsule-schedule";
 import { translateMomentEditorTemplate, translateMomentEditorText } from "@/lib/locales/moment-editor";
 import MoreMomentsOptions from "@/app/more-moments-options";
+import InactivitySelection from "./inactivity-selection";
+import { inactivityProtectionCopy } from "@/lib/locales/inactivity-release";
 import type { MembershipPlan } from "@/lib/membership-plans";
 import type { Language } from "@/lib/language";
 
@@ -114,7 +116,7 @@ const sectionClassName =
 const secondaryButtonClassName =
   "inline-flex min-h-12 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/60 px-6 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] transition hover:border-[color:var(--nsg-accent)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]";
 
-export default function MomentEditor({ kind, timeCapsuleEnabled = false, accountTimeZone = null, personalSendingEnabled = false, personalMediaEnabled = false, dateTakenEnabled = false, language = "en" }: { kind: MomentKind; timeCapsuleEnabled?: boolean; accountTimeZone?: string | null; personalSendingEnabled?: boolean; personalMediaEnabled?: boolean; dateTakenEnabled?: boolean; language?: Language }) {
+export default function MomentEditor({ kind, timeCapsuleEnabled = false, inactivityReleaseEnabled = false, accountEmail = "", accountTimeZone = null, personalSendingEnabled = false, personalMediaEnabled = false, dateTakenEnabled = false, language = "en" }: { kind: MomentKind; timeCapsuleEnabled?: boolean; inactivityReleaseEnabled?: boolean; accountEmail?: string; accountTimeZone?: string | null; personalSendingEnabled?: boolean; personalMediaEnabled?: boolean; dateTakenEnabled?: boolean; language?: Language }) {
   const t = (message: string) => translateMomentEditorText(language, message);
   const tTemplate = (template: string, values: Record<string, string>) => translateMomentEditorTemplate(language, template, values);
   const router = useRouter();
@@ -908,29 +910,29 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                     {delayMinutes === null && <p role="status" className="mt-2 text-sm text-amber-300">{t("Enter a valid delay of at most 365 days.")}</p>}
                   </div>
                 ) : timeCapsuleEnabled || draft.releaseKind === "date" ? (
-                  <div className="mt-4">
-                    <label htmlFor="release-date" className="block text-sm text-slate-300">
+                  <div className={`mt-4 grid gap-4 ${timeCapsuleEnabled ? "sm:grid-cols-2" : ""}`}>
+                    <label htmlFor="release-date" className="block min-w-0 text-sm text-slate-300">
                       {t("Open Date")}
+                      <input
+                        id="release-date"
+                        type="date"
+                        required={timeCapsuleEnabled}
+                        onInvalid={(event) => event.currentTarget.setCustomValidity(t("Choose an open date for this moment."))}
+                        value={draft.releaseDate}
+                        onChange={(event) => {
+                          event.currentTarget.setCustomValidity("");
+                          updateDraft("releaseDate", event.target.value);
+                        }}
+                        className={`${fieldClassName} min-w-0`}
+                      />
                     </label>
-                    <input
-                      id="release-date"
-                      type="date"
-                      required={timeCapsuleEnabled}
-                      onInvalid={(event) => event.currentTarget.setCustomValidity(t("Choose an open date for this moment."))}
-                      value={draft.releaseDate}
-                      onChange={(event) => {
-                        event.currentTarget.setCustomValidity("");
-                        updateDraft("releaseDate", event.target.value);
-                      }}
-                      className={fieldClassName}
-                    />
-                    {timeCapsuleEnabled && <label className="mt-4 block text-sm text-slate-300">{t("Open Time")}
+                    {timeCapsuleEnabled && <label className="block min-w-0 text-sm text-slate-300">{t("Open Time")}
                       <input type="time" required value={draft.releaseTime ?? "00:00"}
                         onInvalid={(event) => event.currentTarget.setCustomValidity(t("Choose a valid opening time."))}
                         onChange={(event) => {
                           event.currentTarget.setCustomValidity("");
                           updateDraft("releaseTime", event.target.value);
-                        }} className={fieldClassName} />
+                        }} className={`${fieldClassName} min-w-0`} />
                     </label>}
                   </div>
                 ) : (
@@ -1034,6 +1036,18 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
             )}
           </section>}
 
+          {kind === "cannot-open-until" && timeCapsuleEnabled && inactivityReleaseEnabled && <section aria-labelledby="inactivity-heading" className={sectionClassName}>
+            <StepHeading number="04" id="inactivity-heading" title={inactivityProtectionCopy[language].title} />
+            <InactivitySelection language={language} email={accountEmail} value={draft.inactivityDuration ?? ""}
+              onChange={(value) => updateDraft("inactivityDuration", value)} />
+          </section>}
+          {kind === "cannot-open-until" && draft.inactivityDuration && (!timeCapsuleEnabled || !inactivityReleaseEnabled) &&
+            <section className={sectionClassName}>
+              <p role="status" className="text-sm text-amber-300">{inactivityProtectionCopy[language].unavailable}</p>
+              <button type="button" className={`${secondaryButtonClassName} mt-4`}
+                onClick={() => updateDraft("inactivityDuration", "")}>{inactivityProtectionCopy[language].remove}</button>
+            </section>}
+
           <section aria-labelledby="save-heading" className={sectionClassName}>
             {kind !== "cannot-open-until" && (kind !== "personal" || !personalSendingEnabled || Boolean(draft.familyPlaceholderId)) && (familyPlaceholders.length > 0 || Boolean(draft.familyPlaceholderId)) && (
               <div className="mb-6">
@@ -1064,7 +1078,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, account
                 <p className="mt-2 text-xs leading-5 text-slate-400">{t("This written moment will be connected to the selected person in your Legacy Tree™. Your existing audience and access settings still apply.")}</p>
               </div>
             )}
-            <StepHeading number={kind === "personal" ? (personalSendingEnabled ? "04" : "03") : "04"} id="save-heading" title={t("Keep This Moment")} />
+            <StepHeading number={kind === "personal" ? (personalSendingEnabled ? "04" : "03") : kind === "cannot-open-until" && timeCapsuleEnabled && inactivityReleaseEnabled ? "05" : "04"} id="save-heading" title={t("Keep This Moment")} />
             <p className="mt-2 text-sm leading-6 text-slate-400">
               {t("Save your progress or preview how this story will appear.")}
             </p>
