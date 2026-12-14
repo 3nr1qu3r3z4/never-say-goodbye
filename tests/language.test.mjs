@@ -188,9 +188,10 @@ test("language migration and preference action preserve accounts and isolate cho
           "next/link": { default: () => null }, "./site-navigation": { default: () => null },
           "./site-visit-tracker": { default: () => null }, "./account-activity-tracker": { default: () => null },
           "./current-theme": { default: () => null }, "./global-family-feed": { default: () => null },
+          "./language-navigation": { default: () => null },
           "./error-language": { ErrorLanguageProvider: ({ children }) => children },
           "./account-time-zone": { default: () => null }, "@/lib/auth": auth,
-          "@/lib/request-language": requestLanguage, "@/lib/translations": {}, "./globals.css": {},
+          "@/lib/request-language": requestLanguage, "@/lib/translations": { getTranslations: () => ({ homepage: {}, navigation: {} }) }, "./globals.css": {},
         }).default;
         assert.equal((await layout({ children: null })).props.lang, "es");
 

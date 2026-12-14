@@ -380,16 +380,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </section>}
       </div>
 
-      <footer className="border-t border-[color:var(--nsg-border)]/10 px-6 py-8 text-center sm:px-8">
+      <div className="border-t border-[color:var(--nsg-border)]/10 px-6 py-8 text-center sm:px-8">
         <p className="font-serif text-lg leading-relaxed text-white">
           {text.footerFirst}
           <br />
           {text.footerSecond}
         </p>
-        <p className="mt-4 text-xs tracking-wide text-slate-500">
-          NeverSayGoodbye.life
-        </p>
-      </footer>
+      </div>
     </main>
   );
 }

@@ -1123,13 +1123,13 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, inactiv
           </p>}
         </form>
 
-        <footer className="py-10 text-center">
+        <div className="py-10 text-center">
           <p className="font-serif text-xl leading-relaxed text-white">
             {t("Build it today.")}
             <br />
             {t("Leave it forever.")}
           </p>
-        </footer>
+        </div>
       </div>
 
       {isPreviewOpen && (

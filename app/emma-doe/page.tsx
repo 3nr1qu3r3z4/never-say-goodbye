@@ -326,13 +326,6 @@ export default async function EmmaDoePage() {
         </Link>
       </section>
 
-      <footer className="border-t border-[color:var(--nsg-border)]/10 px-6 py-8 text-center">
-        <p className="font-serif text-lg text-white"><Link href="/" className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Never Say Goodbye</Link></p>
-        <p className="mt-2 text-sm text-slate-400">{m.tagline}</p>
-        <p className="mt-4 text-xs tracking-wide text-slate-500">
-          NeverSayGoodbye.life
-        </p>
-      </footer>
     </main>
   );
 }

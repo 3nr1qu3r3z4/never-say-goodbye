@@ -522,11 +522,7 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
           </p>
         </form>
 
-        <footer className="py-10 text-center">
-          <p className="font-serif text-lg text-white"><Link href="/" className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Never Say Goodbye</Link></p>
-          <p className="mt-2 text-sm text-slate-500">
-            {messages.connection}
-          </p>
+        <div className="py-10 text-center">
           <p className="mt-4 text-sm text-slate-400">
             {messages.already}{" "}
             <Link
@@ -536,7 +532,7 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
               {messages.signIn}
             </Link>
           </p>
-        </footer>
+        </div>
       </div>
     </main>
   );

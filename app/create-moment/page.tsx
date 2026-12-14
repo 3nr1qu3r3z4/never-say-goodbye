@@ -76,13 +76,13 @@ export default async function CreateMomentPage() {
           ))}
         </section>
 
-        <footer className="py-12 text-center">
+        <div className="py-12 text-center">
           <p className="font-serif text-xl leading-relaxed text-white">
             {messages.build}
             <br />
             {messages.leave}
           </p>
-        </footer>
+        </div>
       </div>
     </main>
   );

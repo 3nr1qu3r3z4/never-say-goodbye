@@ -1,119 +1,68 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { logoutAction } from "@/app/actions/auth";
+import { isFounder } from "@/lib/admin";
 import { getCurrentUser } from "@/lib/auth";
 import { getRequestLanguage } from "@/lib/request-language";
+import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
+import { canManageSuccessor } from "@/lib/successor";
 import { getTranslations } from "@/lib/translations";
-import LanguageNavigation from "./language-navigation";
 import MobileNavigationMenu from "./mobile-navigation-menu";
 
-const interactionClassName =
-  "transition-colors hover:text-[color:var(--nsg-accent-light)] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]";
-const brandTypographyClassName = "font-serif font-normal text-base sm:text-lg";
-const linkClassName =
-  `inline-flex min-h-11 cursor-pointer items-center px-3 text-slate-200 ${interactionClassName}`;
-const menuItemClassName =
-  `flex min-h-11 w-full cursor-pointer items-center rounded-lg px-4 text-left text-slate-200 hover:bg-white/5 ${interactionClassName}`;
-const navClassName =
-  "relative z-40 border-b border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-background)] px-4 py-3 text-slate-100 sm:px-8";
-const brandClassName = `inline-flex min-h-11 items-center text-white ${brandTypographyClassName} ${interactionClassName}`;
+const linkClassName = "inline-flex min-h-11 items-center px-3 text-sm text-slate-200 transition hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]";
+const menuItemClassName = "flex min-h-11 items-center rounded-lg px-4 text-sm text-slate-200 transition hover:bg-white/5 hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]";
+const navClassName = "relative z-40 border-b border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-background)] px-4 py-3 sm:px-8";
+
+function Brand() {
+  return <Link href="/" aria-label="Never Say Goodbye" className="inline-flex min-h-11 items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+    <Image src="/logo.png" alt="" width={271} height={276} className="h-11 w-auto" />
+  </Link>;
+}
 
 async function NavigationActions() {
   const user = await getCurrentUser();
   const messages = getTranslations(await getRequestLanguage()).navigation;
-  return (
-    <>
-      <div className="hidden items-center gap-2 sm:flex">
-        {user ? (
-          <>
-            <Link href="/dashboard" className={`${linkClassName} ${brandTypographyClassName}`}>
-              {messages.myLegacy}
-            </Link>
-            <form action={logoutAction}>
-              <button type="submit" className={`${linkClassName} ${brandTypographyClassName}`}>
-                {messages.signOut}
-              </button>
-            </form>
-          </>
-        ) : (
-          <>
-            <Link href="/signup" className={`${linkClassName} ${brandTypographyClassName}`}>
-              {messages.createLegacy}
-            </Link>
-            <Link href="/login" className={`${linkClassName} ${brandTypographyClassName}`}>
-              {messages.signIn}
-            </Link>
-          </>
-        )}
-      </div>
-      <MobileNavigationMenu label={messages.menu} summaryClassName={`${linkClassName} cursor-pointer list-none font-medium text-sm`}>
-          {user ? (
-            <>
-              <Link
-                href="/dashboard"
-                className={`${menuItemClassName} ${brandTypographyClassName}`}
-              >
-                {messages.myLegacy}
-              </Link>
-              <form action={logoutAction}>
-                <button
-                  type="submit"
-                  className={`${menuItemClassName} ${brandTypographyClassName}`}
-                >
-                  {messages.signOut}
-                </button>
-              </form>
-            </>
-          ) : (
-            <>
-              <Link
-                href="/signup"
-                className={`${menuItemClassName} ${brandTypographyClassName}`}
-              >
-                {messages.createLegacy}
-              </Link>
-              <Link
-                href="/login"
-                className={`${menuItemClassName} ${brandTypographyClassName}`}
-              >
-                {messages.signIn}
-              </Link>
-            </>
-          )}
-      </MobileNavigationMenu>
-    </>
-  );
-}
+  if (!user) return <Link href="/login" className={linkClassName}>{messages.signIn}</Link>;
 
-async function NavigationBrand() {
-  const language = await getRequestLanguage();
-  return <LanguageNavigation language={language} label={getTranslations(language).navigation.language}
-    className={brandClassName} />;
+  const successorEligible = await canManageSuccessor(user.id);
+  const links = [
+    ["/dashboard", messages.dashboard],
+    ["/create-moment", messages.createMoment],
+    ["/legacy-tree", messages.legacyTree],
+    ["/family-calendar", messages.familyCalendar],
+    ["/honored-lives", messages.honoredLives],
+    ...(momentsForUsEnabled() ? [["/moments-for-us", messages.momentsForUs]] : []),
+    ["/legacy-controls", messages.legacyControls],
+    ...(successorEligible ? [["/my-profile/successor", messages.legacySuccessor]] : []),
+    ["/my-profile", messages.myProfile],
+    ["/my-profile/membership", messages.membership],
+    ["/help", messages.helpMenu],
+    ...(isFounder(user) ? [["/admin-dashboard", messages.adminDashboard]] : []),
+  ];
+
+  return <div className="flex items-center">
+    <MobileNavigationMenu label={messages.menu} summaryClassName={`${linkClassName} cursor-pointer list-none`}>
+      {links.map(([href, label]) => <Link key={href} href={href} className={menuItemClassName}>{label}</Link>)}
+    </MobileNavigationMenu>
+    <form action={logoutAction}>
+      <button type="submit" className={linkClassName}>{messages.signOut}</button>
+    </form>
+  </div>;
 }
 
 async function LocalizedNavigation() {
   const language = await getRequestLanguage();
-  const messages = getTranslations(language).navigation;
-  return (
-    <nav lang={language} aria-label={messages.mainNavigation} className={navClassName}>
-      <div className="mx-auto flex max-w-7xl items-center justify-between">
-        <Suspense fallback={<Link href="/" className={brandClassName}>Never Say Goodbye</Link>}>
-          <NavigationBrand />
-        </Suspense>
-        <Suspense fallback={null}>
-          <NavigationActions />
-        </Suspense>
-      </div>
-    </nav>
-  );
+  return <nav lang={language} aria-label={getTranslations(language).navigation.mainNavigation} className={navClassName}>
+    <div className="mx-auto flex max-w-7xl items-center justify-between">
+      <Brand />
+      <Suspense fallback={null}><NavigationActions /></Suspense>
+    </div>
+  </nav>;
 }
 
 export default function SiteNavigation() {
-  return (
-    <Suspense fallback={<nav className={navClassName}><div className="mx-auto flex max-w-7xl items-center justify-between">
-      <Link href="/" className={brandClassName}>Never Say Goodbye</Link>
-    </div></nav>}>
-      <LocalizedNavigation />
-    </Suspense>
-  );
+  return <Suspense fallback={<nav className={navClassName}><div className="mx-auto max-w-7xl"><Brand /></div></nav>}>
+    <LocalizedNavigation />
+  </Suspense>;
 }
