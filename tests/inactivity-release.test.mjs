@@ -90,12 +90,12 @@ test("creation requires confirmation before choosing inactivity protection", () 
   find(tree, (node) => node.type === "button" && node.props.children === "Cancel").props.onClick();
   assert.equal(closed, 1);
   assert.equal(selected, "");
-  find(tree, (node) => node.type === "dialog").props.onClose();
+  assert.equal(pending, "");
   tree = render();
-  find(tree, (node) => node.type === "select").props.onChange({ target: { value: "30" } });
+  find(tree, (node) => node.type === "select").props.onChange({ target: { value: "60" } });
   tree = render();
   find(tree, (node) => node.type === "button" && node.props.children === "Enable Protection").props.onClick();
-  assert.equal(selected, "30");
+  assert.equal(selected, "60");
   tree = render();
   find(tree, (node) => node.type === "select").props.onChange({ target: { value: "" } });
   assert.equal(selected, "");
