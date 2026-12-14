@@ -56,11 +56,9 @@ test("founder authorization fails closed and guards data access", async () => {
   assert.equal(queries, 0);
 });
 
-test("dashboard displays health metrics without duplicate or visitor cards", async () => {
+test("dashboard displays requested controls and honestly identifies unavailable data", async () => {
   const counts = {
-    users: 3, completedProfiles: 1, profilePhotos: 2,
-    pendingConnections: 1, acceptedConnections: 1, moments: 1, drafts: 0,
-    futureMakers: 0, placeholders: 0, treeMembers: 3, membersWithMoments: 1,
+    users: 3, activeUsers: 2,
     foreverAccounts: 2, activeSubscriptions: 3, pendingOrders: 4,
   };
   let checkoutEnabled = false;
@@ -71,22 +69,33 @@ test("dashboard displays health metrics without duplicate or visitor cards", asy
     "next/link": { default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children) },
     "@/lib/request-language": { getRequestLanguage: async () => language },
     "@/lib/locales/admin-dashboard": loadModule("lib/locales/admin-dashboard.ts"),
+    "./period-stat": loadModule("app/admin-dashboard/period-stat.tsx", { react: React, "react/jsx-runtime": jsxRuntime }),
     "@/lib/admin-dashboard-data": { getAdminDashboardData: async () => ({
-      counts, checkoutEnabled, signups,
+      counts, checkoutEnabled, signups, analyticsStatus: "disabled", visitors: null,
+      signupTrackingSince: "2026-01-01 12:00:00 UTC",
+      created: { today: 1, week: 2, month: 3 }, deleted: { today: 0, week: 1, month: 1 },
     }) },
   });
   const page = pageModule.default;
   let html = renderToStaticMarkup(await page());
-  assert.doesNotMatch(html, /Unavailable|Visitor|Conversion|>Registered Users<\/dt>|>Completed Profiles<\/dt>|>Accepted Connections<\/dt>|>Moments Created<\/dt>/);
-  assert.match(html, /Accounts Created<\/dt><dd[^>]*>3/);
-  assert.match(html, /Current Profile Photos<\/dt><dd[^>]*>2/);
-  assert.match(html, /First Moments Created<\/dt><dd[^>]*>1/);
-  assert.match(html, /Connected Lives Established<\/dt><dd[^>]*>1/);
+  assert.doesNotMatch(html, /Current Profile Photos|First Moments Created|Connected Lives Established|Platform Activity/);
+  assert.match(html, /Accounts Created/);
+  assert.match(html, /Anonymous counting began 2026-01-01 12:00:00 UTC\. Earlier signups are not included/);
+  assert.match(html, /Active Sessions Now<\/dt><dd[^>]*>2/);
+  assert.match(html, /Total Accounts<\/dt><dd[^>]*>3/);
+  assert.match(html, /Visitor analytics is disabled/);
+  assert.match(html, /Accounts Deleted/);
+  assert.match(html, /Service &amp; Complaint Requests/);
+  assert.match(html, /Requests are currently handled by email/);
+  assert.match(html, />Unavailable<\/dd>/);
+  assert.match(html, /aria-pressed="true"[^>]*>Today<\/button>/);
+  assert.match(html, /aria-pressed="false"[^>]*>This Week<\/button>/);
+  assert.match(html, /action="\/admin-dashboard" method="get"/);
+  assert.match(html, /href="\/admin-dashboard\/lifetime"/);
   assert.match(html, /Checkout Status<\/dt><dd[^>]*>Disabled/);
   assert.match(html, /Legacy Forever Accounts<\/dt><dd[^>]*>2/);
   assert.match(html, /Active Subscriptions<\/dt><dd[^>]*>3/);
   assert.match(html, /Pending Orders<\/dt><dd[^>]*>4/);
-  assert.match(html, /Pending Connection Requests<\/dt><dd[^>]*>1/);
   assert.match(html, /member@example\.test/);
   assert.match(html, /2026-01-02/);
   checkoutEnabled = true;
@@ -108,7 +117,53 @@ test("dashboard displays health metrics without duplicate or visitor cards", asy
   assert.match(renderToStaticMarkup(await page()), /Aún no hay usuarios registrados/);
 });
 
-test("platform counts, billing status, and analytics retention in PostgreSQL", {
+test("period controls switch between their corresponding counts", () => {
+  let selected = "today";
+  const component = loadModule("app/admin-dashboard/period-stat.tsx", {
+    react: { useState: () => [selected, (value) => { selected = value; }] },
+    "react/jsx-runtime": jsxRuntime,
+  });
+  const props = {
+    label: "Accounts", counts: { today: 1, week: 5, month: 9 }, language: "en",
+    labels: { today: "Today", week: "This Week", month: "This Month", period: "Time period", unavailable: "Unavailable" },
+  };
+  const render = () => component.PeriodStat(props);
+  const buttons = (tree) => tree.props.children[0].props.children[1].props.children;
+  assert.equal(render().props.children[1].props.children, "1");
+  buttons(render())[1].props.onClick();
+  assert.equal(render().props.children[1].props.children, "5");
+  assert.equal(buttons(render())[1].props["aria-pressed"], true);
+  buttons(render())[2].props.onClick();
+  assert.equal(render().props.children[1].props.children, "9");
+  assert.equal(buttons(render())[2].props["aria-pressed"], true);
+});
+
+test("signup aggregates start at migration and survive deletion without counting failed transactions", {
+  skip: process.env.ADMIN_TEST_PGLITE ? false : "Set ADMIN_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.ADMIN_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec("CREATE TABLE schema_migrations (version TEXT PRIMARY KEY); CREATE TABLE users (id TEXT PRIMARY KEY); INSERT INTO users VALUES ('existing');");
+    const migration = fs.readFileSync(path.join(root, "db", "migrations", "076_anonymous_signup_counts.sql"), "utf8");
+    await db.exec(migration);
+    const started = (await db.query("SELECT started_at::text FROM account_signup_tracking")).rows[0].started_at;
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM account_signup_daily")).rows[0].n, 0);
+    await db.exec("INSERT INTO users VALUES ('new'), ('newer');");
+    await assert.rejects(db.exec("INSERT INTO users VALUES ('new');"));
+    await db.exec("BEGIN; INSERT INTO users VALUES ('rolled-back'); ROLLBACK;");
+    await db.exec("DELETE FROM users WHERE id = 'new';");
+    assert.equal((await db.query("SELECT SUM(signup_count)::int AS n FROM account_signup_daily")).rows[0].n, 2);
+    await db.exec(migration);
+    assert.equal((await db.query("SELECT started_at::text FROM account_signup_tracking")).rows[0].started_at, started);
+    await db.exec("INSERT INTO users VALUES ('third');");
+    assert.equal((await db.query("SELECT SUM(signup_count)::int AS n FROM account_signup_daily")).rows[0].n, 3);
+  } finally {
+    await db.close();
+  }
+});
+
+test("dashboard counts, billing status, and analytics retention in PostgreSQL", {
   skip: process.env.ADMIN_TEST_PGLITE ? false : "Set ADMIN_TEST_PGLITE to an installed PGlite package path.",
 }, async () => {
   const { PGlite } = createRequire(import.meta.url)(process.env.ADMIN_TEST_PGLITE);
@@ -122,7 +177,7 @@ test("platform counts, billing status, and analytics retention in PostgreSQL", {
     }
     await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "019_site_analytics.sql"), "utf8"));
     await bootstrap.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
-    for (const table of ["site_analytics_visitors", "site_analytics_visitor_days", "site_analytics_daily"]) {
+    for (const table of ["site_analytics_visitors", "site_analytics_visitor_days", "site_analytics_daily", "account_signup_tracking", "account_signup_daily"]) {
       const query = `SELECT column_name, data_type, is_nullable, column_default
         FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position`;
       assert.deepEqual((await db.query(query, [table])).rows, (await bootstrap.query(query, [table])).rows);
@@ -196,29 +251,60 @@ test("platform counts, billing status, and analytics retention in PostgreSQL", {
              ('two', 'family-legacy', 'price_family', 799, 'usd', 'subscription', 'past_due', 'cus_two', CURRENT_TIMESTAMP, 0),
              ('two', 'legacy-plus', 'price_plus', 499, 'usd', 'subscription', 'canceled', 'cus_two', CURRENT_TIMESTAMP, 0),
              ('one', 'more-moments-free', 'price_addon', 299, 'usd', 'one-time', 'pending', 'cus_one', NULL, 10);
+      INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
+      VALUES ('a', 'one', '2999-01-01T00:00:00.000Z', '2026-01-01'),
+             ('b', 'one', '2999-01-01T00:00:00.000Z', '2026-01-01'),
+             ('c', 'two', '2000-01-01T00:00:00.000Z', '2026-01-01');
+      INSERT INTO account_signup_daily (signup_date, signup_count)
+      VALUES ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 1, 4),
+             ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 8, 5),
+             ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 32, 6);
+      INSERT INTO account_signup_daily (signup_date, signup_count)
+      VALUES (date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 1, 7)
+      ON CONFLICT (signup_date) DO UPDATE SET signup_count = account_signup_daily.signup_count + EXCLUDED.signup_count;
+      INSERT INTO account_signup_daily (signup_date, signup_count)
+      VALUES (date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 1, 11)
+      ON CONFLICT (signup_date) DO UPDATE SET signup_count = account_signup_daily.signup_count + EXCLUDED.signup_count;
+      INSERT INTO account_deletion_audit (request_id, requested_at, completed_at, media_jobs)
+      VALUES ('00000000-0000-0000-0000-000000000001', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0),
+             ('00000000-0000-0000-0000-000000000002', CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_TIMESTAMP - INTERVAL '1 day', 0),
+             ('00000000-0000-0000-0000-000000000003', CURRENT_TIMESTAMP - INTERVAL '8 days', CURRENT_TIMESTAMP - INTERVAL '8 days', 0);
+      INSERT INTO site_analytics_visitor_days (visitor_id, visit_date)
+      SELECT visitor_id, (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 1 FROM site_analytics_visitors ORDER BY visitor_id LIMIT 1;
+      INSERT INTO site_analytics_visitors (visitor_id) VALUES ('older');
+      INSERT INTO site_analytics_visitor_days (visitor_id, visit_date)
+      VALUES ('older', (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 8);
     `);
     const data = loadModule("lib/admin-dashboard-data.ts", {
       "server-only": {}, "@/lib/admin": { requireFounder: async () => ({ id: "one" }) },
       "@/lib/db": dependencies["@/lib/db"], "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
-    });
+    }, { process: { env } });
     const result = await data.getAdminDashboardData();
     assert.equal(result.counts.users, 3);
-    assert.equal(result.counts.completedProfiles, 1);
-    assert.equal(result.counts.profilePhotos, 2);
-    assert.equal(result.counts.membersWithMoments, 2);
-    assert.equal(result.counts.acceptedConnections, 1);
-    assert.equal(result.counts.pendingConnections, 1);
-    assert.equal(result.counts.moments, 3);
-    assert.equal(result.counts.drafts, 1);
-    assert.equal(result.counts.futureMakers, 1);
-    assert.equal(result.counts.placeholders, 1);
-    assert.equal(result.counts.treeMembers, 2);
+    assert.equal(result.counts.activeUsers, 1);
     assert.equal(result.counts.foreverAccounts, 1);
     assert.equal(result.counts.activeSubscriptions, 1);
     assert.equal(result.counts.pendingOrders, 1);
     assert.equal(result.checkoutEnabled, false);
     assert.equal(result.signups[0].email, "two@example.test");
     assert.equal(result.signups[0].complete, false);
+    assert.match(result.signupTrackingSince, /UTC$/);
+    const [boundaries] = (await db.query(`
+      SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 1 >= date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date AS yesterday_week,
+        (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 1 >= date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date AS yesterday_month,
+        (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 8 >= date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date AS eight_month,
+        date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 1 >= date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date AS prior_month_in_week,
+        date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 1 >= date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date AS prior_week_in_month
+    `)).rows;
+    assert.equal(result.created.today, 3);
+    assert.equal(result.created.week, 3 + (boundaries.yesterday_week ? 4 : 0) + (boundaries.prior_month_in_week ? 11 : 0));
+    assert.equal(result.created.month, 3 + (boundaries.yesterday_month ? 4 : 0) + (boundaries.eight_month ? 5 : 0) + (boundaries.prior_week_in_month ? 7 : 0));
+    assert.equal(result.deleted.today, 1);
+    assert.equal(result.deleted.week, 1 + (boundaries.yesterday_week ? 1 : 0));
+    assert.equal(result.deleted.month, 1 + (boundaries.yesterday_month ? 1 : 0) + (boundaries.eight_month ? 1 : 0));
+    assert.equal(result.visitors.today, 1);
+    assert.equal(result.visitors.week, 1);
+    assert.equal(result.visitors.month, 1 + (boundaries.eight_month ? 1 : 0));
     await db.exec(`
       INSERT INTO site_analytics_visitors (visitor_id, last_seen_at, signup_at)
       VALUES ('old', CURRENT_TIMESTAMP - INTERVAL '91 days', CURRENT_TIMESTAMP - INTERVAL '91 days'),
@@ -237,11 +323,13 @@ test("platform counts, billing status, and analytics retention in PostgreSQL", {
     assert.equal((await db.query("SELECT visits::int AS visits FROM site_analytics_daily")).rows[0].visits, 2);
 
     env.SITE_ANALYTICS_ENABLED = "false";
-    assert.equal((await data.getAdminDashboardData()).counts.users, 3);
+    assert.equal((await data.getAdminDashboardData()).analyticsStatus, "disabled");
+    assert.equal((await data.getAdminDashboardData()).visitors, null);
     env.SITE_ANALYTICS_ENABLED = "true";
     env.CRON_SECRET = "";
     assert.throws(() => analytics.siteAnalyticsEnabled(), /requires CRON_SECRET/);
-    assert.equal((await data.getAdminDashboardData()).counts.users, 3);
+    assert.equal((await data.getAdminDashboardData()).analyticsStatus, "misconfigured");
+    assert.equal((await data.getAdminDashboardData()).visitors, null);
   } finally {
     await db.close();
     await bootstrap.close();
