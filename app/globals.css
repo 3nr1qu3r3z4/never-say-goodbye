@@ -16,6 +16,14 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --nsg-hero-overlay: rgba(8, 15, 29, 0.8);
+  --nsg-footer-top: #1c283c;
+  --nsg-footer-bottom: #0f172a;
+  --nsg-footer-text: #cbd5e1;
+  --nsg-footer-accent: #d1aa4b;
+  --nsg-footer-link: #94a3b8;
+  --nsg-footer-muted: #64748b;
+  --nsg-footer-watermark: #ffffff0a;
 }
 
 :root, [data-theme="classic"] {
@@ -95,6 +103,14 @@
 :root[data-theme]:not([data-theme="classic"]) {
   --background: var(--nsg-background);
   --foreground: #f8fafc;
+  --nsg-hero-overlay: color-mix(in srgb, var(--nsg-background) 94%, transparent);
+  --nsg-footer-top: var(--nsg-surface);
+  --nsg-footer-bottom: var(--nsg-background);
+  --nsg-footer-text: var(--color-slate-200);
+  --nsg-footer-accent: var(--nsg-accent-light);
+  --nsg-footer-link: var(--color-slate-300);
+  --nsg-footer-muted: var(--color-slate-400);
+  --nsg-footer-watermark: color-mix(in srgb, var(--nsg-border) 7%, transparent);
 }
 
 :root[data-theme="evergreen"] {
@@ -155,13 +171,9 @@
 }
 
 body {
-  background: linear-gradient(rgba(8, 15, 29, 0.8), rgba(8, 15, 29, 0.8)), url("/images/sunset-field.png") center / cover fixed;
+  background: linear-gradient(var(--nsg-hero-overlay), var(--nsg-hero-overlay)), url("/images/sunset-field.png") center / cover fixed;
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
-}
-
-:root[data-theme="evergreen"] body {
-  background-image: linear-gradient(rgba(243, 246, 239, 0.94), rgba(243, 246, 239, 0.94)), url("/images/sunset-field.png");
 }
 
 .nsg-page-content > main {

@@ -45,10 +45,10 @@ async function InitializeAccountTimeZone() {
 function FooterLinks({ messages, language }: { messages: Translation["navigation"]; language: Language }) {
   return (
     <nav lang={language} aria-label={messages.footerNavigation} className="flex flex-wrap justify-center gap-x-6">
-      <Link href="/pricing" className="inline-flex min-h-11 items-center text-sm text-[#94a3b8] transition hover:text-[#f0c98e] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d8a35b]">
+      <Link href="/pricing" className="inline-flex min-h-11 items-center text-sm text-[color:var(--nsg-footer-link)] transition hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
         {messages.pricing}
       </Link>
-      <Link href="/help" className="inline-flex min-h-11 items-center text-sm text-[#94a3b8] transition hover:text-[#f0c98e] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d8a35b]">
+      <Link href="/help" className="inline-flex min-h-11 items-center text-sm text-[color:var(--nsg-footer-link)] transition hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
         {messages.help}
       </Link>
     </nav>
@@ -78,18 +78,18 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         </div>
         <Suspense fallback={null}><AuthenticatedFamilyFeed /></Suspense>
         <footer className="mt-auto text-center">
-          <div className="relative flex min-h-48 items-center justify-center overflow-hidden bg-[#1c283c] px-6 py-10">
-            <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center text-[clamp(10rem,25vw,17rem)] leading-none font-bold tracking-tight text-[#ffffff0a]">NSG</span>
+          <div className="relative flex min-h-48 items-center justify-center overflow-hidden bg-[color:var(--nsg-footer-top)] px-6 py-10">
+            <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center text-[clamp(10rem,25vw,17rem)] leading-none font-bold tracking-tight text-[color:var(--nsg-footer-watermark)]">NSG</span>
             <div className="relative">
-              <p className="text-sm text-[#cbd5e1]">{getTranslations(language).homepage.connection}.</p>
-              <p className="mt-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#d1aa4b] sm:tracking-[0.24em]">{getTranslations(language).homepage.legacy}</p>
+              <p className="text-sm text-[color:var(--nsg-footer-text)]">{getTranslations(language).homepage.connection}.</p>
+              <p className="mt-3 text-xs font-semibold uppercase tracking-[0.1em] text-[color:var(--nsg-footer-accent)] sm:tracking-[0.24em]">{getTranslations(language).homepage.legacy}</p>
             </div>
           </div>
-          <div className="bg-[#0f172a] px-6 py-8">
+          <div className="bg-[color:var(--nsg-footer-bottom)] px-6 py-8">
             <Suspense fallback={<div aria-hidden="true" className="min-h-11" />}>
               <LocalizedFooter />
             </Suspense>
-            <p className="mt-4 text-xs text-[#64748b]">&copy; Never Say Goodbye. {language === "es" ? "Todos los derechos reservados." : "All rights reserved."}</p>
+            <p className="mt-4 text-xs text-[color:var(--nsg-footer-muted)]">&copy; Never Say Goodbye. {language === "es" ? "Todos los derechos reservados." : "All rights reserved."}</p>
           </div>
         </footer>
       </body>

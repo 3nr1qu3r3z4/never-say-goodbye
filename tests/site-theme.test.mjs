@@ -81,18 +81,19 @@ test("theme enforcement respects plans and preserves grandfathered and unreviewe
   const db = new PGlite();
   try {
     await db.exec(`
-      CREATE TABLE users (id TEXT PRIMARY KEY, membership TEXT NOT NULL, site_theme TEXT NOT NULL, updated_at TEXT);
+      CREATE TABLE users (id TEXT PRIMARY KEY, membership TEXT NOT NULL, site_theme TEXT NOT NULL, updated_at TEXT, theme_access_grandfathered BOOLEAN NOT NULL DEFAULT FALSE);
       CREATE TABLE beta_access_reviews (user_id TEXT PRIMARY KEY, status TEXT NOT NULL);
-      INSERT INTO users VALUES
+      INSERT INTO users (id, membership, site_theme, updated_at) VALUES
         ('free', 'free', 'classic', ''), ('plus', 'legacy-plus', 'classic', ''),
         ('family', 'family-legacy', 'classic', ''), ('forever', 'legacy-forever', 'classic', ''),
         ('grandfathered', 'free', 'classic', ''),
         ('unreviewed', 'free', 'classic', ''), ('legacy', 'tier-2', 'classic', '');
+      INSERT INTO users VALUES ('theme-grant', 'free', 'classic', '', TRUE);
       INSERT INTO beta_access_reviews VALUES
         ('free', 'not-grandfathered'), ('plus', 'not-grandfathered'),
         ('family', 'not-grandfathered'), ('forever', 'not-grandfathered'),
         ('grandfathered', 'grandfathered'),
-        ('legacy', 'not-grandfathered');
+        ('legacy', 'not-grandfathered'), ('theme-grant', 'not-grandfathered');
     `);
     let viewer = "free";
     const sql = async (strings, ...values) => {
@@ -116,11 +117,16 @@ test("theme enforcement respects plans and preserves grandfathered and unreviewe
       for (const theme of themes.siteThemes) {
         const result = await actions.saveSiteTheme({}, themeForm(theme.id));
         if (allowed.includes(theme.id)) assert.ok(result.success, `${plan}: ${theme.id}`);
-        else assert.match(result.error, /not available/, `${plan}: ${theme.id}`);
+        else assert.match(result.error, /could not be saved/, `${plan}: ${theme.id}`);
       }
     }
-    for (viewer of ["family", "grandfathered", "unreviewed", "legacy"]) {
+    for (viewer of ["family", "grandfathered", "unreviewed", "legacy", "theme-grant"]) {
       assert.ok((await actions.saveSiteTheme({}, themeForm("sunset"))).success, viewer);
+    }
+    viewer = "theme-grant";
+    for (const theme of themes.siteThemes) {
+      assert.ok((await actions.saveSiteTheme({}, themeForm(theme.id))).success, theme.id);
+      assert.equal((await db.query("SELECT site_theme FROM users WHERE id = 'theme-grant'")).rows[0].site_theme, theme.id);
     }
     assert.equal((await db.query("SELECT site_theme FROM users WHERE id = 'free'")).rows[0].site_theme, "classic");
   } finally {
@@ -142,7 +148,7 @@ test("invalid or unauthenticated theme changes cannot write and missing users re
   assert.equal(missing.revalidated.length, 0);
 });
 
-test("appearance presents accessible selections and explains beta and future plan access", () => {
+test("appearance presents preview controls without plan restrictions or lock messaging", () => {
   const Appearance = loadModule("app/my-profile/appearance.tsx", {
     "react/jsx-runtime": jsxRuntime,
     react: React,
@@ -150,18 +156,16 @@ test("appearance presents accessible selections and explains beta and future pla
     "@/lib/site-themes": themes,
   }).default;
   const html = renderToStaticMarkup(React.createElement(Appearance, {
-    selectedTheme: "ocean", availableThemes: themes.siteThemes.map((theme) => theme.id), themeEnforced: false, language: "en",
+    selectedTheme: "ocean", availableThemes: themes.siteThemes.map((theme) => theme.id), language: "en",
   }));
-  assert.match(html, /All themes are available during beta/);
-  assert.match(html, /Available with Legacy Plus/);
-  assert.match(html, /Available with Family Legacy/);
-  assert.doesNotMatch(html, /future theme packs/i);
+  assert.match(html, /Preview a site theme/);
+  assert.doesNotMatch(html, /🔒|After beta|Available with|membership/i);
   for (const theme of themes.siteThemes) {
     assert.ok(html.includes(theme.name));
     assert.ok(!html.includes(theme.colors));
     assert.ok(!html.includes(theme.description));
   }
-  assert.equal((html.match(/>Preview<\/span>/g) ?? []).length, themes.siteThemes.length);
+  assert.equal((html.match(/>Preview<\/button>/g) ?? []).length, themes.siteThemes.length);
   assert.match(html, /Currently selected/);
   assert.equal((html.match(/type="radio"/g) ?? []).length, themes.siteThemes.length);
   assert.equal((html.match(/checked=""/g) ?? []).length, 1);
@@ -170,19 +174,39 @@ test("appearance presents accessible selections and explains beta and future pla
   assert.match(ocean, /checked=""/);
   assert.doesNotMatch(html, /disabled=""/);
   const restricted = renderToStaticMarkup(React.createElement(Appearance, {
-    selectedTheme: "sunset", availableThemes: ["classic"], themeEnforced: true, language: "en",
+    selectedTheme: "sunset", availableThemes: ["classic"], language: "en",
   }));
-  assert.match(restricted, /current theme remains in place/);
+  assert.doesNotMatch(restricted, /membership|Available with|🔒/);
   assert.match(restricted, /<input(?=[^>]*disabled="")(?=[^>]*value="sunset")[^>]*>/);
   assert.match(restricted, /<input(?![^>]*disabled="")(?=[^>]*value="classic")[^>]*>/);
   const spanish = renderToStaticMarkup(React.createElement(Appearance, {
-    selectedTheme: "sunset", availableThemes: ["classic"], themeEnforced: true, language: "es",
+    selectedTheme: "sunset", availableThemes: ["classic"], language: "es",
   }));
   assert.match(spanish, /Apariencia/);
   assert.match(spanish, /Sunset Memories/);
-  assert.match(spanish, /Disponible con Family Legacy y planes superiores/);
+  assert.doesNotMatch(spanish, /Disponible con|🔒/);
   assert.match(spanish, /Guardar tema del sitio/);
   assert.match(spanish, /<input(?=[^>]*disabled="")(?=[^>]*value="sunset")[^>]*>/);
+});
+
+test("theme-only migration grants existing accounts once without granting later accounts", {
+  skip: process.env.THEME_TEST_PGLITE ? false : "Set THEME_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.THEME_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec("CREATE TABLE schema_migrations (version TEXT PRIMARY KEY); CREATE TABLE users (id TEXT PRIMARY KEY); INSERT INTO users VALUES ('existing');");
+    const migration = fs.readFileSync(path.join(root, "db", "migrations", "077_grandfather_theme_access.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec("INSERT INTO users (id) VALUES ('later')");
+    await db.exec(migration);
+    assert.deepEqual((await db.query("SELECT id, theme_access_grandfathered FROM users ORDER BY id")).rows, [
+      { id: "existing", theme_access_grandfathered: true },
+      { id: "later", theme_access_grandfathered: false },
+    ]);
+  } finally {
+    await db.close();
+  }
 });
 
 test("theme action localizes account-specific validation and success", async () => {
@@ -355,6 +379,7 @@ test("saved theme follows the account across sessions without leaking to another
     await db.exec("UPDATE users SET last_activity_at = clock_timestamp() - interval '31 days' WHERE id = 'alice'");
     await auth.createSession("alice");
     assert.equal((await auth.getCurrentUser()).id, "alice");
+    assert.equal((await currentTheme()).props.theme, "lavender");
     assert.ok((await db.query("SELECT last_activity_at FROM users WHERE id = 'alice'")).rows[0].last_activity_at > before);
     token = null;
     assert.equal((await currentTheme()).props.theme, "classic");

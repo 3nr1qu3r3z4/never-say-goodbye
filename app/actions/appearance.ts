@@ -24,7 +24,8 @@ export async function saveSiteTheme(
     ? await sql`
         UPDATE users u SET site_theme = ${theme}, updated_at = ${updatedAt}
         WHERE u.id = ${user.id} AND (
-          u.membership IN ('tier-2', 'tier-3')
+          u.theme_access_grandfathered
+          OR u.membership IN ('tier-2', 'tier-3')
           OR NOT EXISTS (
             SELECT 1 FROM beta_access_reviews r
             WHERE r.user_id = u.id AND r.status = 'not-grandfathered'
