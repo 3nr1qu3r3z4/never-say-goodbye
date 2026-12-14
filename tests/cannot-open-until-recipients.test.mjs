@@ -45,7 +45,10 @@ test("preview access is limited to explicit accounts while public rollout is off
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText;
   const exports = {};
-  const env = { CANNOT_OPEN_UNTIL_PREVIEW_USER_IDS: " founder, recipient, , " };
+  const env = {
+    CANNOT_OPEN_UNTIL_PREVIEW_USER_IDS: " founder, recipient, , ",
+    CANNOT_OPEN_UNTIL_EXISTING_USER_IDS: " existing, , ",
+  };
   vm.runInNewContext(code, { exports, process: { env }, require: (name) => {
     if (name === "server-only") return {};
     if (name === "@/lib/db") return {};
@@ -53,9 +56,14 @@ test("preview access is limited to explicit accounts while public rollout is off
   } });
   assert.equal(exports.cannotOpenUntilEnabled("founder"), true);
   assert.equal(exports.cannotOpenUntilEnabled("recipient"), true);
+  assert.equal(exports.cannotOpenUntilEnabled("existing"), true);
+  assert.equal(exports.cannotOpenUntilPreviewEnabled("existing"), false);
   assert.equal(exports.cannotOpenUntilEnabled("other"), false);
   assert.equal(exports.cannotOpenUntilEnabled(""), false);
   assert.equal(exports.cannotOpenUntilEnabled(), false);
+  env.CANNOT_OPEN_UNTIL_EXISTING_USER_IDS = "";
+  assert.equal(exports.cannotOpenUntilEnabled("existing"), false);
+  assert.equal(exports.cannotOpenUntilEnabled("founder"), true);
   env.CANNOT_OPEN_UNTIL_ENABLED = "true";
   assert.equal(exports.cannotOpenUntilEnabled("other"), true);
 });

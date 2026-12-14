@@ -334,9 +334,12 @@ public rollout remains disabled. Leave `CANNOT_OPEN_UNTIL_ENABLED` unset or
 false until public launch is approved. Set the server-only
 `CANNOT_OPEN_UNTIL_PREVIEW_USER_IDS` to a comma-separated list of exact user IDs
 for approved creators, recipients, and claimants. Only signed-in accounts in
-this list can use the recipient-and-release workflow while public rollout is
-disabled; a selected recipient cannot see the inbox unless their account is
-also listed. Moments are real database records, not a sandbox.
+this list or the separate server-only `CANNOT_OPEN_UNTIL_EXISTING_USER_IDS`
+list can use the recipient-and-release workflow while public rollout is
+disabled. The latter is a fixed, comma-separated cohort of existing account
+IDs; it does not automatically include new accounts. A selected recipient
+cannot see the inbox unless their account is also listed. Moments are real
+database records, not a sandbox.
 
 For local Windows PowerShell testing, first configure the test `DATABASE_URL`
 and private Blob storage as described below, then start a separate dev server:
