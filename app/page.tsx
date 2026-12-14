@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { getRequestLanguage } from "@/lib/request-language";
 import { getTranslations } from "@/lib/translations";
+import LanguageNavigation from "./language-navigation";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { title, motto, preserve, share } = getTranslations(await getRequestLanguage()).homepage;
@@ -105,21 +106,9 @@ async function HomepageContent() {
             {messages.connected}
           </Link>
         </p>
+        <LanguageNavigation language={language} label={getTranslations(language).navigation.language} />
       </section>
 
-      <section className="relative flex min-h-48 items-center justify-center overflow-hidden bg-[#1c283c] px-6 py-10 text-center">
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center text-[clamp(10rem,25vw,17rem)] leading-none font-bold tracking-tight text-white/[0.04]">
-          NSG
-        </span>
-        <div className="relative">
-          <p className="text-sm text-[#cbd5e1]">
-            {messages.connection}.
-          </p>
-          <p className="mt-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#d1aa4b] sm:tracking-[0.24em]">
-            {messages.legacy}
-          </p>
-        </div>
-      </section>
     </main>
   );
 }

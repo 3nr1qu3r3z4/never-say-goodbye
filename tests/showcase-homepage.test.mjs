@@ -40,6 +40,9 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}, allEx
     "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/image": { default: () => null },
     "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/admin": { isFounder: (candidate) => candidate.id === "founder" },
+    "@/lib/successor": { canManageSuccessor: async () => true },
+    "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
     "@/lib/connected-lives-invitations": { getConnectedLivesInvitationFromCookie: async () => null },
     "@/lib/request-language": { getRequestLanguage: async () => "en", getGuestLanguage: async () => "en" },
     "@/lib/translations": { getTranslations: () => loadLocale("en").en },
@@ -58,6 +61,7 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}, allEx
     "@/lib/locales/doe-examples": loadLocale("doe-examples"),
     "@/lib/locales/john-example": loadLocale("john-example"),
     "@/lib/locales/moment-start": loadLocale("moment-start"),
+    "@/lib/locales/moment-editor": loadLocale("moment-editor"),
     "@/lib/locales/metadata": loadLocale("metadata"),
     "./error-language": { ErrorLanguageProvider: ({ children }) => children },
     "./language-navigation": { default: ({ className }) => React.createElement("a", { href: "/", className }, "Never Say Goodbye") },
@@ -104,7 +108,7 @@ test("homepage hero preserves guest actions and removes the signed-in duplicate"
   const renderHero = async (user) => {
     const page = loadPage(["app", "page.tsx"], user);
     const main = await page().props.children.type();
-    return renderSuspendedActions(main.props.children[0]);
+    return renderSuspendedActions(main.props.children);
   };
   const guest = await renderHero(null);
   assert.match(guest, /href="\/signup"[^>]*>Create Your Legacy<\/a>/);
@@ -176,7 +180,7 @@ test("partial routes provide localized sharing metadata", async () => {
   }
 });
 
-test("homepage keeps its hero and adds the separate legacy band", async () => {
+test("homepage keeps its hero while branding moves to the shared footer", async () => {
   const page = loadPage(["app", "page.tsx"]);
   const html = renderToStaticMarkup(await page().props.children.type());
   const mission = html.match(/<p class="([^"]+)">Not quite ready\?<br\/><a href="\/about" class="([^"]+)">Learn why Never Say Goodbye exists\.<\/a><\/p>/);
@@ -189,9 +193,7 @@ test("homepage keeps its hero and adds the separate legacy band", async () => {
   assert.ok(html.indexOf("Not quite ready?") < html.indexOf("Learn How,"));
   assert.doesNotMatch(html, /Explore Legacy Tree™|A Message For The Future|How It Works|Meet Our Moment Makers™|id="features"/);
   assert.ok(html.indexOf("Introducing Family Media™") < html.indexOf("Built for Families."));
-  assert.ok(html.indexOf("Not for Followers.") < html.indexOf("Connection Beyond Goodbye."));
-  assert.equal((html.match(/Connection Beyond Goodbye/g) ?? []).length, 1);
-  assert.match(html, /<\/section><section\b[^>]*>[\s\S]*?aria-hidden="true"[^>]*>NSG<\/span>[\s\S]*?Connection Beyond Goodbye\.[\s\S]*?Where Moments Become Legacy/);
+  assert.doesNotMatch(html, /Connection Beyond Goodbye/);
 });
 
 test("homepage preserves the approved hierarchy in Spanish", async () => {
@@ -201,18 +203,29 @@ test("homepage preserves the approved hierarchy in Spanish", async () => {
   });
   const html = renderToStaticMarkup(await page().props.children.type());
   assert.ok(html.indexOf("Presentamos Family Media™") < html.indexOf("Creado para familias."));
-  assert.ok(html.indexOf("No para seguidores.") < html.indexOf("Conexión más allá de la despedida."));
-  assert.equal((html.match(/Conexión más allá de la despedida/g) ?? []).length, 1);
+  assert.match(html, /No para seguidores\./);
+  assert.doesNotMatch(html, /Conexión más allá de la despedida/);
 });
 
-test("signed-in primary navigation retains My Legacy and Sign Out", async () => {
+test("signed-in navigation provides the requested destinations and one sign out", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"], { id: "viewer" });
   const nav = await navigation().props.children.type();
   const html = await renderSuspendedActions(nav.props.children);
-  assert.equal((html.match(/href="\/dashboard"[^>]*>My Legacy<\/a>/g) ?? []).length, 2);
-  assert.doesNotMatch(html, /href="\/help"/);
-  assert.equal((html.match(/type="submit"[^>]*>Sign Out<\/button>/g) ?? []).length, 2);
+  for (const href of ["/dashboard", "/create-moment", "/legacy-tree", "/family-calendar", "/honored-lives", "/moments-for-us", "/legacy-controls", "/my-profile/successor", "/my-profile", "/my-profile/membership", "/help"]) {
+    assert.ok(html.includes(`href="${href}"`), href);
+  }
+  assert.doesNotMatch(html, /href="\/admin-dashboard"/);
+  assert.equal((html.match(/type="submit"[^>]*>Sign Out<\/button>/g) ?? []).length, 1);
   assert.match(html, /<summary[^>]*>Menu<\/summary>/);
+  const founder = loadPage(["app", "site-navigation.tsx"], { id: "founder" });
+  const founderNav = await founder().props.children.type();
+  assert.match(await renderSuspendedActions(founderNav.props.children), /href="\/admin-dashboard"/);
+  const restricted = loadPage(["app", "site-navigation.tsx"], { id: "viewer" }, {
+    "@/lib/successor": { canManageSuccessor: async () => false },
+    "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
+  });
+  const restrictedNav = await restricted().props.children.type();
+  assert.doesNotMatch(await renderSuspendedActions(restrictedNav.props.children), /href="\/my-profile\/successor"|href="\/moments-for-us"/);
 });
 
 test("primary navigation uses the selected language for its landmark label", async () => {
@@ -225,58 +238,33 @@ test("primary navigation uses the selected language for its landmark label", asy
   const nav = await suspense.props.children.type();
   assert.equal(nav.props["aria-label"], "Navegación principal");
   assert.equal(nav.props.lang, "es");
-  assert.equal(nav.props.children.props.children[0].props.fallback.props.href, "/");
   const guest = await renderSuspendedActions(nav.props.children);
-  assert.match(guest, /Crea tu legado/);
   assert.match(guest, /Iniciar sesión/);
-  assert.match(guest, />Menú<\/summary>/);
+  assert.doesNotMatch(guest, /<summary/);
   const signedIn = loadPage(["app", "site-navigation.tsx"], { id: "viewer" }, {
     "@/lib/request-language": { getRequestLanguage: async () => "es" },
     "@/lib/translations": { getTranslations: () => loadLocale("es").es },
   });
   const signedInNav = await signedIn().props.children.type();
   const actions = await renderSuspendedActions(signedInNav.props.children);
-  assert.match(actions, /Mi Legado/);
+  assert.match(actions, /Panel/);
   assert.match(actions, /Cerrar sesión/);
 });
 
-test("signed-in navigation matches the brand typography on desktop and mobile", async () => {
+test("the approved logo links home on every screen", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"], { id: "viewer" });
   const container = (await navigation().props.children.type()).props.children;
-  const brandClasses = container.props.children[0].props.fallback.props.className.split(" ");
-  const html = await renderSuspendedActions(container);
-  const controls = [...html.matchAll(/<(?:a|button)\b[^>]*class="([^"]+)"[^>]*>(?:My Legacy|Sign Out)<\/(?:a|button)>/g)];
-  assert.equal(controls.length, 4);
-  for (const [, classes] of controls) {
-    for (const typographyClass of ["font-serif", "font-normal", "text-base", "sm:text-lg", "items-center"]) {
-      assert.ok(brandClasses.includes(typographyClass));
-      assert.ok(classes.split(" ").includes(typographyClass));
-    }
-    assert.ok(!classes.split(" ").includes("text-sm"));
-    assert.ok(!classes.split(" ").includes("font-medium"));
-  }
+  const brand = container.props.children[0].type();
+  assert.equal(brand.props.href, "/");
+  assert.equal(brand.props.children.props.src, "/logo.png");
 });
 
-test("guest primary navigation retains desktop and mobile account links", async () => {
+test("guest primary navigation presents only sign in", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"]);
   const container = (await navigation().props.children.type()).props.children;
-  const brandClasses = container.props.children[0].props.fallback.props.className.split(" ");
   const html = await renderSuspendedActions(container);
-  assert.equal((html.match(/href="\/signup"[^>]*>Create Your Legacy<\/a>/g) ?? []).length, 2);
-  assert.equal((html.match(/href="\/login"[^>]*>Sign In<\/a>/g) ?? []).length, 2);
-  assert.doesNotMatch(html, /href="\/help"/);
-  assert.match(html, /<summary[^>]*>Menu<\/summary>/);
-  const controls = [...html.matchAll(/<a\b[^>]*class="([^"]+)"[^>]*>(?:Create Your Legacy|Sign In)<\/a>/g)];
-  assert.equal(controls.length, 4);
-  for (const [, classes] of controls) {
-    for (const typographyClass of ["font-serif", "font-normal", "text-base", "sm:text-lg", "items-center"]) {
-      assert.ok(brandClasses.includes(typographyClass));
-      assert.ok(classes.split(" ").includes(typographyClass));
-    }
-    assert.ok(!classes.split(" ").includes("font-medium"));
-    assert.ok(!classes.split(" ").includes("text-sm"));
-  }
-  assert.match(html, /<summary[^>]*class="[^"]*font-medium[^"]*text-sm[^"]*"[^>]*>Menu<\/summary>/);
+  assert.match(html, /href="\/login"[^>]*>Sign In<\/a>/);
+  assert.doesNotMatch(html, /href="\/signup"|<summary|Sign Out/);
 });
 
 test("mobile menu closes after selection, outside taps, route changes and browser history", () => {
@@ -289,7 +277,8 @@ test("mobile menu closes after selection, outside taps, route changes and browse
   }
   const inside = new Element();
   const outside = new Element();
-  const menu = { open: false, contains: (target) => target === inside };
+  let focused = false;
+  const menu = { open: false, contains: (target) => target === inside, querySelector: () => ({ focus: () => { focused = true; } }) };
   const eventTarget = (prefix) => ({
     addEventListener: (name, handler) => { handlers[`${prefix}:${name}`] = handler; },
     removeEventListener: (name) => { delete handlers[`${prefix}:${name}`]; },
@@ -309,6 +298,10 @@ test("mobile menu closes after selection, outside taps, route changes and browse
   assert.equal(menu.open, true);
   handlers["document:pointerdown"]({ target: outside });
   assert.equal(menu.open, false);
+  menu.open = true;
+  handlers["document:keydown"]({ key: "Escape" });
+  assert.equal(menu.open, false);
+  assert.equal(focused, true);
   menu.open = true;
   element.props.onClick({ target: new Element(true), currentTarget: menu });
   assert.equal(menu.open, false);
@@ -348,7 +341,13 @@ test("the shared layout provides localized footer navigation", async () => {
   const tree = await layout.default({ children: React.createElement("main", null, "Page content") });
   assert.equal(tree.props.lang, "es");
   const footer = tree.props.children.props.children.at(-1);
-  const [suspense, copyright] = footer.props.children;
+  const [band, links] = footer.props.children;
+  const [branding, legacy] = band.props.children[1].props.children;
+  const [suspense, copyright] = links.props.children;
+  assert.match(band.props.className, /bg-\[#1c283c\]/);
+  assert.match(links.props.className, /bg-\[#0f172a\]/);
+  assert.match(renderToStaticMarkup(branding), /Conexión más allá de la despedida/);
+  assert.match(renderToStaticMarkup(legacy), /Donde los momentos se convierten en legado/);
   const fallback = renderToStaticMarkup(suspense.props.fallback);
   const spanish = renderToStaticMarkup(await suspense.props.children.type());
   assert.doesNotMatch(fallback, /Membership|Help|Pricing/);
@@ -1085,7 +1084,7 @@ test("discovery ends with the localized digital media rights and no download lin
     assert.ok(section.includes(closing));
     assert.doesNotMatch(section, /<a\b/);
     assert.ok(html.indexOf('id="features"') < html.indexOf('id="digital-media-rights"'));
-    assert.match(html.slice(html.indexOf(section) + section.length), /^\s*<footer\b[^>]*>[\s\S]*?<a href="\/"[^>]*>Never Say Goodbye<\/a>[\s\S]*?<\/footer>\s*<\/main>$/);
+    assert.match(html.slice(html.indexOf(section) + section.length), /^\s*<\/main>$/);
   }
 });
 
@@ -1179,7 +1178,7 @@ test("Cannot Open Until creation route requires authentication and opens the cor
     "@/lib/auth": { requireUser: async () => ({ id: "viewer" }) },
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: (id) => id === "viewer" },
     "../moment-editor": { default: editor },
-  });
+  }, { process: { env: {} } });
   const element = await authenticatedPage();
   assert.equal(element.type, editor);
   assert.equal(element.props.kind, "cannot-open-until");
@@ -1193,11 +1192,11 @@ test("Cannot Open Until creation route requires authentication and opens the cor
   await assert.rejects(guestPage(), /redirect to login/);
 });
 
-test("showcase footer links the site name to the homepage", async () => {
+test("showcase uses the shared footer rather than a duplicate", async () => {
   const component = loadPage(["app", "profile-preview", "page.tsx"]);
   const result = await component();
   const html = renderToStaticMarkup(result);
-  assert.match(html, /<footer\b[^>]*>[\s\S]*?<a href="\/"[^>]*>Never Say Goodbye<\/a>[\s\S]*?<\/footer>/);
+  assert.doesNotMatch(html, /<footer\b/);
 });
 
 test("the showcase tree link targets John's tree, not the viewer's tree", async () => {
@@ -1277,7 +1276,7 @@ test("Doe examples localize fictional profile copy and sharing metadata", async 
     assert.equal(metadata.twitter.title, metadata.title);
     const html = renderToStaticMarkup(await page.default());
     for (const value of [name, title, date, relative, role, "Momentos compartidos", "Momentos personales",
-      "Marcador de video", "Mantén cerca los recuerdos", "Conexión más allá del adiós"]) {
+      "Marcador de video", "Mantén cerca los recuerdos"]) {
       assert.ok(html.includes(value), `${slug}: ${value}`);
     }
     assert.match(html, /aria-label="Área del retrato/);
@@ -1375,7 +1374,7 @@ test("John's showcase localizes content, dialogs and sharing metadata", async ()
   }, {}, true);
   const html = renderToStaticMarkup(await page.default());
   for (const value of ["Perfil de ejemplo destacado", "El día que te conocí", "Abuela de John",
-    "Cumpleaños de Emma Doe", "18 de noviembre", "Ver los momentos de Mary", "Conexión más allá del adiós"]) {
+    "Cumpleaños de Emma Doe", "18 de noviembre", "Ver los momentos de Mary"]) {
     assert.ok(html.includes(value), value);
   }
   assert.match(html, /data-id="open-on-your-wedding-day">Ábrelo el día de tu boda/);

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { momentBorderClassName } from "@/lib/moment-card-style";
 import { getSql } from "@/lib/db";
@@ -406,12 +405,6 @@ export default async function MyProfilePreviewPage() {
         </section>
       )}
 
-      <footer className="border-t border-[color:var(--nsg-border)]/10 px-6 py-8 text-center">
-        <p className="font-serif text-lg text-white"><Link href="/" className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Never Say Goodbye</Link></p>
-        <p className="mt-4 text-xs tracking-wide text-slate-500">
-          NeverSayGoodbye.life
-        </p>
-      </footer>
     </main>
   );
 }

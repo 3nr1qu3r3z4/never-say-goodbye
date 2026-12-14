@@ -793,11 +793,12 @@ test("shared layout mounts Family Feed only for authenticated users", async () =
     "./account-activity-tracker": { default: () => null },
     "./account-time-zone": { default: () => null },
     "./current-theme": { default: () => null },
+    "./language-navigation": { default: () => null },
     "./error-language": { ErrorLanguageProvider: ({ children }) => children },
     "./global-family-feed": { default: () => React.createElement("button", null, "Family Feed™") },
     "@/lib/auth": { getCurrentUser: async () => user },
     "@/lib/request-language": { getRequestLanguage: async () => "en" },
-    "@/lib/translations": { getTranslations: () => ({ navigation: { footerNavigation: "Footer navigation", pricing: "Pricing", help: "Help" } }) },
+    "@/lib/translations": { getTranslations: () => ({ homepage: { connection: "Connection Beyond Goodbye", legacy: "Where Moments Become Legacy" }, navigation: { footerNavigation: "Footer navigation", pricing: "Pricing", help: "Help", language: "Language" } }) },
     "./globals.css": {},
   }).default;
   const body = (await layout({ children: null })).props.children;

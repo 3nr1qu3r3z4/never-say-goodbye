@@ -150,12 +150,11 @@ export default async function MyProfilePage() {
           <AccountTimeZone language={user.preferredLanguage} />
         </section>
 
-        <footer className="mt-10 text-center">
-          <p className="font-serif text-lg text-white"><Link href="/" className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">Never Say Goodbye</Link></p>
+        <div className="mt-10 text-center">
           <p className="mt-2 text-sm text-slate-500">
             {messages.motto}
           </p>
-        </footer>
+        </div>
       </div>
     </main>
   );
