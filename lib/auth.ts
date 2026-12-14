@@ -28,6 +28,15 @@ function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
+export async function getCurrentSessionHash() {
+  const token = (await cookies()).get(sessionCookieName)?.value;
+  return token ? hashToken(token) : null;
+}
+
+export async function clearCurrentSessionCookie() {
+  (await cookies()).delete(sessionCookieName);
+}
+
 export async function createSession(userId: string) {
   const sql = getSql();
   const token = randomBytes(32).toString("base64url");

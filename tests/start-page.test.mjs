@@ -12,12 +12,12 @@ import ts from "typescript";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-function loadModule(relativePath, dependencies) {
+function loadModule(relativePath, dependencies, env = {}) {
   const source = fs.readFileSync(path.join(root, relativePath), "utf8");
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const exports = {};
   vm.runInNewContext(output, {
-    exports, Date, process: { env: {} },
+    exports, Date, process: { env },
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -49,9 +49,10 @@ test("Legacy Controls offers three distinct destinations and explains the disabl
       "@/lib/request-language": { getRequestLanguage: async () => language },
       "../language-settings": { default: () => null },
       "./save-notice": { default: ({ message }) => React.createElement("p", { role: "status" }, message) },
-    });
+    }, { ACCOUNT_DELETION_ENABLED: "true", ACCOUNT_REMOVAL_RETENTION_ENABLED: "true" });
     const render = async (saved) => renderToStaticMarkup(await pageModule.default({ searchParams: Promise.resolve({ saved }) }));
     const html = await render();
+    assert.doesNotMatch(html, /Delete Account|Danger Zone/);
     const select = html.match(/<select[^>]*name="defaultStartPage"[\s\S]*?<\/select>/)?.[0];
     assert.ok(select);
     assert.match(html, /<label for="default-start-page"[^>]*>Start page<\/label>/);

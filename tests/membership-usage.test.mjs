@@ -11,13 +11,13 @@ import ts from "typescript";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-function loadModule(relativePath, dependencies) {
+function loadModule(relativePath, dependencies, env = {}) {
   const compiled = ts.transpileModule(fs.readFileSync(path.join(root, relativePath), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
-    exports,
+    exports, process: { env },
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -190,6 +190,7 @@ test("stopped checkout removes video purchase and upgrade actions without hiding
 
 test("membership page requires authentication and loads only the signed-in account", async () => {
   let user = { id: "owner", preferredLanguage: "en" };
+  const env = {};
   const calls = [];
   const data = report();
   const pageModule = loadModule("app/my-profile/membership/page.tsx", {
@@ -212,12 +213,14 @@ test("membership page requires authentication and loads only the signed-in accou
     "@/lib/locales/metadata": loadModule("lib/locales/metadata.ts", {}),
     "@/lib/request-language": { getRequestLanguage: async () => user.preferredLanguage },
     "./usage-summary": { default: Usage },
-  });
+    "./account-deletion-controls": { default: ({ language }) => React.createElement("section", { "data-deletion-language": language }, "Delete Account") },
+  }, env);
   const page = pageModule.default;
   const html = renderToStaticMarkup(await page());
   assert.match(html, /Legacy Plus/);
   assert.match(html, /Paid purchases are temporarily unavailable/);
   assert.match(html, /href="\/my-profile\/membership\/content"[^>]*>Manage Content/);
+  assert.doesNotMatch(html, /data-deletion-language/);
   assert.deepEqual(calls, [["entitlements", "owner"], ["usage", "owner"], ["billing", "owner"]]);
   assert.match((await pageModule.generateMetadata()).title, /Membership & Usage/);
   user.preferredLanguage = "es";
@@ -225,9 +228,30 @@ test("membership page requires authentication and loads only the signed-in accou
   assert.match(metadata.title, /Membresía y uso/);
   assert.equal(metadata.openGraph.description, metadata.description);
   assert.equal(metadata.twitter.title, metadata.title);
+  env.ACCOUNT_DELETION_ENABLED = "true";
+  assert.doesNotMatch(renderToStaticMarkup(await page()), /data-deletion-language/);
+  env.ACCOUNT_REMOVAL_RETENTION_ENABLED = "true";
+  const enabled = renderToStaticMarkup(await page());
+  assert.equal((enabled.match(/data-deletion-language="es"/g) ?? []).length, 1);
+  assert.ok(enabled.indexOf("data-deletion-language") > enabled.indexOf("/my-profile/membership/content"));
   user = null;
   await assert.rejects(page(), /Sign in required/);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 9);
+});
+
+test("account deletion is presented as a localized danger zone", () => {
+  const Controls = loadModule("app/my-profile/membership/account-deletion-controls.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    react: React,
+    "@/app/actions/account-deletion": { requestAccountDeletion: async () => ({}) },
+  }).default;
+  const english = renderToStaticMarkup(React.createElement(Controls, { language: "en" }));
+  assert.match(english, /<section[^>]*aria-labelledby="account-deletion-heading"/);
+  assert.match(english, /Danger Zone/);
+  assert.match(english, />Delete Account<\/button>/);
+  const spanish = renderToStaticMarkup(React.createElement(Controls, { language: "es" }));
+  assert.match(spanish, /Zona de peligro/);
+  assert.match(spanish, />Eliminar cuenta<\/button>/);
 });
 
 test("Spanish usage preserves grandfathering and checkout restrictions", () => {

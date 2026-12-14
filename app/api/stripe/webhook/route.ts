@@ -26,6 +26,16 @@ function currentPeriodEnd(subscription: Stripe.Subscription) {
 }
 
 async function applyEvent(event: Stripe.Event) {
+  const eventObject = event.data.object;
+  if ("metadata" in eventObject) {
+    const archivedOrderId = eventObject.metadata?.order_id;
+    if (archivedOrderId && orderIdPattern.test(archivedOrderId)) {
+      const [archived] = await getSql()`
+        SELECT EXISTS (SELECT 1 FROM account_deletion_accounting_records WHERE order_id = ${archivedOrderId}::uuid) AS found
+      ` as { found: boolean }[];
+      if (archived?.found) return "ignored";
+    }
+  }
   const stripe = getStripe();
   let orderId: string | null = null;
   let sessionId: string | null = null;

@@ -22,14 +22,14 @@ export type AccessibleMoment = {
   createdAt: string;
   voiceName: string | null;
   authorName: string;
-  authorId: string;
+  authorId: string | null;
   isAuthor: boolean;
   dateTaken: string | null;
   photoUploadedAt: string | null;
   videoUploadedAt: string | null;
 };
 
-export type AccessibleSharedMoment = AccessibleMoment & { updatedAt: string };
+export type AccessibleSharedMoment = AccessibleMoment & { authorId: string; updatedAt: string };
 
 async function findAccessibleMoments(viewerId: string | null, momentId: string | null, includePhoto: boolean, familyActivity = false, profileAuthorId: string | null = null, ownerOnly = false, searchTerm: string | null = null, discovery = false, limit: number | null = familyActivity || ownerOnly ? 5 : searchTerm !== null ? 30 : null) {
   const sql = getSql();
