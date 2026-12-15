@@ -7,8 +7,8 @@ type HelpMessages = {
   membership: string; support: string; ideas: string; important: string; importantText: string;
   screenshot: string; freeStart: string; paidEnabled: string; paidDisabled: string; beta: string;
   transfer: string; popular: string; freeAvailable: string; paidAvailable: string; purchasesUnavailable: string;
-  compare: string; supportBefore: string; supportAfter: string; supportInstructions: string;
-  forgotBefore: string; forgot: string; forgotAfter: string; ideasIntro: string; ideasBefore: string; ideasAfter: string; closing: string;
+  compare: string; contactSupport: string;
+  forgotBefore: string; forgot: string; forgotAfter: string; ideasIntro: string; closing: string;
 };
 
 export const helpMessages: Record<Language, HelpMessages> = {
@@ -23,11 +23,9 @@ export const helpMessages: Record<Language, HelpMessages> = {
     transfer: "Legacy Forever includes one Lifetime Membership transfer. After the transfer, the recipient cannot transfer that membership again.",
     popular: "⭐ Most Popular", freeAvailable: "Available for new accounts", paidAvailable: "Purchase after sign-in",
     purchasesUnavailable: "Purchases temporarily unavailable", compare: "Compare plans and current features",
-    supportBefore: "For bugs, account problems, or media issues, contact", supportAfter: ".",
-    supportInstructions: "When contacting support, include your email address, device type, a description of the issue, and screenshots if available. Do not send your password.",
+    contactSupport: "Contact & Support",
     forgotBefore: "Forgot your password? Use", forgot: "Forgot Password", forgotAfter: "to request a reset. For other account issues, contact support.",
     ideasIntro: "Many of Never Say Goodbye's best improvements come directly from families using the platform every day.",
-    ideasBefore: "Share ideas for Moments, Connected Lives™, Legacy Tree™, Honored Lives™, Future Moment Makers™, photos, or videos with", ideasAfter: ".",
     closing: "Never Say Goodbye is being built with families, not just for families.",
   },
   es: {
@@ -41,11 +39,9 @@ export const helpMessages: Record<Language, HelpMessages> = {
     transfer: "Legacy Forever incluye una transferencia de membresía vitalicia. Después de la transferencia, el destinatario no puede volver a transferir esa membresía.",
     popular: "⭐ Más popular", freeAvailable: "Disponible para cuentas nuevas", paidAvailable: "Compra después de iniciar sesión",
     purchasesUnavailable: "Compras no disponibles temporalmente", compare: "Comparar planes y funciones actuales",
-    supportBefore: "Para errores, problemas de cuenta o archivos multimedia, contacta a", supportAfter: ".",
-    supportInstructions: "Al contactar con asistencia, incluye tu correo electrónico, tipo de dispositivo, una descripción del problema y capturas de pantalla si están disponibles. No envíes tu contraseña.",
+    contactSupport: "Contacto y asistencia",
     forgotBefore: "¿Olvidaste tu contraseña? Usa", forgot: "Olvidé mi contraseña", forgotAfter: "para solicitar un restablecimiento. Para otros problemas de cuenta, contacta con asistencia.",
     ideasIntro: "Muchas de las mejores mejoras de Never Say Goodbye provienen directamente de las familias que usan la plataforma cada día.",
-    ideasBefore: "Comparte ideas sobre momentos, Connected Lives™, Legacy Tree™, Honored Lives™, Future Moment Makers™, fotos o videos con", ideasAfter: ".",
     closing: "Never Say Goodbye se está creando con las familias, no solo para las familias.",
   },
 };

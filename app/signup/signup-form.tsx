@@ -10,6 +10,7 @@ import type { Language } from "@/lib/language";
 import { signupMessages } from "@/lib/locales/signup";
 import { authMessages } from "@/lib/locales/auth";
 import { connectedLivesInvitationMessages } from "@/lib/locales/connected-lives-invitation";
+import { getTranslations } from "@/lib/translations";
 
 const inputClassName =
   "min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
@@ -22,6 +23,7 @@ const displayOptions = [
 
 export default function SignupForm({ checkoutEnabled, language, invitationEmail }: { checkoutEnabled: boolean; language: Language; invitationEmail?: string }) {
   const messages = signupMessages[language];
+  const navigation = getTranslations(language).navigation;
   const errors = authMessages[language].errors;
   const invitationMessages = connectedLivesInvitationMessages[language];
   const [formState, formAction, isPending] = useActionState(signupAction, {});
@@ -483,6 +485,10 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
                 />
                 <span>{messages.terms}</span>
               </label>
+              <div className="flex flex-wrap gap-x-6 pl-7 text-sm">
+                <Link href="/terms" className="inline-flex min-h-11 items-center text-[color:var(--nsg-accent-light)] underline underline-offset-4">{navigation.terms}</Link>
+                <Link href="/privacy" className="inline-flex min-h-11 items-center text-[color:var(--nsg-accent-light)] underline underline-offset-4">{navigation.privacy}</Link>
+              </div>
               <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-300">
                 <input
                   type="checkbox"

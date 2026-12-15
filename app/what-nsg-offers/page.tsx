@@ -269,6 +269,10 @@ async function OffersContent() {
           <div className="mt-12 text-center font-serif text-xl leading-8 text-white">
             {messages.digitalRights.closing.map((line) => <p key={line}>{line}</p>)}
           </div>
+          <div className="mt-6 flex flex-wrap justify-center gap-x-6 text-sm text-[color:var(--nsg-accent-light)]">
+            <Link href="/privacy" className="inline-flex min-h-11 items-center underline underline-offset-4">{messages.digitalRights.privacyLink}</Link>
+            <Link href="/terms" className="inline-flex min-h-11 items-center underline underline-offset-4">{messages.digitalRights.termsLink}</Link>
+          </div>
         </div>
       </section>
 

@@ -50,11 +50,6 @@ export const aboutMessages: Record<Language, AboutMessages> = {
         "They are the moments shared between people who matter to one another.",
         "Every person should have control over how their story is preserved, remembered, and shared.",
       ] },
-      { title: "Privacy & Ownership", paragraphs: [
-        "Your memories belong to you.",
-        "You control what is shared, who may view it, and how it is preserved.",
-        "Never Say Goodbye is built around choice, ownership, and respect for personal stories.",
-      ] },
       { title: "Looking Ahead", paragraphs: [
         "We will continue building thoughtfully.",
         "Every feature should strengthen connections, preserve memories, and help families remain connected across generations.",
@@ -105,11 +100,6 @@ export const aboutMessages: Record<Language, AboutMessages> = {
         "Los momentos más valiosos rara vez son los que ve el mundo.",
         "Son los momentos compartidos entre personas que se importan mutuamente.",
         "Cada persona debe poder decidir cómo se conserva, recuerda y comparte su historia.",
-      ] },
-      { title: "Privacidad y propiedad", paragraphs: [
-        "Tus recuerdos te pertenecen.",
-        "Tú decides qué se comparte, quién puede verlo y cómo se conserva.",
-        "Never Say Goodbye se basa en la elección, la propiedad y el respeto por las historias personales.",
       ] },
       { title: "Mirando al futuro", paragraphs: [
         "Seguiremos construyendo con cuidado.",
