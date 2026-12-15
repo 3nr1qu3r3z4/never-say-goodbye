@@ -93,15 +93,14 @@ async function HelpContent() {
 
           <section id="support" aria-labelledby="support-heading" className={sectionClassName}>
             <h2 id="support-heading" className="font-serif text-2xl text-white">{messages.support}</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-400">{messages.supportBefore} <a className={linkClassName} href="mailto:NeverSayGoodbye.life@yahoo.com">NeverSayGoodbye.life@yahoo.com</a>{messages.supportAfter}</p>
-            <p className="mt-3 text-sm leading-6 text-slate-400">{messages.supportInstructions}</p>
+            <Link href="/contact-support" className={`mt-3 ${linkClassName}`}>{messages.contactSupport} <span aria-hidden="true" className="ml-2">→</span></Link>
             <p className="mt-3 text-sm leading-6 text-slate-400">{messages.forgotBefore} <Link href="/forgot-password" className={linkClassName}>{messages.forgot}</Link> {messages.forgotAfter}</p>
           </section>
 
           <section id="ideas" aria-labelledby="ideas-heading" className={sectionClassName}>
             <h2 id="ideas-heading" className="font-serif text-2xl text-white">{messages.ideas}</h2>
             <p className="mt-3 text-sm leading-6 text-slate-400">{messages.ideasIntro}</p>
-            <p className="mt-3 text-sm leading-6 text-slate-400">{messages.ideasBefore} <a className={linkClassName} href="mailto:NeverSayGoodbye.life@yahoo.com">NeverSayGoodbye.life@yahoo.com</a>{messages.ideasAfter}</p>
+            <Link href="/contact-support" className={`mt-3 ${linkClassName}`}>{messages.contactSupport} <span aria-hidden="true" className="ml-2">→</span></Link>
             <p className="mt-4 font-serif text-lg text-slate-200">{messages.closing}</p>
           </section>
         </div>
