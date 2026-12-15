@@ -380,6 +380,7 @@ test("moment menu confirms deletion and hides management actions from non-author
   let refreshed = 0;
   let calls = 0;
   let fail = true;
+  const muted = [];
   const refs = [
     { current: menu },
     { current: { focus() {} } },
@@ -405,7 +406,7 @@ test("moment menu confirms deletion and hides management actions from non-author
       assert.equal(id, "moment");
       return fail ? { error: "Could not delete" } : { success: true };
     } },
-    "@/app/actions/moments-for-us": { muteMomentAuthor: async () => ({ success: true }) },
+    "@/app/actions/moments-for-us": { muteMomentAuthor: async (...args) => { muted.push(args); return { success: true }; } },
   }).default;
   function find(node, predicate) {
     if (!node || typeof node !== "object") return undefined;
@@ -444,6 +445,17 @@ test("moment menu confirms deletion and hides management actions from non-author
   assert.equal(find(visitorTree, (node) => node.type === "a" && node.props.children === "Edit Moment"), undefined);
   assert.equal(find(visitorTree, (node) => node.type === "button" && node.props.children === "Delete Moment"), undefined);
   assert.equal(find(visitorTree, (node) => node.type === "dialog"), undefined);
+  refIndex = 0;
+  states.length = 0;
+  const muteTree = Menu({ momentId: "moment", title: "Story", isAuthor: false, language: "en", allowMute: true });
+  assert.ok(find(muteTree, (node) => node.props?.children === "Mute content from this person"));
+  for (const [label, duration] of [["1 day", "day"], ["1 week", "week"], ["1 month", "month"], ["Indefinitely", "indefinite"]]) {
+    const option = find(muteTree, (node) => node.type === "button" && node.props.children === label);
+    assert.ok(option, label);
+    option.props.onClick();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(muted.at(-1), ["moment", duration, "moment"]);
+  }
   refIndex = 0;
   states.length = 0;
   const spanishVisitor = Menu({ momentId: "moment", title: "Story", isAuthor: false, language: "es" });
@@ -1014,7 +1026,24 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.equal(familyFeed[0].photoData, null);
     assert.equal(familyFeed[1].hasVideo, true);
     assert.equal((await access.getRecentFamilyActivity("accepted"))[0].hasMessage, true);
-    const discoveryFor = async (viewer) => Array.from(await access.getMomentsForUs(viewer), (moment) => moment.id).sort();
+    const scrapbook = loadModule("lib/moments-for-us.ts", {
+      "server-only": {}, "@/lib/db": { getSql: () => sql },
+    });
+    const feedPage = loadModule("app/moments-for-us/page.tsx", {
+      "react/jsx-runtime": jsxRuntime,
+      "next/navigation": { notFound() { throw new Error("not found"); } },
+      "@/lib/auth": { requireUser: async () => ({ id: feedViewer, preferredLanguage: "en" }) },
+      "@/lib/moment-access": access,
+      "@/lib/moments-for-us": scrapbook,
+      "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
+      "@/lib/request-language": { getRequestLanguage: async () => "en" },
+      "./scrapbook": { default: () => null },
+    });
+    let feedViewer;
+    const discoveryFor = async (viewer) => {
+      feedViewer = viewer;
+      return Array.from((await feedPage.default()).props.moments, (moment) => moment.id).sort();
+    };
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
     assert.equal((await access.getMomentsForUs("accepted", "connections"))[0].audioRevision, "connection-audio");
     await db.exec(`
@@ -1027,7 +1056,7 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.deepEqual(await discoveryFor("outsider"), []);
     assert.deepEqual(await discoveryFor("author"), ["connections", "family", "public"]);
     await db.exec("INSERT INTO moments_for_us_mutes (viewer_user_id, author_user_id, expires_at) VALUES ('accepted', 'author', NULL)");
-    assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    assert.deepEqual(await discoveryFor("accepted"), []);
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM moments_for_us_mutes WHERE viewer_user_id = 'accepted' AND author_user_id = 'author'")).rows[0].count, 1);
     assert.deepEqual(await discoveryFor("relative"), ["family", "public"]);
     assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
@@ -1051,25 +1080,34 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.ok((await muteActions.muteMomentAuthor("connections", "invalid")).error);
     assert.ok((await muteActions.muteMomentAuthor("private", "day")).error);
     assert.equal((await muteActions.muteMomentAuthor("connections", "week")).success, true);
-    assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    assert.equal((await muteActions.muteMomentAuthor("connections", "day")).success, true);
+    assert.deepEqual(await discoveryFor("accepted"), []);
     assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
+    assert.equal((await db.query("SELECT status FROM connected_lives WHERE id = 'accepted'")).rows[0].status, "accepted");
+    assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM legacy_tree_members WHERE tree_id = 'shared-tree'")).rows[0].count, 2);
+    assert.equal((await db.query("SELECT user_id FROM moments WHERE id = 'private'")).rows[0].user_id, "author");
     actingUser = { id: "relative", preferredLanguage: "en" };
     assert.ok((await muteActions.unmuteMomentAuthor("author")).error);
-    assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    assert.deepEqual(await discoveryFor("accepted"), []);
     actingUser = { id: "accepted", preferredLanguage: "en" };
     assert.equal((await muteActions.unmuteMomentAuthor("author")).success, true);
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
-    for (const [duration, seconds] of [["day", 86400], ["week", 604800], ["indefinite", null]]) {
+    for (const [duration, seconds] of [["day", 86400], ["week", 604800], ["month", "month"], ["indefinite", null]]) {
       assert.equal((await muteActions.muteMomentAuthor("connections", duration)).success, true);
       const [mute] = (await db.query(`SELECT expires_at,
         EXTRACT(EPOCH FROM (expires_at - CURRENT_TIMESTAMP)) AS remaining
         FROM moments_for_us_mutes WHERE viewer_user_id = 'accepted' AND author_user_id = 'author'`)).rows;
       if (seconds === null) {
         assert.equal(mute.expires_at, null);
+      } else if (seconds === "month") {
+        const [difference] = (await db.query(`SELECT ABS(EXTRACT(EPOCH FROM
+          (expires_at - (CURRENT_TIMESTAMP + INTERVAL '1 month')))) AS seconds
+          FROM moments_for_us_mutes WHERE viewer_user_id = 'accepted' AND author_user_id = 'author'`)).rows;
+        assert.ok(Number(difference.seconds) < 10, duration);
       } else {
         assert.ok(Number(mute.remaining) > seconds - 10 && Number(mute.remaining) <= seconds + 10, duration);
       }
-      assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+      assert.deepEqual(await discoveryFor("accepted"), []);
       assert.deepEqual(await discoveryFor("relative"), ["family", "public"]);
       assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
       assert.equal((await muteActions.unmuteMomentAuthor("author")).success, true);
