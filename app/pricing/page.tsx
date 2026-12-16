@@ -25,7 +25,9 @@ export default async function PricingPage() {
   const prices = signupMessages[language];
   const isForeverMember = user?.membership === "legacy-forever";
   const checkoutEnabled = isCheckoutEnabled();
-  const showPurchasePrompts = checkoutEnabled && (!user ||
+  const previewPurchases = !checkoutEnabled && process.env.VERCEL_ENV === "preview" &&
+    process.env.MEMBERSHIP_PURCHASE_UI_PREVIEW === "true";
+  const showPurchasePrompts = (checkoutEnabled || previewPurchases) && (!user ||
     (!isForeverMember && (await getEntitlements(user.id)).betaAccess === "not-grandfathered"));
   return (
     <main lang={language} className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-12 text-slate-100 sm:px-8 sm:py-16">
@@ -57,12 +59,17 @@ export default async function PricingPage() {
                 <Link href={user ? "/my-profile/membership" : "/signup"} className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-[color:var(--nsg-accent)] px-5 text-center text-sm font-semibold text-[color:var(--nsg-background)] hover:bg-[color:var(--nsg-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
                   {user ? messages.viewUsage : messages.createFree}
                 </Link>
-              ) : !showPurchasePrompts ? null : user && isBillingProductKey(plan.id) ? (
-                <CheckoutButton product={plan.id} label={messages.choosePlan(plan.name)} language={language} />
-              ) : (
-                <Link href="/login" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full border border-[color:var(--nsg-border)]/20 px-5 text-center text-sm font-semibold text-slate-200 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
-                  {messages.signIn}
-                </Link>
+              ) : !showPurchasePrompts ? null : (
+                <div className="mt-auto">
+                  {user && isBillingProductKey(plan.id) ? (
+                    <CheckoutButton product={plan.id} label={messages.choosePlan(plan.name)} language={language} />
+                  ) : (
+                    <Link href="/login" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full border border-[color:var(--nsg-border)]/20 px-5 text-center text-sm font-semibold text-slate-200 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
+                      {messages.signIn}
+                    </Link>
+                  )}
+                  {previewPurchases && <p className="mt-2 text-xs text-slate-300">{messages.previewCheckoutUnavailable}</p>}
+                </div>
               )}
             </section>
           ))}
@@ -76,7 +83,10 @@ export default async function PricingPage() {
           </ul>
           {showPurchasePrompts && user?.membership === "free" && <CheckoutButton product="more-moments-free" label={messages.purchaseVideos(moreMomentsOffers.free.videos)} language={language} />}
           {showPurchasePrompts && user?.membership === "legacy-plus" && <CheckoutButton product="more-moments-legacy-plus" label={messages.purchaseVideos(moreMomentsOffers["legacy-plus"].videos)} language={language} />}
-          {checkoutEnabled && !user && <Link href="/signup" className="mt-5 inline-flex min-h-11 items-center font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">{messages.createPurchase}</Link>}
+          {showPurchasePrompts && !user && <Link href="/signup" className="mt-5 inline-flex min-h-11 items-center font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">{messages.createPurchase}</Link>}
+          {previewPurchases && showPurchasePrompts && (!user || user.membership === "free" || user.membership === "legacy-plus") && (
+            <p className="mt-2 text-xs text-slate-300">{messages.previewCheckoutUnavailable}</p>
+          )}
           <p className="mt-3">{messages.capacity} {checkoutEnabled ? messages.available : prices.unavailable + "."}</p>
         </section>
         <section aria-labelledby="membership-information-heading" className="mx-auto mt-12 max-w-4xl rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-6 sm:p-8">

@@ -504,7 +504,10 @@ Configure these server-only variables separately for Preview and Production:
 
 Checkout is disabled unless `STRIPE_CHECKOUT_ENABLED=true`. To stop new
 checkouts, set it to `false` and deploy that configuration. Purchase controls
-and availability messaging follow the same setting. Then verify every
+and availability messaging follow the same setting. For visual review only,
+`MEMBERSHIP_PURCHASE_UI_PREVIEW=true` shows eligible purchase controls when
+`VERCEL_ENV=preview`, labeled as unavailable; it does not enable checkout.
+Then verify every
 serving deployment rejects checkout. This does not disable webhook processing
 or cancellation. It does not expire Checkout sessions already issued by Stripe:
 inventory and expire open sessions separately, account for in-flight payments,
