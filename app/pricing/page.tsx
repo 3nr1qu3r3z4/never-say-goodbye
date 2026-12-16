@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
+import { getEntitlements } from "@/lib/entitlements";
 import { CheckoutButton } from "@/app/billing/billing-buttons";
 import { isBillingProductKey } from "@/lib/billing-catalog";
 import { membershipPlans, membershipPrice, moreMomentsOffers } from "@/lib/membership-plans";
@@ -24,13 +25,15 @@ export default async function PricingPage() {
   const prices = signupMessages[language];
   const isForeverMember = user?.membership === "legacy-forever";
   const checkoutEnabled = isCheckoutEnabled();
+  const showPurchasePrompts = checkoutEnabled && (!user ||
+    (!isForeverMember && (await getEntitlements(user.id)).betaAccess === "not-grandfathered"));
   return (
     <main lang={language} className="min-h-screen bg-[color:var(--nsg-background)] px-5 py-12 text-slate-100 sm:px-8 sm:py-16">
       <div className="mx-auto max-w-7xl">
         <header className="mx-auto max-w-3xl text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--nsg-accent)]">{messages.eyebrow}</p>
           <h1 className="mt-4 font-serif text-4xl text-white sm:text-5xl">{messages.heading}</h1>
-          <p className="mt-4 leading-7 text-slate-300">{isForeverMember || !checkoutEnabled ? messages.explore : messages.choose}</p>
+          <p className="mt-4 leading-7 text-slate-300">{showPurchasePrompts ? messages.choose : messages.explore}</p>
         </header>
         <div id="membership-plans" className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
           {membershipPlans.map((plan) => (
@@ -54,7 +57,7 @@ export default async function PricingPage() {
                 <Link href={user ? "/my-profile/membership" : "/signup"} className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-[color:var(--nsg-accent)] px-5 text-center text-sm font-semibold text-[color:var(--nsg-background)] hover:bg-[color:var(--nsg-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
                   {user ? messages.viewUsage : messages.createFree}
                 </Link>
-              ) : isForeverMember || !checkoutEnabled ? null : user && isBillingProductKey(plan.id) ? (
+              ) : !showPurchasePrompts ? null : user && isBillingProductKey(plan.id) ? (
                 <CheckoutButton product={plan.id} label={messages.choosePlan(plan.name)} language={language} />
               ) : (
                 <Link href="/login" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full border border-[color:var(--nsg-border)]/20 px-5 text-center text-sm font-semibold text-slate-200 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
@@ -84,18 +87,18 @@ export default async function PricingPage() {
             </section>
             <section aria-labelledby="over-limit-heading">
               <h3 id="over-limit-heading" className="font-serif text-2xl text-white">{messages.overLimit}</h3>
-              <p className="mt-3">{messages.preserved}{!isForeverMember && checkoutEnabled && ` ${messages.upgrade}`}</p>
+              <p className="mt-3">{messages.preserved}{showPurchasePrompts && ` ${messages.upgrade}`}</p>
               <p className="mt-2">{messages.neverDelete}</p>
             </section>
             <section id="more-moments" aria-labelledby="more-moments-heading">
               <h3 id="more-moments-heading" className="font-serif text-2xl text-white">More Moments™</h3>
-              {!isForeverMember && checkoutEnabled && <p className="mt-3">{messages.extraPrompt}</p>}
+              {showPurchasePrompts && <p className="mt-3">{messages.extraPrompt}</p>}
               <ul className="mt-3 space-y-2">
                 <li>Free Legacy™: +{moreMomentsOffers.free.videos} {messages.videos} · ${(moreMomentsOffers.free.priceCents / 100).toFixed(2)} {messages.oneTime}</li>
                 <li>Legacy Plus™: +{moreMomentsOffers["legacy-plus"].videos} {messages.videos} · ${(moreMomentsOffers["legacy-plus"].priceCents / 100).toFixed(2)} {messages.oneTime}</li>
               </ul>
-              {checkoutEnabled && user?.membership === "free" && <CheckoutButton product="more-moments-free" label={messages.purchaseVideos(moreMomentsOffers.free.videos)} language={language} />}
-              {checkoutEnabled && user?.membership === "legacy-plus" && <CheckoutButton product="more-moments-legacy-plus" label={messages.purchaseVideos(moreMomentsOffers["legacy-plus"].videos)} language={language} />}
+              {showPurchasePrompts && user?.membership === "free" && <CheckoutButton product="more-moments-free" label={messages.purchaseVideos(moreMomentsOffers.free.videos)} language={language} />}
+              {showPurchasePrompts && user?.membership === "legacy-plus" && <CheckoutButton product="more-moments-legacy-plus" label={messages.purchaseVideos(moreMomentsOffers["legacy-plus"].videos)} language={language} />}
               {checkoutEnabled && !user && <Link href="/signup" className="mt-5 inline-flex min-h-11 items-center font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">{messages.createPurchase}</Link>}
               <p className="mt-3">{messages.capacity} {checkoutEnabled ? messages.available : prices.unavailable + "."}</p>
             </section>

@@ -43,6 +43,7 @@ const Options = loadModule("app/more-moments-options.tsx", {
 }).default;
 const UsageComponent = loadModule("app/my-profile/membership/usage-summary.tsx", {
   "react/jsx-runtime": jsxRuntime,
+  "next/link": { default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children) },
   "@/lib/membership-plans": plans,
   "@/lib/locales/membership": membershipMessages,
   "@/app/more-moments-options": { default: Options },
@@ -74,6 +75,37 @@ function card(html, label) {
   const next = html.indexOf("<h3", start + 1);
   return html.slice(start, next === -1 ? html.length : next);
 }
+
+test("eligible members can reach pricing from their membership section", () => {
+  for (const plan of ["free", "legacy-plus", "family-legacy"]) {
+    const data = report();
+    data.plan = plan;
+    for (const checkoutEnabled of [false, true]) {
+      const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: plan, themes: [], checkoutEnabled }));
+      const membership = html.slice(html.indexOf('aria-labelledby="membership-heading"'), html.indexOf('aria-labelledby="usage-heading"'));
+      assert.match(membership, /href="\/pricing"[^>]*>Upgrade Membership<\/a>/);
+    }
+  }
+  const data = report();
+  data.plan = "free";
+  const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Free Legacy", themes: [], language: "es" }));
+  assert.match(html, /href="\/pricing"[^>]*>Mejorar membresía<\/a>/);
+});
+
+test("protected, unresolved, and Legacy Forever accounts do not receive the new upgrade action", () => {
+  for (const [plan, betaAccess] of [
+    ["legacy-forever", "not-grandfathered"],
+    ["free", "grandfathered"],
+    ["free", "unreviewed"],
+    [null, "not-grandfathered"],
+  ]) {
+    const data = report(betaAccess);
+    data.plan = plan;
+    const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Legacy membership", themes: [], checkoutEnabled: true }));
+    assert.doesNotMatch(html, /href="\/pricing"[^>]*>Upgrade Membership<\/a>/);
+    assert.doesNotMatch(html, /Upgrade to|data-product=/);
+  }
+});
 
 test("usage indicators apply the exact 80% and 95% thresholds without implying enforcement", () => {
   const data = report();
@@ -262,7 +294,7 @@ test("Spanish usage preserves grandfathering and checkout restrictions", () => {
   }));
   assert.match(html, /Acceso beta adquirido/);
   assert.match(html, /Sin límite basado en el plan/);
-  assert.match(html, /Las compras de pago no están disponibles temporalmente/);
+  assert.doesNotMatch(html, /Las compras de pago no están disponibles temporalmente/);
   assert.match(html, /Momentos de audio/);
   assert.doesNotMatch(html, /Audio Moments/);
   assert.doesNotMatch(html, /role="progressbar"|data-product=/);

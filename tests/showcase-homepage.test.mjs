@@ -40,6 +40,7 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}, allEx
     "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/image": { default: () => null },
     "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/entitlements": { getEntitlements: async () => ({ betaAccess: "not-grandfathered" }) },
     "@/lib/admin": { isFounder: (candidate) => candidate.id === "founder" },
     "@/lib/successor": { canManageSuccessor: async () => true },
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
@@ -538,6 +539,22 @@ test("Legacy Forever members see plan information without purchase or upgrade pr
   const guest = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"])());
   assert.match(guest, /Sign in to purchase/);
   assert.match(guest, /Create a Free Account/);
+});
+
+test("grandfathered and unreviewed accounts see pricing without purchase prompts", async () => {
+  for (const betaAccess of ["grandfathered", "unreviewed"]) {
+    let requestedUserId;
+    const page = loadPage(["app", "pricing", "page.tsx"], { id: "viewer", membership: "free" }, {
+      "@/lib/entitlements": { getEntitlements: async (id) => {
+        requestedUserId = id;
+        return { betaAccess };
+      } },
+    });
+    const html = renderToStaticMarkup(await page());
+    assert.equal(requestedUserId, "viewer");
+    assert.match(html, /Legacy Plus/);
+    assert.doesNotMatch(html, /data-product=|Sign in to purchase|Choose the plan|upgrade|Need room/i);
+  }
 });
 
 test("Spanish pricing preserves limits and suppresses purchase prompts for Forever accounts", async () => {
