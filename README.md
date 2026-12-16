@@ -292,12 +292,12 @@ Current enforcement status:
   on the owner. Drafts and uploads remain unrestricted. Existing content is
   not hidden. Family-only validation applies to new Shared Moments, not
   previously published or restored content.
-- Theme selection is staged behind `MEMBERSHIP_THEME_ENFORCEMENT_ENABLED=true`.
-  Grandfathered, unreviewed, and legacy tier accounts retain their current
-  quota, audience, and theme access. New accounts created while any of these
-  flags is enabled are enrolled in plan enforcement; existing accounts are not
-  automatically reviewed or mapped. Cannot Open Until additionally requires
-  its existing account allowlist.
+- Theme selection follows plan access for standard accounts. Grandfathered,
+  historical unreviewed, legacy tier, and theme-grandfathered accounts retain
+  their protected theme access. New public signups are recorded as
+  `not-grandfathered`; existing unreviewed accounts are not automatically
+  reviewed or mapped. Quota and audience enforcement still use their respective
+  flags. Cannot Open Until additionally requires its existing account allowlist.
 - Legacy Forever successor assignment requires a Lifetime ownership record.
   The founder-only manual workflow and atomic grant are staged behind
   `MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED=true`, disabled by default; see

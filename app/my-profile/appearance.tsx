@@ -54,10 +54,10 @@ export default function Appearance({ selectedTheme, availableThemes, language }:
                   <span aria-hidden="true" className="h-6 w-6 rounded-full bg-[color:var(--nsg-background)] ring-1 ring-white/40" />
                   <span aria-hidden="true" className="h-6 w-6 rounded-full bg-[color:var(--nsg-accent)]" />
                   <span aria-hidden="true" className="h-6 w-6 rounded-full bg-[color:var(--nsg-neutral)]" />
-                  <button type="button" disabled={!availableThemes.includes(theme.id)} onClick={() => previewTheme(theme.id)} aria-label={`${messages.preview}: ${messages.names[theme.id]}`} className="rounded-full bg-[color:var(--nsg-accent)] px-3 py-1 text-xs font-semibold text-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)] disabled:opacity-60">{messages.preview}</button>
+                  <button type="button" onClick={() => previewTheme(theme.id)} aria-label={`${messages.preview}: ${messages.names[theme.id]}`} className="rounded-full bg-[color:var(--nsg-accent)] px-3 py-1 text-xs font-semibold text-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">{messages.preview}</button>
                 </div>
                 <span className="mt-3 text-xs text-slate-300">
-                  {selection === theme.id ? messages.selected : messages.select}
+                  {!availableThemes.includes(theme.id) ? messages.previewOnly : selection === theme.id ? messages.selected : messages.select}
                 </span>
               </div>
             ))}

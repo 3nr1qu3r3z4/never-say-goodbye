@@ -2,7 +2,7 @@ import type { Language } from "@/lib/language";
 
 type MembershipMessages = {
   myProfile: string; legacyMembership: string; manage: string; eyebrow: string; heading: string; intro: string;
-  yourMembership: string; currentPlan: string; grandfathered: string; themes: string; billing: string; upgradeMembership: string; viewPricing: string;
+  yourMembership: string; currentPlan: string; grandfathered: string; themes: string; freeThemes: string; billing: string; upgradeMembership: string; upgradeDescription: string; viewPricing: string;
   pastDue: string; monthly: string; periodEnds: (date: string) => string;
   usage: string; betaLimits: string; enforced: string; betaReference: string;
   photos: string; stories: string; audio: string; publicVideos: string; nonPublicVideos: string;
@@ -17,7 +17,9 @@ export const membershipMessages: Record<Language, MembershipMessages> = {
     myProfile: "My Profile", legacyMembership: "Legacy membership", manage: "Manage Content", eyebrow: "Your membership",
     heading: "Membership & Usage", intro: "A simple look at the stories and moments you're preserving.",
     yourMembership: "Your Membership", currentPlan: "Current Plan", grandfathered: "Grandfathered Beta Access", themes: "Theme Access",
+    freeThemes: "Classic NSG Theme is included with your Free Legacy membership. Explore additional themes with Legacy Plus and Family Legacy memberships.",
     billing: "Membership billing", upgradeMembership: "Upgrade Membership", viewPricing: "View Memberships & Pricing", pastDue: "Payment requires attention.", monthly: "Monthly subscription",
+    upgradeDescription: "More memories. More features. See what each membership includes.",
     periodEnds: (date) => ` · Current period ends ${date}`, usage: "Usage Summary",
     betaLimits: "Your beta access has no plan-based limits. Plan references are shown for comparison.",
     enforced: "Published content counts toward plan allowances. Drafts do not count.",
@@ -33,7 +35,9 @@ export const membershipMessages: Record<Language, MembershipMessages> = {
     myProfile: "Mi perfil", legacyMembership: "Membresía Legacy", manage: "Administrar contenido", eyebrow: "Tu membresía",
     heading: "Membresía y uso", intro: "Un resumen de las historias y los momentos que estás conservando.",
     yourMembership: "Tu membresía", currentPlan: "Plan actual", grandfathered: "Acceso beta adquirido", themes: "Acceso a temas",
+    freeThemes: "El tema Classic NSG está incluido en tu membresía Free Legacy. Explora más temas con las membresías Legacy Plus y Family Legacy.",
     billing: "Facturación de la membresía", upgradeMembership: "Mejorar membresía", viewPricing: "Ver planes y precios de membresía", pastDue: "El pago requiere atención.", monthly: "Suscripción mensual",
+    upgradeDescription: "Más recuerdos. Más funciones. Descubre qué incluye cada membresía.",
     periodEnds: (date) => ` · El período actual termina el ${date}`, usage: "Resumen de uso",
     betaLimits: "Tu acceso beta no tiene límites basados en el plan. Se muestran las referencias del plan para comparar.",
     enforced: "El contenido publicado cuenta para los límites del plan. Los borradores no cuentan.",

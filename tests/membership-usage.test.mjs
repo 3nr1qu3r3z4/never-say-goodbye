@@ -74,6 +74,15 @@ test("eligible members can reach pricing from their membership section", () => {
   assert.match(html, /href="\/pricing"[^>]*>Mejorar membresía<\/a>/);
 });
 
+test("standard Free members see included theme and neutral upgrade copy", () => {
+  const data = report();
+  data.plan = "free";
+  const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Free Legacy", themes: ["Classic NSG"] }));
+  assert.match(html, /Classic NSG Theme is included/);
+  assert.match(html, /More memories\. More features\./);
+  assert.doesNotMatch(html, /Ocean Breeze|Purchase \+/);
+});
+
 test("protected and unreviewed accounts can view pricing without an upgrade prompt", () => {
   for (const [plan, betaAccess] of [
     ["legacy-forever", "not-grandfathered"],
