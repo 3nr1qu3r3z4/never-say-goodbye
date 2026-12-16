@@ -42,12 +42,12 @@ async function InitializeAccountTimeZone() {
   return user && !user.timeZone ? <AccountTimeZone initialize language={user.preferredLanguage} /> : null;
 }
 
-function FooterLinks({ messages, language, isGuest }: { messages: Translation["navigation"]; language: Language; isGuest: boolean }) {
+function FooterLinks({ messages, language }: { messages: Translation["navigation"]; language: Language }) {
   return (
     <nav lang={language} aria-label={messages.footerNavigation} className="flex flex-wrap justify-center gap-x-6">
       {([
         ["/about", messages.about],
-        ...(isGuest ? [["/pricing", messages.pricing] as const] : []),
+        ["/pricing", messages.pricing],
         ["/privacy", messages.privacy],
         ["/terms", messages.terms],
         ["/contact-support", messages.contactSupport],
@@ -61,8 +61,8 @@ function FooterLinks({ messages, language, isGuest }: { messages: Translation["n
 }
 
 async function LocalizedFooter() {
-  const [language, user] = await Promise.all([getRequestLanguage(), getCurrentUser()]);
-  return <FooterLinks messages={getTranslations(language).navigation} language={language} isGuest={!user} />;
+  const language = await getRequestLanguage();
+  return <FooterLinks messages={getTranslations(language).navigation} language={language} />;
 }
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

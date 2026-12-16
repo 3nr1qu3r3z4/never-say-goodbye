@@ -196,6 +196,11 @@ use Stripe-hosted Checkout. Existing grandfathered beta access is preserved;
 plan quota and theme enforcement remain disabled by default, and existing
 per-file upload limits still apply.
 
+The footer links to pricing for guests and signed-in users. Membership & Usage
+links eligible members to pricing with an upgrade action and provides a neutral
+pricing link for protected or unreviewed accounts. Purchase prompts remain
+suppressed for protected and unreviewed accounts.
+
 The pricing, membership usage, and quota checks use the same approved photo,
 story, audio, video, and Future Moment Maker policy limits. Quota enforcement
 remains controlled by its rollout flag; grandfathered, unreviewed, and legacy

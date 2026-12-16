@@ -69,6 +69,8 @@ export default function MembershipUsage({ report, planName, themes, subscription
 }) {
   const grandfathered = report.betaAccess === "grandfathered";
   const messages = membershipMessages[language];
+  const canUpgrade = report.betaAccess === "not-grandfathered" &&
+    (report.plan === "free" || report.plan === "legacy-plus" || report.plan === "family-legacy");
   return (
     <>
       <header className="mt-10 sm:mt-14">
@@ -90,10 +92,13 @@ export default function MembershipUsage({ report, planName, themes, subscription
             <dd className="mt-2 text-sm leading-6 text-slate-200">{themes.join(" · ")}</dd>
           </div>
         </dl>
-        {report.betaAccess === "not-grandfathered" &&
-          (report.plan === "free" || report.plan === "legacy-plus" || report.plan === "family-legacy") && (
+        {canUpgrade ? (
           <Link href="/pricing" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-[color:var(--nsg-accent)] px-5 text-center text-sm font-semibold text-[color:var(--nsg-background)] hover:bg-[color:var(--nsg-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
             {messages.upgradeMembership}
+          </Link>
+        ) : (
+          <Link href="/pricing" className="mt-6 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
+            {messages.viewPricing}
           </Link>
         )}
         {subscription && (
