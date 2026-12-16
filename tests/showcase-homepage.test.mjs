@@ -269,11 +269,12 @@ test("guest primary navigation provides pricing and sign in", async () => {
   assert.doesNotMatch(html, /href="\/signup"|<summary|Sign Out/);
 });
 
-test("the public footer links to localized pricing without adding a protected-account prompt", async () => {
+test("the footer links to localized pricing for guests and signed-in users", async () => {
   for (const [user, language, label] of [
     [null, "en", "Memberships &amp; Pricing"],
     [null, "es", "Planes y precios de membresía"],
-    [{ id: "viewer" }, "en", null],
+    [{ id: "viewer" }, "en", "Memberships &amp; Pricing"],
+    [{ id: "viewer" }, "es", "Planes y precios de membresía"],
   ]) {
     const layout = loadPage(["app", "layout.tsx"], user, {
       "next/font/google": { Geist: () => ({ variable: "sans" }), Geist_Mono: () => ({ variable: "mono" }) },
@@ -292,8 +293,8 @@ test("the public footer links to localized pricing without adding a protected-ac
     const suspense = footer.props.children[1].props.children[0];
     const links = await suspense.props.children.type();
     const html = renderToStaticMarkup(links);
-    if (label) assert.match(html, new RegExp(`href="/pricing"[^>]*>${label}</a>`));
-    else assert.doesNotMatch(html, /href="\/pricing"/);
+    assert.match(html, new RegExp(`href="/pricing"[^>]*>${label}</a>`));
+    assert.doesNotMatch(html, /Upgrade|Mejorar|data-product=/);
   }
 });
 

@@ -74,7 +74,7 @@ test("eligible members can reach pricing from their membership section", () => {
   assert.match(html, /href="\/pricing"[^>]*>Mejorar membresía<\/a>/);
 });
 
-test("protected, unresolved, and Legacy Forever accounts do not receive the new upgrade action", () => {
+test("protected and unreviewed accounts can view pricing without an upgrade prompt", () => {
   for (const [plan, betaAccess] of [
     ["legacy-forever", "not-grandfathered"],
     ["free", "grandfathered"],
@@ -83,9 +83,11 @@ test("protected, unresolved, and Legacy Forever accounts do not receive the new 
   ]) {
     const data = report(betaAccess);
     data.plan = plan;
-    const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Legacy membership", themes: [] }));
-    assert.doesNotMatch(html, /href="\/pricing"[^>]*>Upgrade Membership<\/a>/);
-    assert.doesNotMatch(html, /Upgrade to|data-product=/);
+    for (const [language, label] of [["en", "View Memberships &amp; Pricing"], ["es", "Ver planes y precios de membresía"]]) {
+      const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Legacy membership", themes: [], language }));
+      assert.match(html, new RegExp(`href="/pricing"[^>]*>${label}</a>`));
+      assert.doesNotMatch(html, /Upgrade Membership|Mejorar membresía|Upgrade to|data-product=/);
+    }
   }
 });
 
