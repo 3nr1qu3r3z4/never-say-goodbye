@@ -7,13 +7,13 @@ import { verifySecret } from "@/lib/password";
 import { isLanguage } from "@/lib/language";
 import { getGuestLanguage } from "@/lib/request-language";
 import { signupVerificationMessages } from "@/lib/locales/signup-verification";
-import { hashVerificationToken, newVerificationToken, sendSignupVerification, verificationRateLimit } from "@/lib/signup-verification";
+import { hashVerificationToken, newVerificationToken, sendSignupVerification, signResendCursor, validResendCursor, verificationRateLimit } from "@/lib/signup-verification";
 import { linkConnectedLivesInvitationToUser } from "@/lib/connected-lives-invitations";
 import { attributeSignup } from "@/lib/site-analytics";
 
-export type SignupVerificationState = { error?: string; message?: string; success?: boolean };
+export type SignupVerificationState = { error?: string; message?: string; success?: boolean; cursor?: string; cursorSignature?: string };
 
-export async function resendSignupVerification(_state: SignupVerificationState, form: FormData): Promise<SignupVerificationState> {
+export async function resendSignupVerification(previousState: SignupVerificationState, form: FormData): Promise<SignupVerificationState> {
   const m = signupVerificationMessages[await getGuestLanguage()];
   const rawEmail = form.get("email");
   const password = form.get("password");
@@ -22,21 +22,29 @@ export async function resendSignupVerification(_state: SignupVerificationState, 
     return { error: m.invalidCredentials };
   }
   try {
-    if (!await verificationRateLimit("ip") || !await verificationRateLimit("email", email)) return { error: m.throttled };
+    const cursor = validResendCursor(email, password, previousState.cursor, previousState.cursorSignature) ? previousState.cursor : "";
+    const continuation = cursor ? { cursor, cursorSignature: previousState.cursorSignature } : {};
+    if (!await verificationRateLimit("ip") || !await verificationRateLimit("email", email)) return { ...continuation, error: m.throttled };
     const sql = getSql();
     const candidates = await sql`
       SELECT id, password_hash AS "passwordHash", details->>'preferredLanguage' AS language
-      FROM pending_signups WHERE email = ${email} AND expires_at > clock_timestamp()
-      ORDER BY created_at DESC LIMIT 10
+      FROM pending_signups WHERE email = ${email} AND expires_at > clock_timestamp() AND id > ${cursor}
+      ORDER BY id LIMIT 21
     ` as { id: string; passwordHash: string; language: string }[];
     let match: typeof candidates[number] | undefined;
-    for (const candidate of candidates) {
+    for (const candidate of candidates.slice(0, 20)) {
       if (await verifySecret(password, candidate.passwordHash)) {
         match = candidate;
         break;
       }
     }
-    if (!match) return { message: m.resent };
+    if (!match) {
+      if (candidates.length > 20) {
+        const nextCursor = candidates[19].id;
+        return { cursor: nextCursor, cursorSignature: signResendCursor(email, password, nextCursor), message: m.continueSearch };
+      }
+      return { message: m.resent };
+    }
     if (!isLanguage(match.language)) throw new Error("Invalid pending registration language.");
     const verification = newVerificationToken();
     const updated = await sql`

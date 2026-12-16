@@ -15,7 +15,7 @@ function loadModule(relative, dependencies = {}, env = {}) {
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const exports = {};
   vm.runInNewContext(code, {
-    exports, process: { env }, Date, console, Response,
+    exports, process: { env }, Date, console, Response, Buffer,
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
@@ -134,13 +134,42 @@ test("signup verification gates activation, handles resend and protects existing
     assert.ok(changed.email_verified_at);
     assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM sessions WHERE token_hash = 'old-session'")).rows[0].n, 0);
 
+    await db.query(`INSERT INTO pending_signups (id, email, username, password_hash, details, token_hash, token_expires_at)
+      SELECT lpad(i::text, 8, '0') || '-0000-4000-8000-000000000000', 'many@example.test', 'many' || i,
+        'hash:other-password', '{"preferredLanguage":"en"}'::jsonb, 'many-token-' || i, clock_timestamp() + interval '1 day'
+      FROM generate_series(1, 25) AS i`);
+    await db.query(`INSERT INTO pending_signups (id, email, username, password_hash, details, token_hash, token_expires_at)
+      VALUES ('ffffffff-ffff-4fff-8fff-ffffffffffff', 'many@example.test', 'many-target',
+        'hash:target-password', '{"preferredLanguage":"en"}'::jsonb, 'target-old-token', clock_timestamp() + interval '1 day')`);
+    const many = new FormData(); many.set("email", "many@example.test"); many.set("password", "target-password");
+    const before = sent.length;
+    const page = await verification.resendSignupVerification({}, many);
+    assert.ok(page.cursor);
+    assert.equal(sent.length, before);
+    const throttled = await verification.resendSignupVerification(page, many);
+    assert.equal(throttled.error, locale.signupVerificationMessages.es.throttled);
+    assert.equal(throttled.cursor, page.cursor);
+    await db.query("UPDATE signup_verification_limits SET last_attempt_at = clock_timestamp() - interval '2 minutes'");
+    const result = await verification.resendSignupVerification(throttled, many);
+    assert.ok(result.message);
+    assert.equal(result.cursor, undefined);
+    assert.equal(sent.length, before + 1);
+    assert.equal(sent.at(-1).to, "many@example.test");
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM pending_signups WHERE email = 'many@example.test' AND token_hash <> 'target-old-token' AND username = 'many-target'")).rows[0].n, 1);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM pending_signups WHERE email = 'many@example.test' AND username <> 'many-target' AND token_hash = 'many-token-' || substring(username from 5)")).rows[0].n, 25);
+    assert.equal(verifier.validResendCursor("many@example.test", "different-password", page.cursor, page.cursorSignature), false);
+    assert.equal(verifier.validResendCursor("other@example.test", "target-password", page.cursor, page.cursorSignature), false);
+
     registration.set("email", "other@example.test"); registration.set("username", "other");
     deliveryFails = true;
     const failed = await signup.signupAction({}, registration);
     assert.equal(failed.verificationPending, true);
     assert.equal(failed.deliveryFailed, true);
     assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM users WHERE email = 'other@example.test'")).rows[0].n, 0);
-    await db.query("UPDATE pending_signups SET expires_at = clock_timestamp() - interval '1 second' WHERE email = 'other@example.test'");
+    await db.query("UPDATE pending_signups SET created_at = clock_timestamp() - interval '7 days 1 second', expires_at = clock_timestamp() - interval '1 second' WHERE email = 'other@example.test'");
+    await db.query(`INSERT INTO signup_verification_limits (key_hash, last_attempt_at) VALUES
+      ('cleanup-old', clock_timestamp() - interval '25 hours'),
+      ('cleanup-recent', clock_timestamp() - interval '1 hour')`);
     const expired = await db.query("SELECT COUNT(*)::int AS n FROM pending_signups WHERE email = 'other@example.test' AND expires_at > clock_timestamp()");
     assert.equal(expired.rows[0].n, 0);
     const cleanup = loadModule("app/api/cron/pending-signups/route.ts", {
@@ -152,6 +181,10 @@ test("signup verification gates activation, handles resend and protects existing
       headers: { authorization: "Bearer cleanup-secret" },
     }))).status, 204);
     assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM pending_signups WHERE email = 'other@example.test'")).rows[0].n, 0);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM pending_signups WHERE email = 'many@example.test'")).rows[0].n, 26);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM users WHERE id = 'existing'")).rows[0].n, 1);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM signup_verification_limits WHERE key_hash = 'cleanup-old'")).rows[0].n, 0);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM signup_verification_limits WHERE key_hash = 'cleanup-recent'")).rows[0].n, 1);
   } finally {
     await db.close();
   }

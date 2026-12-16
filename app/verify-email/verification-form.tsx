@@ -22,7 +22,7 @@ function ResendForm({ language }: { language: Language }) {
     <PasswordInput id="resend-signup-password" name="password" visibilityLabel={m.password} showLabel={m.showPassword} hideLabel={m.hidePassword} autoComplete="current-password" minLength={8} maxLength={128} required className={inputClass} onInvalid={(event) => event.currentTarget.setCustomValidity(validation.passwordLength)} onInput={(event) => event.currentTarget.setCustomValidity("")} />
     {state.error && <p role="alert" className="text-sm text-rose-300">{state.error}</p>}
     {state.message && <p role="status" className="text-sm text-slate-300">{state.message}</p>}
-    <button className={buttonClass} disabled={pending}>{pending ? m.resending : m.resend}</button>
+    <button className={buttonClass} disabled={pending}>{pending ? m.resending : state.cursor ? m.continueSearchButton : m.resend}</button>
     <p className="text-sm text-slate-400">{m.expiredRegistration} <Link href="/signup" className="underline">{m.signup}</Link></p>
   </form>;
 }

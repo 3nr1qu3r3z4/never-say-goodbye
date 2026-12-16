@@ -1212,7 +1212,9 @@ New registrations at `/signup` require the emailed verification link and the
 password chosen during signup before activation. Links expire after 24 hours
 or at the end of the seven-day pending-registration window, whichever is
 earlier. A pending registrant can request another link at `/verify-email`;
-expired pending registrations are released immediately and removed by the
+if many registrations share an address, the form may ask them to continue the
+search after the one-minute resend cooldown.
+Expired pending registrations are released immediately and removed by the
 hourly `/api/cron/pending-signups` job. Existing accounts retain access without
 being marked verified. Configure `RESEND_API_KEY`, `EMAIL_FROM` (or
 `RECOVERY_FROM_EMAIL`), `APP_URL`, and `CRON_SECRET` in each deployment before

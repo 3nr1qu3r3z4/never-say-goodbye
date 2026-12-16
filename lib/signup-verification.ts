@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { headers } from "next/headers";
 import { getSql } from "@/lib/db";
 import { getEmailConfig, sendEmail } from "@/lib/email";
@@ -14,6 +14,18 @@ export function newVerificationToken() {
 
 export function hashVerificationToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
+}
+
+export function signResendCursor(email: string, password: string, cursor: string) {
+  return createHmac("sha256", getEmailConfig().apiKey)
+    .update(JSON.stringify(["signup-resend", email, password, cursor]))
+    .digest("hex");
+}
+
+export function validResendCursor(email: string, password: string, cursor: unknown, signature: unknown): cursor is string {
+  if (typeof cursor !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(cursor)
+    || typeof signature !== "string" || !/^[0-9a-f]{64}$/.test(signature)) return false;
+  return timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(signResendCursor(email, password, cursor), "hex"));
 }
 
 export async function verificationRateLimit(scope: "email" | "ip" | "verify", value?: string) {
