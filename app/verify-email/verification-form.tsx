@@ -6,6 +6,7 @@ import { activateSignup, resendSignupVerification } from "@/app/actions/signup-v
 import RecoveryShell from "@/app/account-recovery/recovery-shell";
 import PasswordInput from "@/app/password-input";
 import { signupVerificationMessages } from "@/lib/locales/signup-verification";
+import { recoveryMessages } from "@/lib/locales/recovery";
 import type { Language } from "@/lib/language";
 
 const inputClass = "mt-2 min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white";
@@ -13,11 +14,12 @@ const buttonClass = "min-h-12 w-full rounded-full bg-[color:var(--nsg-accent)] p
 
 function ResendForm({ language }: { language: Language }) {
   const m = signupVerificationMessages[language];
+  const validation = recoveryMessages[language];
   const [state, action, pending] = useActionState(resendSignupVerification, {});
   return <form action={action} className="mt-6 space-y-4">
-    <label className="block text-sm">{m.email}<input className={inputClass} name="email" type="email" autoComplete="email" required maxLength={254} /></label>
+    <label className="block text-sm">{m.email}<input className={inputClass} name="email" type="email" autoComplete="email" required maxLength={254} onInvalid={(event) => event.currentTarget.setCustomValidity(validation.emailInvalid)} onInput={(event) => event.currentTarget.setCustomValidity("")} /></label>
     <label htmlFor="resend-signup-password" className="block text-sm">{m.password}</label>
-    <PasswordInput id="resend-signup-password" name="password" visibilityLabel={m.password} showLabel={m.showPassword} hideLabel={m.hidePassword} autoComplete="current-password" minLength={8} maxLength={128} required className={inputClass} />
+    <PasswordInput id="resend-signup-password" name="password" visibilityLabel={m.password} showLabel={m.showPassword} hideLabel={m.hidePassword} autoComplete="current-password" minLength={8} maxLength={128} required className={inputClass} onInvalid={(event) => event.currentTarget.setCustomValidity(validation.passwordLength)} onInput={(event) => event.currentTarget.setCustomValidity("")} />
     {state.error && <p role="alert" className="text-sm text-rose-300">{state.error}</p>}
     {state.message && <p role="status" className="text-sm text-slate-300">{state.message}</p>}
     <button className={buttonClass} disabled={pending}>{pending ? m.resending : m.resend}</button>
@@ -34,6 +36,7 @@ export function PendingVerification({ language, deliveryFailed }: { language: La
 
 export default function VerificationForm({ language }: { language: Language }) {
   const m = signupVerificationMessages[language];
+  const validation = recoveryMessages[language];
   const [state, action, pending] = useActionState(activateSignup, {});
   const [token, setToken] = useState<string | null>(null);
   const read = useRef(false);
@@ -55,7 +58,7 @@ export default function VerificationForm({ language }: { language: Language }) {
       {token && <form action={action} className="mt-6 space-y-4">
         <input type="hidden" name="token" value={token} />
         <label htmlFor="verify-signup-password" className="block text-sm">{m.password}</label>
-        <PasswordInput id="verify-signup-password" name="password" visibilityLabel={m.password} showLabel={m.showPassword} hideLabel={m.hidePassword} autoComplete="current-password" minLength={8} maxLength={128} required className={inputClass} />
+        <PasswordInput id="verify-signup-password" name="password" visibilityLabel={m.password} showLabel={m.showPassword} hideLabel={m.hidePassword} autoComplete="current-password" minLength={8} maxLength={128} required className={inputClass} onInvalid={(event) => event.currentTarget.setCustomValidity(validation.passwordLength)} onInput={(event) => event.currentTarget.setCustomValidity("")} />
         <button className={buttonClass} disabled={pending}>{pending ? m.confirming : m.confirm}</button>
       </form>}
       {state.error && <p role="alert" className="mt-4 text-sm text-rose-300">{state.error}</p>}

@@ -245,6 +245,45 @@ test("recovery email browser validation follows the selected language and clears
   }
 });
 
+test("signup verification browser validation follows the selected language", () => {
+  const recoveryMessages = loadModule("lib/locales/recovery.ts");
+  const signupMessages = loadModule("lib/locales/signup-verification.ts");
+  for (const [language, emailMessage, passwordMessage] of [
+    ["en", "Enter a valid email address.", "Your password must be between 8 and 128 characters."],
+    ["es", "Introduce una dirección de correo electrónico válida.", "Tu contraseña debe tener entre 8 y 128 caracteres."],
+  ]) {
+    for (const token of ["", "token"]) {
+      const verification = loadModule("app/verify-email/verification-form.tsx", {
+        react: { ...React, useActionState: () => [{}, () => {}, false], useEffect: () => {}, useRef: () => ({ current: null }), useState: () => [token, () => {}] },
+        "react/jsx-runtime": jsxRuntime,
+        "next/link": { default: () => null },
+        "@/app/actions/signup-verification": {},
+        "@/app/account-recovery/recovery-shell": { default: () => null },
+        "@/app/password-input": { default: () => null },
+        "@/lib/locales/recovery": recoveryMessages,
+        "@/lib/locales/signup-verification": signupMessages,
+      }).default;
+      const fields = [];
+      function visit(node) {
+        if (!React.isValidElement(node)) return;
+        if (typeof node.type === "function" && node.type.name === "ResendForm") return visit(node.type(node.props));
+        if (node.props.onInvalid) fields.push(node);
+        React.Children.forEach(node.props.children, visit);
+      }
+      visit(verification({ language }));
+      assert.equal(fields.length, token ? 3 : 2);
+      for (const field of fields) {
+        let validationMessage;
+        const event = { currentTarget: { setCustomValidity: (value) => { validationMessage = value; } } };
+        field.props.onInvalid(event);
+        assert.equal(validationMessage, field.props.name === "email" ? emailMessage : passwordMessage);
+        field.props.onInput(event);
+        assert.equal(validationMessage, "");
+      }
+    }
+  }
+});
+
 test("reset password browser validation follows the selected language for both fields", () => {
   const reset = loadModule("app/reset-password/reset-form.tsx", {
     react: { ...React, useActionState: () => [{}, () => {}, false], useEffect: () => {},
