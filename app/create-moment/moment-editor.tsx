@@ -30,7 +30,6 @@ import { beginMomentAudioUpload, completeMomentAudioUpload } from "@/lib/moment-
 import { getMomentAudioFormat, MAX_MOMENT_AUDIO_BYTES } from "@/lib/moment-audio";
 import { formatTimeCapsuleInstant, timeCapsuleDelayMinutes, type DelayUnit } from "@/lib/time-capsule-schedule";
 import { translateMomentEditorTemplate, translateMomentEditorText } from "@/lib/locales/moment-editor";
-import MoreMomentsOptions from "@/app/more-moments-options";
 import InactivitySelection from "./inactivity-selection";
 import { inactivityProtectionCopy } from "@/lib/locales/inactivity-release";
 import type { MembershipPlan } from "@/lib/membership-plans";
@@ -153,7 +152,6 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, inactiv
   const [previewNow, setPreviewNow] = useState<number | null>(null);
   const [sendFeedback, setSendFeedback] = useState<"sent" | "awaiting-claim" | "failed" | "uncertain" | null>(null);
   const [videoLimitPlan, setVideoLimitPlan] = useState<MembershipPlan["id"] | null>(null);
-  const [videoCheckoutEnabled, setVideoCheckoutEnabled] = useState(false);
   const editorVisible = useRef(false);
   const resetAfterSend = useRef(false);
   const momentConfig = config[kind];
@@ -377,7 +375,6 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, inactiv
         const reservation = await beginMomentVideoUpload(file.name, file.size);
         if ("error" in reservation) throw new Error(reservation.error);
         setVideoLimitPlan(reservation.videoLimitPlan);
-        setVideoCheckoutEnabled(reservation.checkoutEnabled);
         await upload(reservation.pathname, file, {
           access: "private",
           handleUploadUrl: "/api/moment-video-upload",
@@ -751,7 +748,11 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, inactiv
                     <div role="alert" className="mt-3 rounded-xl border border-[color:var(--nsg-accent)]/30 bg-white/[0.03] p-4 text-sm leading-6 text-slate-300">
                       <p className="mb-3 font-semibold text-white">{t("You’ve reached your video limit.")}</p>
                       <p className="mb-3">{t("You can still save this video as a draft, but publishing another video exceeds your current allowance.")}</p>
-                      <MoreMomentsOptions plan={videoLimitPlan} checkoutEnabled={videoCheckoutEnabled} language={language} />
+                      {videoLimitPlan !== "legacy-forever" && (
+                        <Link href="/pricing" className="inline-flex min-h-11 items-center font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">
+                          {t("Upgrade Membership")}
+                        </Link>
+                      )}
                     </div>
                   )}
                   {option.value === "video" && isVideoUploading && (

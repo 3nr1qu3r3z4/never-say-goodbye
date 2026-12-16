@@ -37,9 +37,9 @@ export default async function PricingPage() {
         </header>
         <div id="membership-plans" className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
           {membershipPlans.map((plan) => (
-            <section key={plan.id} className={`flex min-w-0 flex-col rounded-3xl border bg-white/[0.03] p-6 ${plan.mostPopular ? "border-[color:var(--nsg-accent)]/70 shadow-lg shadow-[color:var(--nsg-accent)]/10" : "border-[color:var(--nsg-border)]/10"}`}>
+            <section key={plan.id} className={`flex min-w-0 flex-col rounded-3xl border bg-white/[0.03] p-6 ${plan.mostPopular && (!user || showPurchasePrompts) ? "border-[color:var(--nsg-accent)]/70 shadow-lg shadow-[color:var(--nsg-accent)]/10" : "border-[color:var(--nsg-border)]/10"}`}>
               <div className="flex flex-wrap gap-2">
-                {plan.mostPopular && <span className="rounded-full bg-[color:var(--nsg-accent)]/20 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">{messages.popular}</span>}
+                {plan.mostPopular && (!user || showPurchasePrompts) && <span className="rounded-full bg-[color:var(--nsg-accent)]/20 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">{messages.popular}</span>}
                 {!plan.available && plan.billing === "free" && <span className="rounded-full border border-[color:var(--nsg-border)]/15 px-3 py-1 text-xs font-semibold text-slate-300">{messages.comingSoon}</span>}
               </div>
               <h2 className="mt-4 font-serif text-2xl text-white">{plan.name}</h2>
@@ -67,6 +67,18 @@ export default async function PricingPage() {
             </section>
           ))}
         </div>
+        <section id="more-moments" aria-labelledby="more-moments-heading" className="mx-auto mt-8 max-w-4xl rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-6 text-sm leading-6 text-slate-300 sm:p-8">
+          <h2 id="more-moments-heading" className="font-serif text-2xl text-white">More Moments™</h2>
+          {showPurchasePrompts && <p className="mt-3">{messages.extraPrompt}</p>}
+          <ul className="mt-3 space-y-2">
+            <li>Free Legacy™: +{moreMomentsOffers.free.videos} {messages.videos} · ${(moreMomentsOffers.free.priceCents / 100).toFixed(2)} {messages.oneTime}</li>
+            <li>Legacy Plus™: +{moreMomentsOffers["legacy-plus"].videos} {messages.videos} · ${(moreMomentsOffers["legacy-plus"].priceCents / 100).toFixed(2)} {messages.oneTime}</li>
+          </ul>
+          {showPurchasePrompts && user?.membership === "free" && <CheckoutButton product="more-moments-free" label={messages.purchaseVideos(moreMomentsOffers.free.videos)} language={language} />}
+          {showPurchasePrompts && user?.membership === "legacy-plus" && <CheckoutButton product="more-moments-legacy-plus" label={messages.purchaseVideos(moreMomentsOffers["legacy-plus"].videos)} language={language} />}
+          {checkoutEnabled && !user && <Link href="/signup" className="mt-5 inline-flex min-h-11 items-center font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">{messages.createPurchase}</Link>}
+          <p className="mt-3">{messages.capacity} {checkoutEnabled ? messages.available : prices.unavailable + "."}</p>
+        </section>
         <section aria-labelledby="membership-information-heading" className="mx-auto mt-12 max-w-4xl rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-6 sm:p-8">
           <h2 id="membership-information-heading" className="font-serif text-3xl text-white">{messages.information}</h2>
           <p className="mt-3 text-sm leading-6 text-slate-400">{messages.billing}</p>
@@ -89,18 +101,6 @@ export default async function PricingPage() {
               <h3 id="over-limit-heading" className="font-serif text-2xl text-white">{messages.overLimit}</h3>
               <p className="mt-3">{messages.preserved}{showPurchasePrompts && ` ${messages.upgrade}`}</p>
               <p className="mt-2">{messages.neverDelete}</p>
-            </section>
-            <section id="more-moments" aria-labelledby="more-moments-heading">
-              <h3 id="more-moments-heading" className="font-serif text-2xl text-white">More Moments™</h3>
-              {showPurchasePrompts && <p className="mt-3">{messages.extraPrompt}</p>}
-              <ul className="mt-3 space-y-2">
-                <li>Free Legacy™: +{moreMomentsOffers.free.videos} {messages.videos} · ${(moreMomentsOffers.free.priceCents / 100).toFixed(2)} {messages.oneTime}</li>
-                <li>Legacy Plus™: +{moreMomentsOffers["legacy-plus"].videos} {messages.videos} · ${(moreMomentsOffers["legacy-plus"].priceCents / 100).toFixed(2)} {messages.oneTime}</li>
-              </ul>
-              {showPurchasePrompts && user?.membership === "free" && <CheckoutButton product="more-moments-free" label={messages.purchaseVideos(moreMomentsOffers.free.videos)} language={language} />}
-              {showPurchasePrompts && user?.membership === "legacy-plus" && <CheckoutButton product="more-moments-legacy-plus" label={messages.purchaseVideos(moreMomentsOffers["legacy-plus"].videos)} language={language} />}
-              {checkoutEnabled && !user && <Link href="/signup" className="mt-5 inline-flex min-h-11 items-center font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">{messages.createPurchase}</Link>}
-              <p className="mt-3">{messages.capacity} {checkoutEnabled ? messages.available : prices.unavailable + "."}</p>
             </section>
             <section aria-labelledby="promise-heading">
               <h3 id="promise-heading" className="font-serif text-2xl text-white">{messages.promise}</h3>

@@ -15,7 +15,7 @@ type PricingMessages = {
 
 export const pricingMessages: Record<Language, PricingMessages> = {
   en: {
-    eyebrow: "A legacy for every family", heading: "Membership Plans & Pricing", explore: "Explore membership plans and benefits.",
+    eyebrow: "A legacy for every family", heading: "Memberships & Pricing", explore: "Explore membership plans and benefits.",
     choose: "Choose the plan that feels right for your story.",
     popular: "⭐ Most Popular", comingSoon: "Coming Soon", viewUsage: "View Membership & Usage", createFree: "Create a Free Account",
     choosePlan: (name) => `Choose ${name}`, signIn: "Sign in to purchase", information: "Membership Information",

@@ -26,21 +26,7 @@ function loadModule(relativePath, dependencies, env = {}) {
   return exports;
 }
 
-const plans = loadModule("lib/membership-plans.ts", {});
 const membershipMessages = loadModule("lib/locales/membership.ts", {});
-const signupMessages = loadModule("lib/locales/signup.ts", {});
-const CheckoutButton = ({ product, label }) => React.createElement("button", { "data-product": product }, label);
-const Options = loadModule("app/more-moments-options.tsx", {
-  "react/jsx-runtime": jsxRuntime,
-  "@/lib/membership-plans": plans,
-  "@/lib/locales/membership": membershipMessages,
-  "@/lib/locales/signup": signupMessages,
-  "@/app/billing/billing-buttons": { CheckoutButton },
-  "@/lib/billing-catalog": { isBillingProductKey: (value) => [
-    "legacy-plus", "family-legacy", "legacy-forever",
-    "more-moments-free", "more-moments-legacy-plus",
-  ].includes(value) },
-}).default;
 const UsageComponent = loadModule("app/my-profile/membership/usage-summary.tsx", {
   "react/jsx-runtime": jsxRuntime,
   "next/link": { default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children) },
@@ -172,23 +158,6 @@ test("usage displays the resolved plan limits", () => {
   }
 });
 
-test("video options offer the approved live More Moments and membership purchases", () => {
-  for (const [plan, offer, upgrade, addOnKey, upgradeKey] of [
-    ["free", /\+10 Additional Videos · \$2\.99 One-Time/, /Upgrade to Legacy Plus™[\s\S]*50 Total Videos · \$4\.99\/month/, "more-moments-free", "legacy-plus"],
-    ["legacy-plus", /\+25 Additional Videos · \$4\.99 One-Time/, /Upgrade to Family Legacy™[\s\S]*250 Total Videos · \$7\.99\/month/, "more-moments-legacy-plus", "family-legacy"],
-  ]) {
-    const html = renderToStaticMarkup(React.createElement(Options, { plan, checkoutEnabled: true, language: "en" }));
-    assert.match(html, offer);
-    assert.match(html, upgrade);
-    assert.match(html, new RegExp(`data-product="${addOnKey}"`));
-    assert.match(html, new RegExp(`data-product="${upgradeKey}"`));
-    assert.doesNotMatch(html, /Coming Soon|not available yet/);
-  }
-  const familyHtml = renderToStaticMarkup(React.createElement(Options, { plan: "family-legacy", checkoutEnabled: true, language: "en" }));
-  assert.match(familyHtml, /Upgrade to Legacy Forever™[\s\S]*1,000 Total Videos · \$299 One-Time/);
-  assert.doesNotMatch(familyHtml, /Additional Videos/);
-});
-
 test("membership usage has no product offers even at the video limit and preserves cancellation", () => {
   for (const plan of ["free", "legacy-plus", "family-legacy"]) {
     const data = report();
@@ -203,9 +172,6 @@ test("membership usage has no product offers even at the video limit and preserv
       assert.equal((html.match(/href="\/pricing"/g) ?? []).length, 1);
       assert.match(html, language === "en" ? /Cancel membership/ : /Cancelar membresía/);
     }
-  }
-  for (const enabled of [false, true]) {
-    assert.equal(renderToStaticMarkup(React.createElement(Options, { plan: "legacy-forever", checkoutEnabled: enabled })), "");
   }
 });
 

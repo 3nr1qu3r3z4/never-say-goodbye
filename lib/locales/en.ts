@@ -13,7 +13,7 @@ export const en = {
     privacy: "Privacy Policy",
     terms: "Terms of Service",
     contactSupport: "Contact & Support",
-    pricing: "Membership plans & pricing",
+    pricing: "Memberships & Pricing",
     help: "Help Center",
     helpMenu: "Help",
     dashboard: "Dashboard",

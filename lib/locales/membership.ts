@@ -10,9 +10,6 @@ type MembershipMessages = {
   unlimited: string; reference: (limit: string) => string; unavailable: string;
   atLimit: string; nearLimit: string; approaching: string; progress: (label: string) => string;
   progressValue: (current: number, limit: number) => string;
-  paidUnavailable: string; additionalVideos: (count: number, price: string) => string;
-  purchaseVideos: (count: number) => string; or: string; upgrade: (name: string) => string;
-  totalVideos: (count: string, price: string) => string;
 };
 
 export const membershipMessages: Record<Language, MembershipMessages> = {
@@ -30,10 +27,7 @@ export const membershipMessages: Record<Language, MembershipMessages> = {
     unlimited: "No plan-based limit", reference: (limit) => ` · Plan reference: ${limit}`,
     unavailable: "Plan allowance unavailable", atLimit: "At or above plan allowance", nearLimit: "Near plan allowance",
     approaching: "Approaching plan allowance", progress: (label) => `${label} against plan allowance`,
-    progressValue: (current, limit) => `${current} of ${limit}`, paidUnavailable: "Paid purchases are temporarily unavailable.",
-    additionalVideos: (count, price) => `+${count} Additional Videos · $${price} One-Time`,
-    purchaseVideos: (count) => `Purchase +${count} Videos`, or: "or", upgrade: (name) => `Upgrade to ${name}™`,
-    totalVideos: (count, price) => `${count} Total Videos · ${price}`,
+    progressValue: (current, limit) => `${current} of ${limit}`,
   },
   es: {
     myProfile: "Mi perfil", legacyMembership: "Membresía Legacy", manage: "Administrar contenido", eyebrow: "Tu membresía",
@@ -49,9 +43,6 @@ export const membershipMessages: Record<Language, MembershipMessages> = {
     unlimited: "Sin límite basado en el plan", reference: (limit) => ` · Referencia del plan: ${limit}`,
     unavailable: "Límite del plan no disponible", atLimit: "En el límite del plan o por encima", nearLimit: "Cerca del límite del plan",
     approaching: "Acercándose al límite del plan", progress: (label) => `${label} respecto al límite del plan`,
-    progressValue: (current, limit) => `${current.toLocaleString("es")} de ${limit.toLocaleString("es")}`, paidUnavailable: "Las compras de pago no están disponibles temporalmente.",
-    additionalVideos: (count, price) => `+${count} videos adicionales · $${price} pago único`,
-    purchaseVideos: (count) => `Comprar +${count} videos`, or: "o", upgrade: (name) => `Mejorar a ${name}™`,
-    totalVideos: (count, price) => `${count} videos en total · ${price}`,
+    progressValue: (current, limit) => `${current.toLocaleString("es")} de ${limit.toLocaleString("es")}`,
   },
 };
