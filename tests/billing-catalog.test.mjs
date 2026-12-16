@@ -64,6 +64,24 @@ test("Stripe prices must match amount, currency, mode, interval, and key environ
   assert.throws(() => catalog.assertStripePriceMatches({ ...price, active: false }, product, false), /does not match/);
 });
 
+test("Stripe mode detection supports restricted keys and rejects unknown key modes", () => {
+  const env = {};
+  const stripe = loadModule("lib/stripe.ts", { "server-only": {}, stripe: {} }, env);
+  for (const [key, expected] of [
+    ["sk_test_example", false],
+    ["rk_test_example", false],
+    ["sk_live_example", true],
+    ["rk_live_example", true],
+  ]) {
+    env.STRIPE_SECRET_KEY = key;
+    assert.equal(stripe.expectedStripeLivemode(), expected);
+  }
+  for (const key of ["pk_live_example", "rk_unknown_example"]) {
+    env.STRIPE_SECRET_KEY = key;
+    assert.throws(() => stripe.expectedStripeLivemode(), /invalid mode/);
+  }
+});
+
 test("Checkout uses Stripe's payment mode for one-time products and enforces each More Moments offer's membership", async () => {
   let membership = "free";
   let betaAccess = "not-grandfathered";
