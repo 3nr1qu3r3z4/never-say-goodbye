@@ -1208,12 +1208,22 @@ and rate limiting before public deployment. The `account_recovery_attempts`
 table stores keyed address hashes and timestamps; arrange periodic deletion of
 old entries according to the deployment's retention policy.
 
-Create an account at `/signup`, sign in at `/login`, and use the authenticated
-dashboard at `/dashboard`. Passwords are stored as scrypt hashes; sessions use
+New registrations at `/signup` require the emailed verification link and the
+password chosen during signup before activation. Links expire after 24 hours
+or at the end of the seven-day pending-registration window, whichever is
+earlier. A pending registrant can request another link at `/verify-email`;
+expired pending registrations are released immediately and removed by the
+hourly `/api/cron/pending-signups` job. Existing accounts retain access without
+being marked verified. Configure `RESEND_API_KEY`, `EMAIL_FROM` (or
+`RECOVERY_FROM_EMAIL`), `APP_URL`, and `CRON_SECRET` in each deployment before
+enabling this flow.
+
+Sign in at `/login` and use the authenticated dashboard at `/dashboard`.
+Passwords are stored as scrypt hashes; sessions use
 opaque HTTP-only cookies and are persisted in PostgreSQL. Moments, drafts,
 Legacy Trees, Connected Lives, Future Moment Makers, and Legacy Frame interest
 are stored in PostgreSQL.
 
-Email verification, additional abuse/rate limiting, backups, and the
+Additional abuse/rate limiting, backups, and the
 platform's privacy and data-retention policies should be completed before
 public production launch.

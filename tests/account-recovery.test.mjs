@@ -21,6 +21,8 @@ function loadModule(relativePath, dependencies = {}) {
   vm.runInNewContext(compiled, {
     exports,
     require: (name) => {
+      if (name === "@/lib/signup-verification" && !(name in dependencies)) return {};
+      if (name === "@/lib/locales/signup-verification" && !(name in dependencies)) return {};
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },

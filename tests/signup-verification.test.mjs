@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import * as crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+import ts from "typescript";
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+function loadModule(relative, dependencies = {}, env = {}) {
+  const source = fs.readFileSync(path.join(root, relative), "utf8");
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, {
+    exports, process: { env }, Date, console, Response,
+    require: (name) => {
+      if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
+      return dependencies[name];
+    },
+  });
+  return exports;
+}
+
+test("signup verification gates activation, handles resend and protects existing accounts", {
+  skip: process.env.SIGNUP_TEST_PGLITE ? false : "Set SIGNUP_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.SIGNUP_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "078_signup_email_verification.sql"), "utf8"));
+    await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "078_signup_email_verification.sql"), "utf8"));
+    const sql = async (strings, ...values) => {
+      const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
+      return (await db.query(text, values)).rows;
+    };
+    sql.transaction = (queries) => Promise.all(queries);
+    const now = new Date().toISOString();
+    await db.query(`INSERT INTO users (id,email,username,password_hash,first_name,last_name,display_name,display_style,membership,created_at,updated_at)
+      VALUES ('existing','existing@example.test','existing','old-hash','Existing','User','Existing User','full-name','free',$1,$1)`, [now]);
+    await db.query("INSERT INTO sessions (token_hash,user_id,expires_at,created_at) VALUES ('old-session','existing','2099-01-01',$1)", [now]);
+
+    let deliveryFails = false;
+    const sent = [];
+    const email = {
+      getEmailConfig: () => ({ apiKey: "test-key", origin: "https://example.test", from: "from@example.test" }),
+      sendEmail: async (_config, to, subject, text) => {
+        if (deliveryFails) throw new Error("delivery unavailable");
+        sent.push({ to, subject, text });
+      },
+    };
+    const locale = loadModule("lib/locales/signup-verification.ts");
+    const verifier = loadModule("lib/signup-verification.ts", {
+      "server-only": {}, "node:crypto": crypto, "next/headers": { headers: async () => ({ get: () => "192.0.2.1" }) },
+      "@/lib/db": { getSql: () => sql }, "@/lib/email": email,
+      "@/lib/locales/signup-verification": locale,
+    });
+    const password = {
+      hashSecret: async (value) => `hash:${value}`,
+      verifySecret: async (value, hash) => hash === `hash:${value}`,
+    };
+    let sessionsCreated = 0;
+    const linked = [];
+    const invitations = {
+      getConnectedLivesInvitationFromCookie: async () => null,
+      linkConnectedLivesInvitationToUser: async (id, email) => {
+        linked.push({ id, email });
+        return { status: "none" };
+      },
+    };
+    const common = {
+      "node:crypto": crypto, "@/lib/db": { getSql: () => sql }, "@/lib/password": password,
+      "@/lib/account-validation": loadModule("lib/account-validation.ts"),
+      "@/lib/signup-verification": verifier, "@/lib/locales/signup-verification": locale,
+      "@/lib/request-language": { getGuestLanguage: async () => "es" },
+      "@/lib/connected-lives-invitations": invitations, "@/lib/site-analytics": { attributeSignup: async () => {} },
+    };
+    const signup = loadModule("app/actions/auth.ts", {
+      ...common, "next/navigation": { redirect: () => { throw new Error("unexpected redirect"); } },
+      "@/lib/auth": { createSession: async () => { sessionsCreated++; }, deleteCurrentSession: async () => {} },
+      "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
+      "@/lib/family-calendar": loadModule("lib/family-calendar.ts"),
+      "@/lib/locales/auth": loadModule("lib/locales/auth.ts"),
+      "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts"),
+      "@/lib/locales/connected-lives-invitation": loadModule("lib/locales/connected-lives-invitation.ts"),
+    });
+    const verification = loadModule("app/actions/signup-verification.ts", {
+      ...common, "@/lib/language": loadModule("lib/language.ts"),
+    });
+    const registration = new FormData();
+    for (const [key, value] of Object.entries({
+      firstName: "Jane", lastName: "Doe", email: "jane@example.test", username: "jane",
+      password: "password1", confirmPassword: "password1", displayStyle: "full-name",
+      membership: "free", discoverability: "private", terms: "on", visibilityAcknowledgment: "on",
+    })) registration.set(key, value);
+    assert.equal((await signup.signupAction({}, registration)).verificationPending, true);
+    assert.equal(sessionsCreated, 0);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM users WHERE email = 'jane@example.test'")).rows[0].n, 0);
+    assert.match(sent[0].subject, /Verifica/);
+    const token = sent[0].text.match(/#token=([A-Za-z0-9_-]+)/)[1];
+    const verifyForm = (value, secret) => { const f = new FormData(); f.set("token", value); f.set("password", secret); return f; };
+    assert.match((await verification.activateSignup({}, verifyForm(token, "bad-password"))).error, /contraseña/);
+    await db.query("UPDATE pending_signups SET token_expires_at = clock_timestamp() - interval '1 second'");
+    assert.match((await verification.activateSignup({}, verifyForm(token, "password1"))).error, /caducado/);
+    await db.query("UPDATE signup_verification_limits SET last_attempt_at = clock_timestamp() - interval '2 minutes'");
+    const resend = new FormData(); resend.set("email", "jane@example.test"); resend.set("password", "password1");
+    assert.ok((await verification.resendSignupVerification({}, resend)).message);
+    const newToken = sent[1].text.match(/#token=([A-Za-z0-9_-]+)/)[1];
+    assert.notEqual(newToken, token);
+    assert.match((await verification.activateSignup({}, verifyForm(token, "password1"))).error, /caducado/);
+    const simultaneous = await Promise.all([
+      verification.activateSignup({}, verifyForm(newToken, "password1")),
+      verification.activateSignup({}, verifyForm(newToken, "password1")),
+    ]);
+    assert.equal(simultaneous.filter((result) => result.success).length, 1);
+    assert.match((await verification.activateSignup({}, verifyForm(newToken, "password1"))).error, /caducado/);
+    const [account] = (await db.query("SELECT id, email_verified_at, preferred_language FROM users WHERE email = 'jane@example.test'")).rows;
+    assert.deepEqual(linked, [{ id: account.id, email: "jane@example.test" }]);
+    assert.ok(account.email_verified_at);
+    assert.equal(account.preferred_language, "es");
+    assert.equal((await db.query("SELECT status FROM beta_access_reviews WHERE user_id = $1", [account.id])).rows[0].status, "not-grandfathered");
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM legacy_trees WHERE owner_user_id = $1", [account.id])).rows[0].n, 1);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM sessions WHERE user_id = $1", [account.id])).rows[0].n, 0);
+    assert.equal((await db.query("SELECT email_verified_at FROM users WHERE id = 'existing'")).rows[0].email_verified_at, null);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM sessions WHERE token_hash = 'old-session'")).rows[0].n, 1);
+    await db.query(`INSERT INTO account_email_change_requests (user_id, old_email, password_hash, new_email, token_hash, expires_at)
+      VALUES ('existing', 'existing@example.test', 'old-hash', 'changed@example.test', 'change-token', clock_timestamp() + interval '1 hour')`);
+    assert.equal((await db.query("SELECT confirm_account_email_change('existing', 'change-token') AS confirmed")).rows[0].confirmed, true);
+    const [changed] = (await db.query("SELECT email, email_verified_at FROM users WHERE id = 'existing'")).rows;
+    assert.equal(changed.email, "changed@example.test");
+    assert.ok(changed.email_verified_at);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM sessions WHERE token_hash = 'old-session'")).rows[0].n, 0);
+
+    registration.set("email", "other@example.test"); registration.set("username", "other");
+    deliveryFails = true;
+    const failed = await signup.signupAction({}, registration);
+    assert.equal(failed.verificationPending, true);
+    assert.equal(failed.deliveryFailed, true);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM users WHERE email = 'other@example.test'")).rows[0].n, 0);
+    await db.query("UPDATE pending_signups SET expires_at = clock_timestamp() - interval '1 second' WHERE email = 'other@example.test'");
+    const expired = await db.query("SELECT COUNT(*)::int AS n FROM pending_signups WHERE email = 'other@example.test' AND expires_at > clock_timestamp()");
+    assert.equal(expired.rows[0].n, 0);
+    const cleanup = loadModule("app/api/cron/pending-signups/route.ts", {
+      "next/server": { connection: async () => {} }, "@/lib/db": { getSql: () => sql },
+    }, { CRON_SECRET: "cleanup-secret" });
+    assert.equal((await cleanup.GET(new Request("https://example.test/api/cron/pending-signups"))).status, 401);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM pending_signups WHERE email = 'other@example.test'")).rows[0].n, 1);
+    assert.equal((await cleanup.GET(new Request("https://example.test/api/cron/pending-signups", {
+      headers: { authorization: "Bearer cleanup-secret" },
+    }))).status, 204);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM pending_signups WHERE email = 'other@example.test'")).rows[0].n, 0);
+  } finally {
+    await db.close();
+  }
+});

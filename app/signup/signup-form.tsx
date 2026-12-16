@@ -11,6 +11,7 @@ import { signupMessages } from "@/lib/locales/signup";
 import { authMessages } from "@/lib/locales/auth";
 import { connectedLivesInvitationMessages } from "@/lib/locales/connected-lives-invitation";
 import { getTranslations } from "@/lib/translations";
+import { PendingVerification } from "@/app/verify-email/verification-form";
 
 const inputClassName =
   "min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
@@ -50,6 +51,10 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
       : displayStyle === "full-name"
         ? fullName || messages.yourName
         : accountName || messages.yourName;
+
+  if (formState.verificationPending) {
+    return <PendingVerification language={language} deliveryFailed={Boolean(formState.deliveryFailed)} />;
+  }
 
   return (
     <main lang={language} className="relative min-h-screen overflow-hidden bg-[color:var(--nsg-background)] text-slate-100">

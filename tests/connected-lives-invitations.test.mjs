@@ -21,6 +21,14 @@ function loadModule(relativePath, dependencies = {}) {
   vm.runInNewContext(compiled, {
     exports,
     require: (name) => {
+      if (name === "@/lib/signup-verification" && !(name in dependencies)) return {
+        verificationRateLimit: async () => true,
+        newVerificationToken: () => ({ token: "token", hash: "hash" }),
+        sendSignupVerification: async () => {},
+      };
+      if (name === "@/lib/locales/signup-verification" && !(name in dependencies)) {
+        return loadModule("lib/locales/signup-verification.ts");
+      }
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },
@@ -338,7 +346,7 @@ test("login preserves an invitation and redirects to its acceptance screen", asy
   assert.ok(events.includes("session:recipient"));
 });
 
-test("signup preserves invitation context and links the account before redirecting", async () => {
+test("signup validates invitation context without creating or linking an unverified account", async () => {
   const statements = [];
   const sql = async (strings, ...values) => {
     statements.push({ text: strings.join("?"), values });
@@ -397,9 +405,8 @@ test("signup preserves invitation context and links the account before redirecti
     visibilityAcknowledgment: "on",
   });
 
-  await assert.rejects(actions.signupAction({}, data), /redirect:\/connected-lives\/invitation/);
-  assert.ok(statements.some(({ text }) => text.includes("INSERT INTO users")));
-  assert.ok(events.includes("linked:new-id:invitee@example.test"));
-  assert.ok(events.includes("session"));
-  assert.equal(events.at(-1), "redirect:/connected-lives/invitation");
+  assert.equal((await actions.signupAction({}, data)).verificationPending, true);
+  assert.ok(statements.some(({ text }) => text.includes("INSERT INTO pending_signups")));
+  assert.ok(!statements.some(({ text }) => text.includes("INSERT INTO users")));
+  assert.deepEqual(events, []);
 });
