@@ -30,6 +30,17 @@ export const policyPages: Record<Language, PolicyPages> = {
           { items: ["Provide NSG services", "Maintain user accounts", "Deliver family content", "Preserve memories and legacy content", "Improve platform reliability", "Protect user accounts", "Respond to support requests", "Develop new features"] },
           { text: "We do not sell personal memories, personal messages, photographs, videos, or family content." },
         ] },
+        { title: "Data Retention", blocks: [
+          { text: "Never Say Goodbye retains information for as long as necessary to provide services, maintain account functionality, preserve content according to user settings, comply with legal obligations, resolve disputes, and enforce platform policies." },
+          { text: "Retention periods may vary depending on the type of content, account activity, legal requirements, security considerations, and user actions." },
+          { text: "When content is no longer required for these purposes, it may be deleted, anonymized, or securely removed from NSG systems." },
+        ] },
+        { title: "Third-Party Service Providers", blocks: [
+          { text: "NSG may use trusted third-party providers to help operate and improve the platform." },
+          { text: "These providers may assist with services such as:" },
+          { items: ["Website hosting", "Database hosting", "Payment processing", "Analytics", "Security and fraud prevention", "Email delivery", "Customer support tools"] },
+          { text: "These providers are permitted to access information only as necessary to perform services on behalf of NSG and are expected to maintain appropriate safeguards for user information." },
+        ] },
         { title: "Content Visibility", blocks: [
           { text: "You control who may access your content." },
           { text: "Visibility settings may allow content to be shared with:" },
@@ -39,6 +50,22 @@ export const policyPages: Record<Language, PolicyPages> = {
           { text: "Users may request deletion of their account directly through NSG." },
           { text: "When an account is deleted:" },
           { items: ["Personal account access is removed.", "Applicable personal data is removed according to NSG policies and legal requirements.", "Certain information may be retained when required by law, security obligations, fraud prevention requirements, or business record retention requirements."] },
+        ] },
+        { title: "Account Deletion Timeline", blocks: [
+          { text: "When an account deletion request is submitted, account access may be disabled before permanent removal is completed." },
+          { text: "Permanent deletion is generally completed within 30 days of a validated deletion request, although certain information may be retained longer when required for legal compliance, security investigations, fraud prevention, financial record retention, or other legitimate business obligations." },
+          { text: "Where applicable, NSG may provide confirmation that deletion has been completed." },
+        ] },
+        { title: "Recipient-Owned Content", blocks: [
+          { text: "Certain content intentionally shared or delivered to other users may remain accessible to those recipients after the sender's account has been deleted." },
+          { text: "Examples may include gifted memories, delivered messages, family contributions, commemorative content, Honored Lives contributions, Cannot Open Until deliveries, or other recipient-accessible content that has already been provided to another user." },
+          { text: "This content remains subject to platform policies, recipient permissions, and applicable legal requirements." },
+          { text: "NSG does not sell personal memories, personal messages, photographs, videos, or family content." },
+        ] },
+        { title: "Withdrawing Consent", blocks: [
+          { text: "Users may withdraw consent for the ongoing processing of their information by discontinuing use of the platform and requesting account deletion when applicable." },
+          { text: "Users may also update account settings, remove content they have created, modify privacy settings, or contact support regarding privacy-related concerns." },
+          { text: `Questions regarding privacy rights or data practices may be submitted through the Contact & Support page or by contacting: ${supportEmail}` },
         ] },
         { title: "Security", blocks: [{ text: "We take reasonable measures to help protect user information and account data. However, no internet-based system can guarantee absolute security." }] },
         { title: "Children's Privacy", blocks: [{ text: "NSG is designed to help families preserve memories across generations. Parents and guardians remain responsible for supervising any activity involving minors." }] },
@@ -143,6 +170,17 @@ export const policyPages: Record<Language, PolicyPages> = {
           { items: ["Prestar los servicios de NSG", "Mantener las cuentas de usuario", "Entregar contenido familiar", "Conservar recuerdos y contenido de legado", "Mejorar la confiabilidad de la plataforma", "Proteger las cuentas", "Responder solicitudes de asistencia", "Desarrollar nuevas funciones"] },
           { text: "No vendemos recuerdos personales, mensajes personales, fotografías, videos ni contenido familiar." },
         ] },
+        { title: "Conservación de datos", blocks: [
+          { text: "Never Say Goodbye conserva la información durante el tiempo necesario para prestar los servicios, mantener el funcionamiento de las cuentas, conservar el contenido de acuerdo con la configuración del usuario, cumplir las obligaciones legales, resolver disputas y hacer cumplir las políticas de la plataforma." },
+          { text: "Los períodos de conservación pueden variar según el tipo de contenido, la actividad de la cuenta, los requisitos legales, las consideraciones de seguridad y las acciones del usuario." },
+          { text: "Cuando el contenido ya no sea necesario para estos fines, podrá eliminarse, anonimizarse o retirarse de forma segura de los sistemas de NSG." },
+        ] },
+        { title: "Proveedores de servicios externos", blocks: [
+          { text: "NSG puede utilizar proveedores externos de confianza para ayudar a operar y mejorar la plataforma." },
+          { text: "Estos proveedores pueden ayudar con servicios como:" },
+          { items: ["Alojamiento del sitio web", "Alojamiento de bases de datos", "Procesamiento de pagos", "Análisis", "Seguridad y prevención del fraude", "Envío de correos electrónicos", "Herramientas de atención al cliente"] },
+          { text: "Estos proveedores solo pueden acceder a la información en la medida necesaria para prestar servicios en nombre de NSG y se espera que mantengan las medidas de protección adecuadas para la información de los usuarios." },
+        ] },
         { title: "Visibilidad del contenido", blocks: [
           { text: "Tú controlas quién puede acceder a tu contenido." },
           { text: "La configuración de visibilidad puede permitir que el contenido se comparta con:" },
@@ -152,6 +190,22 @@ export const policyPages: Record<Language, PolicyPages> = {
           { text: "Los usuarios pueden solicitar la eliminación de su cuenta directamente a través de NSG." },
           { text: "Cuando se elimina una cuenta:" },
           { items: ["Se elimina el acceso a la cuenta personal.", "Los datos personales correspondientes se eliminan de acuerdo con las políticas de NSG y los requisitos legales.", "Cierta información puede conservarse cuando lo exijan la ley, las obligaciones de seguridad, la prevención del fraude o los requisitos de conservación de registros comerciales."] },
+        ] },
+        { title: "Plazo de eliminación de la cuenta", blocks: [
+          { text: "Cuando se presenta una solicitud de eliminación de cuenta, el acceso a la cuenta puede desactivarse antes de que se complete la eliminación permanente." },
+          { text: "Por lo general, la eliminación permanente se completa en un plazo de 30 días a partir de una solicitud de eliminación validada, aunque cierta información puede conservarse durante más tiempo cuando sea necesario para cumplir requisitos legales, realizar investigaciones de seguridad, prevenir el fraude, conservar registros financieros o cumplir otras obligaciones comerciales legítimas." },
+          { text: "Cuando corresponda, NSG puede confirmar que la eliminación se ha completado." },
+        ] },
+        { title: "Contenido perteneciente a los destinatarios", blocks: [
+          { text: "Cierto contenido compartido o entregado intencionalmente a otros usuarios puede seguir siendo accesible para esos destinatarios después de que se haya eliminado la cuenta del remitente." },
+          { text: "Algunos ejemplos son los recuerdos regalados, los mensajes entregados, las contribuciones familiares, el contenido conmemorativo, las contribuciones a Honored Lives, las entregas de Cannot Open Until u otro contenido accesible para destinatarios que ya se haya proporcionado a otro usuario." },
+          { text: "Este contenido sigue sujeto a las políticas de la plataforma, los permisos de los destinatarios y los requisitos legales aplicables." },
+          { text: "NSG no vende recuerdos personales, mensajes personales, fotografías, videos ni contenido familiar." },
+        ] },
+        { title: "Retirar el consentimiento", blocks: [
+          { text: "Los usuarios pueden retirar su consentimiento para el procesamiento continuo de su información dejando de usar la plataforma y solicitando la eliminación de su cuenta cuando corresponda." },
+          { text: "Los usuarios también pueden actualizar la configuración de su cuenta, eliminar el contenido que hayan creado, modificar su configuración de privacidad o comunicarse con asistencia sobre inquietudes relacionadas con la privacidad." },
+          { text: `Las preguntas sobre los derechos de privacidad o las prácticas de datos pueden enviarse a través de la página de Contacto y asistencia o al correo: ${supportEmail}` },
         ] },
         { title: "Seguridad", blocks: [{ text: "Tomamos medidas razonables para ayudar a proteger la información de los usuarios y los datos de las cuentas. Sin embargo, ningún sistema basado en internet puede garantizar una seguridad absoluta." }] },
         { title: "Privacidad de menores", blocks: [{ text: "NSG está diseñado para ayudar a las familias a conservar recuerdos a través de las generaciones. Los padres y tutores siguen siendo responsables de supervisar toda actividad que involucre a menores." }] },
