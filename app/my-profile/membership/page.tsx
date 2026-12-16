@@ -5,7 +5,6 @@ import { createUsageReport, getEntitlements, getUsageCounts } from "@/lib/entitl
 import { membershipPlans } from "@/lib/membership-plans";
 import { siteThemes } from "@/lib/site-themes";
 import { currentSubscription } from "@/lib/billing";
-import { isCheckoutEnabled } from "@/lib/checkout-enabled";
 import MembershipUsage from "./usage-summary";
 import AccountDeletionControls from "./account-deletion-controls";
 import { membershipMessages } from "@/lib/locales/membership";
@@ -48,7 +47,6 @@ export default async function MembershipPage() {
           planName={plan?.name ?? messages.legacyMembership}
           themes={themes}
           subscription={subscription}
-          checkoutEnabled={isCheckoutEnabled()}
           language={language}
         />
         <Link href="/my-profile/membership/content" className="mt-6 inline-block rounded-full border border-[color:var(--nsg-accent)]/50 px-5 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-white/5">

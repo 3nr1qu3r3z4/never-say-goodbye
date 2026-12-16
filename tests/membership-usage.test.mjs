@@ -44,9 +44,7 @@ const Options = loadModule("app/more-moments-options.tsx", {
 const UsageComponent = loadModule("app/my-profile/membership/usage-summary.tsx", {
   "react/jsx-runtime": jsxRuntime,
   "next/link": { default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children) },
-  "@/lib/membership-plans": plans,
   "@/lib/locales/membership": membershipMessages,
-  "@/app/more-moments-options": { default: Options },
   "@/app/billing/billing-buttons": {
     CancelMembershipButton: ({ cancelAtPeriodEnd, language }) =>
       React.createElement("button", null, language === "es"
@@ -80,11 +78,9 @@ test("eligible members can reach pricing from their membership section", () => {
   for (const plan of ["free", "legacy-plus", "family-legacy"]) {
     const data = report();
     data.plan = plan;
-    for (const checkoutEnabled of [false, true]) {
-      const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: plan, themes: [], checkoutEnabled }));
-      const membership = html.slice(html.indexOf('aria-labelledby="membership-heading"'), html.indexOf('aria-labelledby="usage-heading"'));
-      assert.match(membership, /href="\/pricing"[^>]*>Upgrade Membership<\/a>/);
-    }
+    const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: plan, themes: [] }));
+    const membership = html.slice(html.indexOf('aria-labelledby="membership-heading"'), html.indexOf('aria-labelledby="usage-heading"'));
+    assert.match(membership, /href="\/pricing"[^>]*>Upgrade Membership<\/a>/);
   }
   const data = report();
   data.plan = "free";
@@ -101,7 +97,7 @@ test("protected, unresolved, and Legacy Forever accounts do not receive the new 
   ]) {
     const data = report(betaAccess);
     data.plan = plan;
-    const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Legacy membership", themes: [], checkoutEnabled: true }));
+    const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: "Legacy membership", themes: [] }));
     assert.doesNotMatch(html, /href="\/pricing"[^>]*>Upgrade Membership<\/a>/);
     assert.doesNotMatch(html, /Upgrade to|data-product=/);
   }
@@ -181,39 +177,32 @@ test("video options offer the approved live More Moments and membership purchase
     ["free", /\+10 Additional Videos · \$2\.99 One-Time/, /Upgrade to Legacy Plus™[\s\S]*50 Total Videos · \$4\.99\/month/, "more-moments-free", "legacy-plus"],
     ["legacy-plus", /\+25 Additional Videos · \$4\.99 One-Time/, /Upgrade to Family Legacy™[\s\S]*250 Total Videos · \$7\.99\/month/, "more-moments-legacy-plus", "family-legacy"],
   ]) {
-    const data = report();
-    data.plan = plan;
-    const html = renderToStaticMarkup(React.createElement(Usage, { report: data, planName: plan, themes: [], checkoutEnabled: true }));
+    const html = renderToStaticMarkup(React.createElement(Options, { plan, checkoutEnabled: true, language: "en" }));
     assert.match(html, offer);
     assert.match(html, upgrade);
     assert.match(html, new RegExp(`data-product="${addOnKey}"`));
     assert.match(html, new RegExp(`data-product="${upgradeKey}"`));
     assert.doesNotMatch(html, /Coming Soon|not available yet/);
   }
-  const family = report();
-  family.plan = "family-legacy";
-  family.videos.total.wouldExceedOnAdd = true;
-  const familyHtml = renderToStaticMarkup(React.createElement(Usage, { report: family, planName: "Family Legacy", themes: [], checkoutEnabled: true }));
+  const familyHtml = renderToStaticMarkup(React.createElement(Options, { plan: "family-legacy", checkoutEnabled: true, language: "en" }));
   assert.match(familyHtml, /Upgrade to Legacy Forever™[\s\S]*1,000 Total Videos · \$299 One-Time/);
   assert.doesNotMatch(familyHtml, /Additional Videos/);
-  family.videos.total.wouldExceedOnAdd = false;
-  assert.doesNotMatch(renderToStaticMarkup(React.createElement(Usage, { report: family, planName: "Family Legacy", themes: [] })), /Video Options/);
-  family.plan = "legacy-forever";
-  assert.doesNotMatch(renderToStaticMarkup(React.createElement(Usage, { report: family, planName: "Legacy Forever", themes: [] })), /More Moments™|Video Options/);
 });
 
-test("stopped checkout removes video purchase and upgrade actions without hiding cancellation", () => {
+test("membership usage has no product offers even at the video limit and preserves cancellation", () => {
   for (const plan of ["free", "legacy-plus", "family-legacy"]) {
     const data = report();
     data.plan = plan;
     data.videos.total.wouldExceedOnAdd = true;
-    const html = renderToStaticMarkup(React.createElement(Usage, {
-      report: data, planName: plan, themes: [], checkoutEnabled: false,
-      subscription: { status: "active", cancelAtPeriodEnd: false },
-    }));
-    assert.match(html, /Paid purchases are temporarily unavailable/);
-    assert.doesNotMatch(html, /data-product=|Upgrade to|Additional Videos/);
-    assert.match(html, /Cancel membership/);
+    for (const language of ["en", "es"]) {
+      const html = renderToStaticMarkup(React.createElement(Usage, {
+        report: data, planName: plan, themes: [], language,
+        subscription: { status: "active", cancelAtPeriodEnd: false },
+      }));
+      assert.doesNotMatch(html, /data-product=|Upgrade to|Additional Videos|Purchase \+|More Moments™|Video Options|Mejorar a|videos adicionales|Comprar \+|Opciones de video/);
+      assert.equal((html.match(/href="\/pricing"/g) ?? []).length, 1);
+      assert.match(html, language === "en" ? /Cancel membership/ : /Cancelar membresía/);
+    }
   }
   for (const enabled of [false, true]) {
     assert.equal(renderToStaticMarkup(React.createElement(Options, { plan: "legacy-forever", checkoutEnabled: enabled })), "");
@@ -238,7 +227,6 @@ test("membership page requires authentication and loads only the signed-in accou
       createUsageReport: () => data,
     },
     "@/lib/billing": { currentSubscription: async (id) => { calls.push(["billing", id]); return null; } },
-    "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
     "@/lib/membership-plans": { membershipPlans: [{ id: "legacy-plus", name: "Legacy Plus" }] },
     "@/lib/site-themes": { siteThemes: [{ id: "classic", name: "Classic NSG" }] },
     "@/lib/locales/membership": membershipMessages,
@@ -250,7 +238,7 @@ test("membership page requires authentication and loads only the signed-in accou
   const page = pageModule.default;
   const html = renderToStaticMarkup(await page());
   assert.match(html, /Legacy Plus/);
-  assert.match(html, /Paid purchases are temporarily unavailable/);
+  assert.doesNotMatch(html, /Paid purchases are temporarily unavailable|data-product=/);
   assert.match(html, /href="\/my-profile\/membership\/content"[^>]*>Manage Content/);
   assert.doesNotMatch(html, /data-deletion-language/);
   assert.deepEqual(calls, [["entitlements", "owner"], ["usage", "owner"], ["billing", "owner"]]);

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { createUsageReport, QuotaStatus } from "@/lib/entitlements";
-import MoreMomentsOptions from "@/app/more-moments-options";
 import { CancelMembershipButton } from "@/app/billing/billing-buttons";
 import type { Language } from "@/lib/language";
 import { membershipMessages } from "@/lib/locales/membership";
@@ -61,12 +60,11 @@ function UsageCard({ label, quota, grandfathered, language }: {
   );
 }
 
-export default function MembershipUsage({ report, planName, themes, subscription, checkoutEnabled, language }: {
+export default function MembershipUsage({ report, planName, themes, subscription, language }: {
   report: UsageReport;
   planName: string;
   themes: readonly string[];
   subscription?: Subscription;
-  checkoutEnabled: boolean;
   language: Language;
 }) {
   const grandfathered = report.betaAccess === "grandfathered";
@@ -140,13 +138,6 @@ export default function MembershipUsage({ report, planName, themes, subscription
           <UsageCard label={messages.future} quota={report.futureMomentMakers} grandfathered={grandfathered} language={language} />
           <UsageCard label={messages.cannotOpen} quota={report.cannotOpenUntil} grandfathered={grandfathered} language={language} />
         </div>
-        {report.betaAccess === "not-grandfathered" && (report.plan === "free" || report.plan === "legacy-plus" ||
-          (report.plan === "family-legacy" && report.videos.kind === "total" && report.videos.total.wouldExceedOnAdd)) && (
-          <section aria-labelledby="video-options-heading" className="mt-6 rounded-2xl border border-[color:var(--nsg-accent)]/25 bg-white/[0.03] p-5 text-sm leading-6 text-slate-300">
-            <h3 id="video-options-heading" className="mb-3 font-serif text-xl text-white">{report.plan === "family-legacy" ? messages.videoOptions : "More Moments™"}</h3>
-            <MoreMomentsOptions plan={report.plan} checkoutEnabled={checkoutEnabled} language={language} />
-          </section>
-        )}
       </section>
     </>
   );
