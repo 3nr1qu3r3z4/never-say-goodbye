@@ -143,6 +143,10 @@ export async function signupAction(
         )
       `,
       sql`
+        INSERT INTO beta_access_reviews (user_id, status)
+        VALUES (${userId}, 'not-grandfathered')
+      `,
+      sql`
         INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
         VALUES (${treeId}, ${userId}, ${defaultLegacyTreeName(displayName, preferredLanguage)}, ${now}, ${now})
       `,
@@ -151,14 +155,6 @@ export async function signupAction(
         VALUES (${treeId}, ${userId}, 'owner', ${now})
       `,
     ];
-    if (process.env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED === "true" ||
-        process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true" ||
-        process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true") {
-      statements.splice(1, 0, sql`
-        INSERT INTO beta_access_reviews (user_id, status)
-        VALUES (${userId}, 'not-grandfathered')
-      `);
-    }
     await sql.transaction(statements);
   } catch (error) {
     if (

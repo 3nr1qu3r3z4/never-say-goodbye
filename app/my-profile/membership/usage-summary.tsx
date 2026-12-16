@@ -89,13 +89,16 @@ export default function MembershipUsage({ report, planName, themes, subscription
           </div>
           <div>
             <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{messages.themes}</dt>
-            <dd className="mt-2 text-sm leading-6 text-slate-200">{themes.join(" · ")}</dd>
+            <dd className="mt-2 text-sm leading-6 text-slate-200">{canUpgrade && report.plan === "free" && themes.length === 1 ? messages.freeThemes : themes.join(" · ")}</dd>
           </div>
         </dl>
         {canUpgrade ? (
-          <Link href="/pricing" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-[color:var(--nsg-accent)] px-5 text-center text-sm font-semibold text-[color:var(--nsg-background)] hover:bg-[color:var(--nsg-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
-            {messages.upgradeMembership}
-          </Link>
+          <div>
+            <Link href="/pricing" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-[color:var(--nsg-accent)] px-5 text-center text-sm font-semibold text-[color:var(--nsg-background)] hover:bg-[color:var(--nsg-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
+              {messages.upgradeMembership}
+            </Link>
+            <p className="mt-2 text-sm text-slate-300">{messages.upgradeDescription}</p>
+          </div>
         ) : (
           <Link href="/pricing" className="mt-6 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
             {messages.viewPricing}

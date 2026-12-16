@@ -110,6 +110,9 @@ test("signup carries the visitor language into the new account", async () => {
   const insert = statements.find((statement) => /INSERT INTO users/.test(statement.text));
   assert.match(insert.text, /preferred_language/);
   assert.ok(insert.values.includes("es"));
+  const review = statements.find((statement) => /INSERT INTO beta_access_reviews/.test(statement.text));
+  assert.match(review.text, /'not-grandfathered'/);
+  assert.equal(review.values[0], "id");
   const treeInsert = statements.find((statement) => /INSERT INTO legacy_trees/.test(statement.text));
   assert.equal(treeInsert.values[2], "Legacy Tree™ de Jane Doe");
 });

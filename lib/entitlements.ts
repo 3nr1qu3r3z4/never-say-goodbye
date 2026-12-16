@@ -47,13 +47,12 @@ export function resolveEntitlements(plan: PlanId, betaAccess: BetaAccess): Entit
   const policy = { ...basePolicy };
   validateBetaAccess(betaAccess);
   const eligible = betaAccess === "not-grandfathered";
-  const themesEnforced = eligible && process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true";
   return {
     plan,
     legacyMembership: null,
     betaAccess,
     enforcementEnabled: eligible && process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true",
-    currentThemes: themesEnforced ? policy.themes : siteThemes.map((theme) => theme.id),
+    currentThemes: eligible ? policy.themes : siteThemes.map((theme) => theme.id),
     planThemes: policy.themes,
     futureThemes: betaAccess === "unreviewed" ? null
       : betaAccess === "grandfathered" ? familyThemes : policy.themes,

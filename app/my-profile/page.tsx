@@ -4,7 +4,6 @@ import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { canManageSuccessor } from "@/lib/successor";
 import { getEntitlements } from "@/lib/entitlements";
-import { siteThemes } from "@/lib/site-themes";
 import { getTranslations } from "@/lib/translations";
 import { getRequestLanguage } from "@/lib/request-language";
 import { metadataMessages } from "@/lib/locales/metadata";
@@ -40,8 +39,7 @@ export default async function MyProfilePage() {
   const user = await requireUser();
   const messages = myProfileMessages[user.preferredLanguage];
   const successorEligible = await canManageSuccessor(user.id);
-  const entitlements = process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true"
-    ? await getEntitlements(user.id) : null;
+  const entitlements = await getEntitlements(user.id);
   const sql = getSql();
   const rows = (await sql`
     SELECT u.account_status AS "accountStatus",
@@ -141,8 +139,8 @@ export default async function MyProfilePage() {
           />
         </section>
 
-        <Appearance selectedTheme={user.siteTheme} language={user.preferredLanguage}
-          availableThemes={entitlements?.currentThemes ?? siteThemes.map((theme) => theme.id)} />
+        <Appearance selectedTheme={entitlements.currentThemes.includes(user.siteTheme) ? user.siteTheme : "classic"} language={user.preferredLanguage}
+          availableThemes={entitlements.currentThemes} />
         <LanguageSettings key={user.preferredLanguage} language={user.preferredLanguage} messages={getTranslations(user.preferredLanguage).languageSettings} />
         <section className="mt-9 rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 sm:p-9">
           <h2 className="font-serif text-2xl text-white">{messages.localTime}</h2>

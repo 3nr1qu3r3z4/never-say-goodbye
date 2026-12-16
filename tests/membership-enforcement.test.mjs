@@ -415,7 +415,7 @@ test("Future Moment Maker limits cover tree creation, publishing, restoration an
   }
 });
 
-test("signup enrolls only new accounts after the family-audience rollout is enabled", {
+test("signup enrolls new standard accounts independently of rollout flags", {
   skip: process.env.MEMBERSHIP_TEST_PGLITE ? false : "Set MEMBERSHIP_TEST_PGLITE to an installed PGlite package path.",
 }, async () => {
   const { PGlite } = createRequire(import.meta.url)(process.env.MEMBERSHIP_TEST_PGLITE);
@@ -442,6 +442,12 @@ test("signup enrolls only new accounts after the family-audience rollout is enab
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
       "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
       "@/lib/request-language": { getGuestLanguage: async () => "en" },
+      "@/lib/connected-lives-invitations": {
+        getConnectedLivesInvitationFromCookie: async () => null,
+        linkConnectedLivesInvitationToUser: async () => ({ status: "none" }),
+      },
+      "@/lib/locales/connected-lives-invitation": load("lib\\locales\\connected-lives-invitation.ts", {}),
+      "@/lib/locales/legacy-tree": load("lib\\locales\\legacy-tree.ts", {}),
       "@/lib/locales/auth": load("lib\\locales\\auth.ts", {}),
       "@/lib/account-validation": load("lib\\account-validation.ts", {}),
       "@/lib/family-calendar": load("lib\\family-calendar.ts", {}),
@@ -464,7 +470,7 @@ test("signup enrolls only new accounts after the family-audience rollout is enab
       ORDER BY u.username
     `)).rows;
     assert.deepEqual(rows.map(({ username, status }) => ({ username, status })), [
-      { username: "beta_user", status: null },
+      { username: "beta_user", status: "not-grandfathered" },
       { username: "launch_user", status: "not-grandfathered" },
     ]);
     const birthdays = (await db.query(`SELECT username, birth_date::text AS birthday,

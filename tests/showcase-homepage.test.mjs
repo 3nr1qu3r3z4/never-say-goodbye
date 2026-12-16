@@ -89,6 +89,7 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}, allEx
   };
   vm.runInNewContext(compiled, {
     exports,
+    process: { env: {} },
     ...globals,
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
@@ -654,6 +655,36 @@ test("stopped checkout removes purchase actions and availability promises from p
   const help = renderToStaticMarkup(await helpPage().props.children.type());
   assert.match(help, /Paid purchases are temporarily unavailable/);
   assert.doesNotMatch(help, /Purchase after sign-in|purchase paid plans through secure checkout/i);
+});
+
+test("purchase controls can be reviewed only in Preview without enabling checkout or exposing them to protected accounts", async () => {
+  const disabled = { "@/lib/checkout-enabled": { isCheckoutEnabled: () => false } };
+  const preview = { process: { env: { VERCEL_ENV: "preview", MEMBERSHIP_PURCHASE_UI_PREVIEW: "true" } } };
+  const free = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "free" }, disabled, preview)());
+  for (const product of ["legacy-plus", "family-legacy", "legacy-forever", "more-moments-free"]) {
+    assert.match(free, new RegExp(`data-product="${product}"`));
+  }
+  assert.match(free, /Checkout is unavailable in this Preview/);
+  const plus = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-plus" }, disabled, preview)());
+  assert.match(plus, /data-product="more-moments-legacy-plus"/);
+  assert.doesNotMatch(plus, /data-product="more-moments-free"/);
+  const guest = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], null, disabled, preview)());
+  assert.match(guest, /Sign in to purchase/);
+  assert.match(guest, /Checkout is unavailable in this Preview/);
+  const spanish = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "free" }, {
+    ...disabled, "@/lib/request-language": { getRequestLanguage: async () => "es" },
+  }, preview)());
+  assert.match(spanish, /El pago no está disponible en esta vista previa/);
+  const forever = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-forever" }, disabled, preview)());
+  assert.doesNotMatch(forever, /data-product=|Checkout is unavailable in this Preview/);
+  for (const betaAccess of ["grandfathered", "unreviewed"]) {
+    const overrides = { ...disabled, "@/lib/entitlements": { getEntitlements: async () => ({ betaAccess }) } };
+    const html = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { id: "viewer", membership: "free" }, overrides, preview)());
+    assert.doesNotMatch(html, /data-product=|Checkout is unavailable in this Preview/);
+  }
+  const production = { process: { env: { VERCEL_ENV: "production", MEMBERSHIP_PURCHASE_UI_PREVIEW: "true" } } };
+  const html = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "free" }, disabled, production)());
+  assert.doesNotMatch(html, /data-product=|Checkout is unavailable in this Preview/);
 });
 
 test("pricing preserves approved plans and exposes available purchase paths", async () => {

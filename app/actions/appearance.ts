@@ -20,8 +20,7 @@ export async function saveSiteTheme(
 
   const sql = getSql();
   const updatedAt = new Date().toISOString();
-  const [updated] = process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true"
-    ? await sql`
+  const [updated] = await sql`
         UPDATE users u SET site_theme = ${theme}, updated_at = ${updatedAt}
         WHERE u.id = ${user.id} AND (
           u.theme_access_grandfathered
@@ -33,16 +32,10 @@ export async function saveSiteTheme(
           OR u.membership = ANY(${membershipPlans.filter((plan) => plan.limits.themes.includes(theme)).map((plan) => plan.id)}::text[])
         )
         RETURNING u.id
-      `
-    : await sql`
-        UPDATE users SET site_theme = ${theme}, updated_at = ${updatedAt}
-        WHERE id = ${user.id}
-        RETURNING id
       `;
-  if (!updated && process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true") {
+  if (!updated) {
     return { error: messages.unavailable };
   }
-  if (!updated) return { error: messages.missing };
   revalidatePath("/", "layout");
   return { success: messages.saved, savedTheme: theme };
 }
