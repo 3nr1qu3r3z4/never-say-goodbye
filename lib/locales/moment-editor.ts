@@ -133,6 +133,7 @@ const spanishMessages: Record<string, string> = {
   "MP4, MOV, or M4V, up to 100 MiB. Playback depends on your browser and video codec.": "MP4, MOV o M4V, hasta 100 MiB. La reproducción depende de tu navegador y del códec de video.",
   "You’ve reached your video limit.": "Alcanzaste el límite de videos.",
   "You can still save this video as a draft, but publishing another video exceeds your current allowance.": "Aún puedes guardar este video como borrador, pero publicar otro superaría tu límite actual.",
+  "Upgrade Membership": "Mejorar membresía",
   "Uploading video: {progress}%": "Subiendo video: {progress}%",
   "This older draft saved only the file name. Choose the video again to include it.": "Este borrador antiguo solo guardó el nombre del archivo. Vuelve a elegir el video para incluirlo.",
   "MP3, M4A, or WAV, up to 100 MiB. Playback depends on your browser and audio codec.": "MP3, M4A o WAV, hasta 100 MiB. La reproducción depende de tu navegador y del códec de audio.",

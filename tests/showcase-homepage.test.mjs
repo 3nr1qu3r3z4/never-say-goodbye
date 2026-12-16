@@ -40,6 +40,7 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}, allEx
     "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/image": { default: () => null },
     "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/entitlements": { getEntitlements: async () => ({ betaAccess: "not-grandfathered" }) },
     "@/lib/admin": { isFounder: (candidate) => candidate.id === "founder" },
     "@/lib/successor": { canManageSuccessor: async () => true },
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
@@ -259,12 +260,41 @@ test("the approved logo links home on every screen", async () => {
   assert.equal(brand.props.children.props.src, "/logo.png");
 });
 
-test("guest primary navigation presents only sign in", async () => {
+test("guest primary navigation provides pricing and sign in", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"]);
   const container = (await navigation().props.children.type()).props.children;
   const html = await renderSuspendedActions(container);
   assert.match(html, /href="\/login"[^>]*>Sign In<\/a>/);
+  assert.match(html, /href="\/pricing"[^>]*>Memberships &amp; Pricing<\/a>/);
   assert.doesNotMatch(html, /href="\/signup"|<summary|Sign Out/);
+});
+
+test("the public footer links to localized pricing without adding a protected-account prompt", async () => {
+  for (const [user, language, label] of [
+    [null, "en", "Memberships &amp; Pricing"],
+    [null, "es", "Planes y precios de membresía"],
+    [{ id: "viewer" }, "en", null],
+  ]) {
+    const layout = loadPage(["app", "layout.tsx"], user, {
+      "next/font/google": { Geist: () => ({ variable: "sans" }), Geist_Mono: () => ({ variable: "mono" }) },
+      "./site-navigation": { default: () => null },
+      "./site-visit-tracker": { default: () => null },
+      "./account-activity-tracker": { default: () => null },
+      "./account-time-zone": { default: () => null },
+      "./current-theme": { default: () => null },
+      "./global-family-feed": { default: () => null },
+      "./globals.css": {},
+      "@/lib/request-language": { getRequestLanguage: async () => language },
+      "@/lib/translations": { getTranslations: () => loadLocale(language)[language] },
+    });
+    const tree = await layout({ children: null });
+    const footer = tree.props.children.props.children.at(-1);
+    const suspense = footer.props.children[1].props.children[0];
+    const links = await suspense.props.children.type();
+    const html = renderToStaticMarkup(links);
+    if (label) assert.match(html, new RegExp(`href="/pricing"[^>]*>${label}</a>`));
+    else assert.doesNotMatch(html, /href="\/pricing"/);
+  }
 });
 
 test("mobile menu closes after selection, outside taps, route changes and browser history", () => {
@@ -530,14 +560,33 @@ test("Legacy Forever members see plan information without purchase or upgrade pr
   assert.doesNotMatch(forever, /Your account has Legacy Forever membership/);
   assert.match(forever, /Legacy Plus/);
   assert.match(forever, /Family Legacy/);
-  assert.doesNotMatch(forever, /data-product=|Sign in to purchase|Choose the plan|upgrade|Need room/i);
+  assert.doesNotMatch(forever, /data-product=|Sign in to purchase|Choose the plan|upgrade|Need room|Most Popular/i);
   const free = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "free" })());
   for (const product of ["legacy-plus", "family-legacy", "legacy-forever", "more-moments-free"]) {
     assert.match(free, new RegExp(`data-product="${product}"`));
   }
+  const plus = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-plus" })());
+  assert.match(plus, /data-product="more-moments-legacy-plus"/);
+  assert.doesNotMatch(plus, /data-product="more-moments-free"/);
   const guest = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"])());
   assert.match(guest, /Sign in to purchase/);
   assert.match(guest, /Create a Free Account/);
+});
+
+test("grandfathered and unreviewed accounts see pricing without purchase prompts", async () => {
+  for (const betaAccess of ["grandfathered", "unreviewed"]) {
+    let requestedUserId;
+    const page = loadPage(["app", "pricing", "page.tsx"], { id: "viewer", membership: "free" }, {
+      "@/lib/entitlements": { getEntitlements: async (id) => {
+        requestedUserId = id;
+        return { betaAccess };
+      } },
+    });
+    const html = renderToStaticMarkup(await page());
+    assert.equal(requestedUserId, "viewer");
+    assert.match(html, /Legacy Plus/);
+    assert.doesNotMatch(html, /data-product=|Sign in to purchase|Choose the plan|upgrade|Need room|Most Popular/i);
+  }
 });
 
 test("Spanish pricing preserves limits and suppresses purchase prompts for Forever accounts", async () => {
@@ -570,7 +619,7 @@ test("pricing metadata follows the request language for search and sharing", asy
   assert.equal(metadata.openGraph.description, metadata.description);
   assert.equal(metadata.twitter.title, metadata.title);
   language = "en";
-  assert.match((await page.generateMetadata()).title, /Membership Plans/);
+  assert.match((await page.generateMetadata()).title, /Memberships & Pricing/);
 });
 
 test("pricing places plan cards directly after the header without a membership-status panel", async () => {

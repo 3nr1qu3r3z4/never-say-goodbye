@@ -23,7 +23,10 @@ function Brand() {
 async function NavigationActions() {
   const user = await getCurrentUser();
   const messages = getTranslations(await getRequestLanguage()).navigation;
-  if (!user) return <Link href="/login" className={linkClassName}>{messages.signIn}</Link>;
+  if (!user) return <div className="flex items-center">
+    <Link href="/pricing" className={`${linkClassName} px-2 text-xs sm:px-3 sm:text-sm`}>{messages.pricing}</Link>
+    <Link href="/login" className={linkClassName}>{messages.signIn}</Link>
+  </div>;
 
   const successorEligible = await canManageSuccessor(user.id);
   const links = [

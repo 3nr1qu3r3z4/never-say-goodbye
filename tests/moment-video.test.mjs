@@ -150,7 +150,7 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
   let finishUpload;
   let savedDraft;
   const jsx = (type, props) => ({ type, props });
-  const MoreMomentsOptions = () => null;
+  const Link = () => null;
   const initialDraft = loadModule("lib/moment-types.ts", {}).initialMomentDraft;
   const video = loadModule("lib/moment-video.ts", {});
   const Editor = loadModule("app/create-moment/moment-editor.tsx", {
@@ -178,7 +178,7 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
       await new Promise((resolve) => { finishUpload = resolve; });
     } },
     "next/image": { default: () => null },
-    "next/link": { default: () => null },
+    "next/link": { default: Link },
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/lib/moment-actions": {
       loadMomentDraft: async () => ({}), getFamilyPlaceholders: async () => [],
@@ -208,7 +208,6 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
     "@/lib/moment-video": video,
     "@/lib/moment-audio-actions": {},
     "@/lib/moment-audio": {},
-    "@/app/more-moments-options": { default: MoreMomentsOptions },
   }).default;
   function render(kind = "shared") {
     stateIndex = 0;
@@ -234,9 +233,14 @@ test("the Shared Moment editor uploads before saving and disables publishing whi
   assert.equal(find(tree, (node) => node.type === "button" && node.props.type === "submit").props.disabled, true);
   assert.equal(states[10], 50);
   assert.ok(find(tree, (node) => node.props?.role === "alert" && JSON.stringify(node.props.children).includes("reached your video limit")));
-  const options = find(tree, (node) => node.type === MoreMomentsOptions);
-  assert.equal(options.props.plan, "free");
-  assert.equal(options.props.checkoutEnabled, true);
+  const pricingLink = find(tree, (node) => node.type === Link && node.props.href === "/pricing");
+  assert.equal(pricingLink.props.children, "Upgrade Membership");
+  assert.doesNotMatch(JSON.stringify(tree), /Purchase \+|More Moments™|Upgrade to Legacy Plus/);
+  const planIndex = states.indexOf("free");
+  assert.notEqual(planIndex, -1);
+  states[planIndex] = "legacy-forever";
+  assert.equal(find(render(), (node) => node.type === Link && node.props.href === "/pricing"), undefined);
+  states[planIndex] = "free";
   finishUpload();
   await new Promise((resolve) => setImmediate(resolve));
   tree = render();
