@@ -65,7 +65,7 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}, allEx
     "@/lib/locales/moment-editor": loadLocale("moment-editor"),
     "@/lib/locales/metadata": loadLocale("metadata"),
     "./error-language": { ErrorLanguageProvider: ({ children }) => children },
-    "./language-navigation": { default: ({ className }) => React.createElement("a", { href: "/", className }, "Never Say Goodbye") },
+    "./language-navigation": { default: ({ language, label }) => React.createElement("form", { "aria-label": label, "data-language": language }, "English | Español") },
     "@/lib/checkout-enabled": { isCheckoutEnabled: () => true },
     "@/app/actions/auth": { logoutAction: () => {} },
     "@/app/billing/billing-buttons": {
@@ -256,9 +256,27 @@ test("primary navigation uses the selected language for its landmark label", asy
 test("the approved logo links home on every screen", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"], { id: "viewer" });
   const container = (await navigation().props.children.type()).props.children;
-  const brand = container.props.children[0].type();
+  const brand = container.props.children[0].props.children[0].type();
   assert.equal(brand.props.href, "/");
   assert.equal(brand.props.children.props.src, "/logo.png");
+});
+
+test("the language selector appears beside the header logo, not in the homepage", async () => {
+  for (const [user, language] of [[null, "en"], [{ id: "viewer" }, "es"]]) {
+    const overrides = {
+      "@/lib/request-language": { getRequestLanguage: async () => language },
+      "@/lib/translations": { getTranslations: () => loadLocale(language)[language] },
+    };
+    const navigation = loadPage(["app", "site-navigation.tsx"], user, overrides);
+    const container = (await navigation().props.children.type()).props.children;
+    const group = container.props.children[0];
+    assert.equal(group.props.children[0].type().props.href, "/");
+    const selector = group.props.children[1];
+    assert.equal(selector.props.language, language);
+    assert.equal(selector.props.label, loadLocale(language)[language].navigation.language);
+    const page = loadPage(["app", "page.tsx"], user, overrides);
+    assert.doesNotMatch(renderToStaticMarkup(await page().props.children.type()), /English \| Español/);
+  }
 });
 
 test("guest primary navigation provides pricing and sign in", async () => {
