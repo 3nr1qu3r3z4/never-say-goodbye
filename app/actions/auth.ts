@@ -11,7 +11,7 @@ import { getUserStartPage } from "@/lib/start-page";
 
 export type AuthFormState = { error?: string };
 
-const memberships = ["free"] as const;
+const memberships = ["legacy-forever"] as const;
 const displayStyles = ["full-name", "first-last", "custom"] as const;
 const discoverabilityOptions = ["private", "searchable", "public"] as const;
 
@@ -66,7 +66,7 @@ export async function signupAction(
     return { error: "Choose how your profile name should appear." };
   }
   if (!memberships.includes(membership as (typeof memberships)[number])) {
-    return { error: "Only Free Legacy membership is available for new accounts right now." };
+    return { error: "Choose Legacy Forever membership." };
   }
   if (
     !discoverabilityOptions.includes(
@@ -125,14 +125,10 @@ export async function signupAction(
         VALUES (${treeId}, ${userId}, 'owner', ${now})
       `,
     ];
-    if (process.env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED === "true" ||
-        process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true" ||
-        process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true") {
-      statements.splice(1, 0, sql`
-        INSERT INTO beta_access_reviews (user_id, status)
-        VALUES (${userId}, 'not-grandfathered')
-      `);
-    }
+    statements.push(sql`
+      INSERT INTO beta_access_reviews (user_id, status)
+      VALUES (${userId}, 'grandfathered')
+    `);
     await sql.transaction(statements);
   } catch (error) {
     if (
@@ -168,17 +164,20 @@ export async function loginAction(
 
   const sql = getSql();
   const [user] = (await sql`
-    SELECT id, password_hash AS "passwordHash"
+    SELECT id, password_hash AS "passwordHash", account_status AS "accountStatus"
     FROM users
     WHERE LOWER(email) = ${identifier} OR LOWER(username) = ${identifier}
     LIMIT 1
-  `) as { id: string; passwordHash: string }[];
+  `) as { id: string; passwordHash: string; accountStatus: string }[];
   if (!user || !(await verifySecret(password, user.passwordHash))) {
     return { error: "The username, email, or password is not correct." };
   }
 
-  const startPage = await getUserStartPage(user.id);
   await createSession(user.id);
+  if (user.accountStatus === "inactive") {
+    redirect("/legacy-controls?deactivated=1");
+  }
+  const startPage = await getUserStartPage(user.id);
   redirect(startPage);
 }
 

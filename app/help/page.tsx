@@ -249,7 +249,7 @@ export default function HelpPage() {
 
           <section id="membership" aria-labelledby="membership-heading" className={sectionClassName}>
             <h2 id="membership-heading" className="font-serif text-2xl text-white">Membership Plans</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-400">Free Legacy is the only membership available for new accounts. Paid plans are coming soon, and plan limits are not enforced during beta.</p>
+            <p className="mt-3 text-sm leading-6 text-slate-400">Every NSG account receives Legacy Forever membership and its full advertised entitlements.</p>
             <p className="mt-3 text-sm leading-6 text-slate-400">Legacy Forever includes one Lifetime Membership transfer. After the transfer, the recipient cannot transfer that membership again.</p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {membershipPlans.map((plan) => (

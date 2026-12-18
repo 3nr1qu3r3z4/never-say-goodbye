@@ -112,6 +112,57 @@ CREATE TABLE IF NOT EXISTS account_status_history (
   changed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CHECK (previous_status <> new_status)
 );
+
+CREATE TABLE IF NOT EXISTS admin_account_restrictions (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  state TEXT NOT NULL CHECK (state IN ('suspended', 'banned')),
+  reason TEXT NOT NULL,
+  expires_at TIMESTAMPTZ,
+  updated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS admin_account_actions (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  target_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  action TEXT NOT NULL,
+  reason TEXT,
+  details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS admin_account_warnings (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  target_user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  issued_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  message TEXT NOT NULL,
+  notify_member BOOLEAN NOT NULL DEFAULT FALSE,
+  acknowledged_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS membership_allowances (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  photos INTEGER,
+  stories INTEGER,
+  audio_moments INTEGER,
+  videos INTEGER,
+  cannot_open_until INTEGER,
+  future_moment_makers INTEGER,
+  updated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS membership_history (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  previous_membership TEXT NOT NULL,
+  new_membership TEXT NOT NULL,
+  actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
 CREATE INDEX IF NOT EXISTS account_status_history_user_idx
   ON account_status_history (user_id, changed_at, id);
 
@@ -537,7 +588,8 @@ CREATE TABLE IF NOT EXISTS moments_for_us_mutes (
 CREATE TABLE IF NOT EXISTS personal_moment_recipients (
   moment_id TEXT PRIMARY KEY REFERENCES moments(id) ON DELETE CASCADE,
   recipient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  relationship_kind TEXT NOT NULL CHECK (relationship_kind IN ('connection', 'family'))
+  relationship_kind TEXT NOT NULL CHECK (relationship_kind IN ('connection', 'family')),
+  sender_display_name TEXT
 );
 CREATE INDEX IF NOT EXISTS personal_moment_recipients_user_idx ON personal_moment_recipients(recipient_user_id);
 
@@ -551,6 +603,7 @@ CREATE TABLE IF NOT EXISTS cannot_open_until_settings (
   unlock_at TIMESTAMPTZ,
   manual_released_at TIMESTAMPTZ,
   reviewed_at TIMESTAMPTZ,
+  sender_display_name TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CHECK ((recipient_user_id IS NULL) = (connection_id IS NULL)),
   CHECK (status <> 'active' OR
@@ -689,7 +742,7 @@ CREATE OR REPLACE FUNCTION personal_moment_recipient_has_access(p_moment TEXT, p
 RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
   SELECT EXISTS (
     SELECT 1 FROM personal_moment_recipients r JOIN moments m ON m.id = r.moment_id
-    WHERE m.id = p_moment AND r.recipient_user_id = p_viewer AND m.user_id <> p_viewer
+    WHERE m.id = p_moment AND r.recipient_user_id = p_viewer
       AND m.kind = 'personal' AND m.audience = 'private' AND m.archived_at IS NULL
       AND m.access_code_hash IS NULL
       AND m.content_json::jsonb <@ '["written"]'::jsonb
@@ -697,13 +750,19 @@ RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
       AND NOT EXISTS (SELECT 1 FROM moment_videos v WHERE v.moment_id = m.id AND v.state = 'attached')
       AND NOT EXISTS (SELECT 1 FROM moment_audio a WHERE a.moment_id = m.id AND a.state = 'attached')
       AND (
-        (r.relationship_kind = 'connection' AND EXISTS (
-          SELECT 1 FROM connected_lives c WHERE c.status = 'accepted'
-            AND ((c.owner_user_id = m.user_id AND c.connected_user_id = p_viewer)
-              OR (c.connected_user_id = m.user_id AND c.owner_user_id = p_viewer))))
-        OR (r.relationship_kind = 'family' AND EXISTS (
-          SELECT 1 FROM legacy_tree_members a JOIN legacy_tree_members b ON a.tree_id = b.tree_id
-          WHERE a.user_id = m.user_id AND b.user_id = p_viewer))
+        (m.user_id = p_viewer AND r.sender_display_name IS NOT NULL)
+        OR (
+          m.user_id <> p_viewer
+          AND (
+            (r.relationship_kind = 'connection' AND EXISTS (
+              SELECT 1 FROM connected_lives c WHERE c.status = 'accepted'
+                AND ((c.owner_user_id = m.user_id AND c.connected_user_id = p_viewer)
+                  OR (c.connected_user_id = m.user_id AND c.owner_user_id = p_viewer))))
+            OR (r.relationship_kind = 'family' AND EXISTS (
+              SELECT 1 FROM legacy_tree_members a JOIN legacy_tree_members b ON a.tree_id = b.tree_id
+              WHERE a.user_id = m.user_id AND b.user_id = p_viewer))
+          )
+        )
       )
   );
 $$;
@@ -1078,6 +1137,17 @@ BEGIN
   SELECT user_id INTO owner_id FROM moments
     WHERE id = NEW.moment_id AND kind = 'cannot-open-until';
   IF NOT FOUND THEN RAISE EXCEPTION 'Cannot Open Until settings require a matching Moment'; END IF;
+  IF TG_OP = 'UPDATE' AND OLD.connection_id IS NOT NULL AND NEW.connection_id IS NULL
+      AND OLD.sender_display_name IS NOT NULL
+      AND NEW.sender_display_name IS NOT DISTINCT FROM OLD.sender_display_name
+      AND NEW.recipient_user_id = owner_id AND NEW.intended_user_id = owner_id
+      AND NEW.recipient_kind = 'current'
+      AND ROW(NEW.recipient_user_id, NEW.recipient_kind, NEW.intended_user_id,
+              NEW.future_recipient_id, NEW.placeholder_recipient_id)
+        IS NOT DISTINCT FROM ROW(OLD.recipient_user_id, OLD.recipient_kind, OLD.intended_user_id,
+              OLD.future_recipient_id, OLD.placeholder_recipient_id) THEN
+    RETURN NEW;
+  END IF;
   IF NEW.recipient_kind IS NOT NULL AND NEW.recipient_kind NOT IN ('current', 'future', 'placeholder') THEN
     RAISE EXCEPTION 'Invalid intended recipient';
   END IF;
@@ -1873,4 +1943,7 @@ INSERT INTO schema_migrations (version) VALUES ('045_personal_moment_recipients'
 ON CONFLICT (version) DO NOTHING;
 
 INSERT INTO schema_migrations (version) VALUES ('046_moments_for_us')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version) VALUES ('052_account_deletion_delivery_retention')
 ON CONFLICT (version) DO NOTHING;

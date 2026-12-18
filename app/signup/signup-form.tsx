@@ -370,7 +370,7 @@ export default function SignupForm() {
                 Membership Options
               </h2>
               <p className="mt-3 text-sm leading-6 text-slate-400">
-                Free Legacy is available now. Paid plans are coming soon; beta access remains unchanged and plan limits are not enforced.{" "}
+                Legacy Forever membership is granted to every account. Paid plans are not separate purchases for members.{" "}
                 <Link href="/pricing" className="font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4">Compare plans and planned features</Link>
               </p>
             </div>

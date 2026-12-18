@@ -47,7 +47,7 @@ export default async function ManageContentPage() {
         <h1 className="mt-8 font-serif text-4xl text-white">Manage Content</h1>
         <p className="mt-4 leading-7 text-slate-300">
           Archiving a Moment hides the whole Moment, including its story, photo, video and audio, and removes it from usage.
-          Restore it anytime; all its contents count again, even above a plan allowance. No limits are enforced during beta.
+          Restore it anytime; all its contents count again. Legacy Forever has no plan limits.
         </p>
         <section className="mt-9" aria-labelledby="moments-heading">
           <h2 id="moments-heading" className="font-serif text-2xl text-white">Your Moments</h2>

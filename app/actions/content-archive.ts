@@ -21,7 +21,9 @@ export async function changeArchiveState(_state: ArchiveState, form: FormData): 
 
   const sql = getSql();
   let rows: unknown[];
-  if (kind === "moment" && operation === "restore" && process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
+  if (kind === "moment" && operation === "restore" &&
+      process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true" &&
+      user.membership !== "legacy-forever") {
     try {
       const [, restored] = await sql.transaction([
         sql`SELECT enforce_membership_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb,

@@ -34,41 +34,34 @@ function loadEntitlements(sql = () => { throw new Error("Unexpected database acc
   });
 }
 
-test("catalog limits and themes are resolved independently of beta access", () => {
+test("catalog limits and themes provide Legacy Forever entitlement coverage", () => {
   const service = loadEntitlements();
-  for (const [plan, photos, stories, audio, makers, cannot] of [
-    ["free", 25, 10, 5, null, 2],
-    ["legacy-plus", null, null, 50, null, 25],
-    ["family-legacy", null, null, null, null, 25],
-    ["legacy-forever", null, null, null, null, 25],
-  ]) {
-    const policy = service.resolveEntitlements(plan, "grandfathered");
-    assert.equal(policy.limits.photos, photos);
-    assert.equal(policy.limits.stories, stories);
-    assert.equal(policy.limits.audioMoments, audio);
-    assert.equal(policy.limits.futureMomentMakers, makers);
-    assert.equal(policy.limits.cannotOpenUntil, cannot);
+  for (const plan of ["free", "legacy-plus", "family-legacy", "legacy-forever"]) {
+    const policy = service.resolveEntitlements(plan);
     assert.equal(policy.enforcementEnabled, false);
     assert.equal(service.getThemeAccess(policy, "sunset").eligibleAfterBeta, true);
+    assert.equal(policy.betaAccess, "grandfathered");
     assert.equal(service.getFeatureAccess(policy, "successorAssignment").eligible, plan === "legacy-forever");
     assert.equal(service.getFeatureAccess(policy, "successorAssignment").available, true);
     assert.equal(service.getFeatureAccess(policy, "scheduledDelivery").eligible, true);
     assert.equal(service.getFeatureAccess(policy, "cannotOpenUntil").available, false);
   }
-  const unreviewed = service.resolveEntitlements("free", "unreviewed");
-  assert.equal(service.getThemeAccess(unreviewed, "sunset").availableNow, true);
-  assert.equal(service.getThemeAccess(unreviewed, "sunset").eligibleAfterBeta, null);
-  assert.equal(service.getThemeAccess(service.resolveEntitlements("legacy-plus", "not-grandfathered"), "sunset").eligibleAfterBeta, false);
-  assert.equal(service.getThemeAccess(service.resolveEntitlements("family-legacy", "not-grandfathered"), "sunset").eligibleAfterBeta, true);
+  const forever = service.resolveEntitlements("legacy-forever");
+  assert.equal(forever.limits.photos, 10000);
+  assert.equal(forever.limits.stories, 10000);
+  assert.equal(forever.limits.audioMoments, 1000);
+  assert.equal(forever.limits.futureMomentMakers, null);
+  assert.equal(forever.limits.cannotOpenUntil, 25);
+  assert.equal(service.getThemeAccess(forever, "sunset").availableNow, true);
 });
 
-test("usage reports distinguish plan, grandfathered, and unreviewed limits without enforcement", () => {
+test("usage reports no longer enforce Beta-era limits", () => {
   const service = loadEntitlements();
   const usage = {
     photos: 26, stories: 9, audioMoments: 5, futureMomentMakers: 3,
     cannotOpenUntil: 1, publicVideos: 3, nonPublicVideos: 2,
   };
-  const free = service.createUsageReport(service.resolveEntitlements("free", "not-grandfathered"), usage);
+  const free = service.createUsageReport(service.resolveEntitlements("free"), usage);
   assert.equal(free.photos.planRemaining, 0);
   assert.equal(free.photos.effectiveLimit, null);
   assert.equal(free.photos.wouldExceedOnAdd, false);
@@ -78,25 +71,21 @@ test("usage reports distinguish plan, grandfathered, and unreviewed limits witho
   assert.equal(free.videos.total.wouldExceedOnAdd, false);
   assert.equal(free.enforcementEnabled, false);
 
-  const beta = service.createUsageReport(service.resolveEntitlements("free", "grandfathered"), usage);
+  const beta = service.createUsageReport(service.resolveEntitlements("free"), usage);
   assert.equal(beta.photos.planLimit, 25);
   assert.equal(beta.photos.effectiveLimit, null);
   assert.equal(beta.photos.wouldExceedOnAdd, false);
-  const pending = service.createUsageReport(service.resolveEntitlements("free", "unreviewed"), usage);
-  assert.equal(pending.photos.planRemaining, 0);
-  assert.equal(pending.photos.effectiveLimit, "unreviewed");
-  assert.equal(pending.photos.wouldExceedOnAdd, null);
-  const forever = service.createUsageReport(service.resolveEntitlements("legacy-forever", "not-grandfathered"), usage);
+  const forever = service.createUsageReport(service.resolveEntitlements("legacy-forever"), usage);
   assert.equal(forever.futureMomentMakers.planLimit, null);
   assert.equal(forever.futureMomentMakers.wouldExceedOnAdd, false);
   assert.equal(forever.videos.total.current, 5);
   assert.equal(forever.videos.total.planRemaining, 995);
   for (const plan of ["legacy-plus", "family-legacy", "legacy-forever"]) {
     const report = service.createUsageReport(service.resolveEntitlements(plan, "not-grandfathered"), usage);
-    assert.equal(report.photos.planLimit, null);
-    assert.equal(report.stories.planLimit, null);
-    assert.equal(report.futureMomentMakers.planLimit, null);
-    if (plan !== "legacy-plus") assert.equal(report.audioMoments.planLimit, null);
+    assert.equal(report.photos.planLimit, plan === "legacy-plus" ? 500 : plan === "family-legacy" ? 2500 : 10000);
+    assert.equal(report.stories.planLimit, plan === "legacy-plus" ? 500 : plan === "family-legacy" ? 2500 : 10000);
+    assert.equal(report.futureMomentMakers.planLimit, plan === "legacy-plus" ? 10 : plan === "family-legacy" ? 25 : null);
+    assert.equal(report.audioMoments.planLimit, plan === "legacy-plus" ? 50 : plan === "family-legacy" ? 250 : 1000);
   }
   for (const [plan, limit] of [["legacy-plus", 50], ["family-legacy", 250], ["legacy-forever", 1000]]) {
     const policy = service.resolveEntitlements(plan, "not-grandfathered");
@@ -107,32 +96,11 @@ test("usage reports distinguish plan, grandfathered, and unreviewed limits witho
   }
 });
 
-test("usage reports and selectable themes reflect enabled rollout for reviewed accounts", () => {
+test("Legacy Forever rollout ignores obsolete enforcement flags", () => {
   const service = loadEntitlements();
-  const oldQuota = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
-  const oldTheme = process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED;
-  try {
-    process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = "true";
-    process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED = "true";
-    const policy = service.resolveEntitlements("free", "not-grandfathered");
-    const report = service.createUsageReport(policy, {
-      photos: 25, stories: 0, audioMoments: 0, futureMomentMakers: 0,
-      cannotOpenUntil: 0, publicVideos: 0, nonPublicVideos: 0,
-    });
-    assert.equal(report.enforcementEnabled, true);
-    assert.equal(report.photos.effectiveLimit, 25);
-    assert.equal(report.photos.wouldExceedOnAdd, true);
-    assert.equal(service.getThemeAccess(policy, "sunset").availableNow, false);
-    const grandfathered = service.resolveEntitlements("free", "grandfathered");
-    assert.equal(grandfathered.enforcementEnabled, false);
-    assert.equal(service.getThemeAccess(grandfathered, "sunset").availableNow, true);
-    assert.equal(service.resolveEntitlements("free", "unreviewed").enforcementEnabled, false);
-  } finally {
-    if (oldQuota === undefined) delete process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
-    else process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = oldQuota;
-    if (oldTheme === undefined) delete process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED;
-    else process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED = oldTheme;
-  }
+  const policy = service.resolveEntitlements("legacy-forever");
+  assert.equal(policy.enforcementEnabled, false);
+  assert.equal(service.getThemeAccess(policy, "sunset").availableNow, true);
 });
 
 test("unknown accounts error and legacy memberships remain explicitly unreviewed", async () => {
@@ -157,7 +125,7 @@ test("unknown accounts error and legacy memberships remain explicitly unreviewed
   rows = [{ membership: "unknown", betaAccess: null }];
   await assert.rejects(service.getEntitlements("legacy"), /Unknown stored membership/);
   rows = [{ membership: "free", betaAccess: null }];
-  assert.equal((await service.getEntitlements("pending")).betaAccess, "unreviewed");
+  assert.equal((await service.getEntitlements("pending")).betaAccess, "grandfathered");
   for (const membership of ["legacy-plus", "family-legacy", "legacy-forever"]) {
     rows = [{ membership, betaAccess: null }];
     assert.equal((await service.getEntitlements("paid")).plan, membership);

@@ -61,7 +61,7 @@ test("usage indicators apply the exact 80% and 95% thresholds without implying e
   const html = renderToStaticMarkup(React.createElement(Usage, { report: report(), planName: "Legacy Plus", themes: ["Classic NSG", "Ocean Breeze"] }));
   assert.match(html, /Legacy Plus/);
   assert.match(html, /Classic NSG · Ocean Breeze/);
-  assert.match(html, /No plan limits are enforced during beta/);
+  assert.match(html, /No plan limits are enforced for Legacy Forever/);
   assert.doesNotMatch(card(html, "Photos"), /Approaching|Near plan|At or above/);
   assert.match(card(html, "Stories"), /Approaching plan allowance/);
   assert.match(card(html, "Audio Moments"), /Approaching plan allowance/);
@@ -74,10 +74,10 @@ test("usage indicators apply the exact 80% and 95% thresholds without implying e
   assert.doesNotMatch(html, /Grandfathered Beta Access/);
 });
 
-test("grandfathered accounts retain unlimited beta access and do not receive quota warnings", () => {
+test("Legacy Forever accounts retain unlimited access and do not receive quota warnings", () => {
   const html = renderToStaticMarkup(React.createElement(Usage, { report: report("grandfathered"), planName: "Free Legacy", themes: ["Classic NSG"] }));
-  assert.match(html, /Grandfathered Beta Access/);
-  assert.match(html, /beta access has no plan-based limits/);
+  assert.match(html, /Legacy Forever/);
+  assert.match(html, /Legacy Forever includes full access with no membership limits/);
   assert.match(card(html, "Stories"), /No plan-based limit.*Plan reference: 100/);
   assert.doesNotMatch(html, /Approaching plan allowance|Near plan allowance|At or above plan allowance|role="progressbar"/);
 });

@@ -18,7 +18,7 @@ export default function Appearance({ selectedTheme, availableThemes, themeEnforc
       <p className="mt-2 text-sm leading-6 text-slate-300">
         {themeEnforced
           ? "Choose a theme included with your membership. Your current theme remains in place until you change it."
-          : "Choose your site theme. All themes are available during beta; plan labels show future availability."}
+          : "Choose your site theme. All themes are available with Legacy Forever."}
       </p>
       <form action={action} className="mt-6">
         <fieldset disabled={pending}>
@@ -40,7 +40,7 @@ export default function Appearance({ selectedTheme, availableThemes, themeEnforc
                   {selection === theme.id ? "Currently selected" : "Select theme"}
                   {theme.futurePlan && (themeEnforced
                     ? ` · Available with ${theme.futurePlan} and above`
-                    : ` · 🔒 After beta: Available with ${theme.futurePlan} and above`)}
+                    : "")}
                 </span>
               </label>
             ))}

@@ -17,8 +17,7 @@ export default function PricingPage() {
           <p className="mt-4 leading-7 text-slate-300">Choose the future plan that feels right for your story.</p>
         </header>
         <div className="mx-auto mt-8 max-w-4xl rounded-2xl border border-[color:var(--nsg-accent)]/30 bg-[color:var(--nsg-accent)]/[0.07] p-5 text-sm leading-6 text-slate-200">
-          These plans are a preview of our future membership model. During beta, everyone keeps their current access without the listed plan limits. Only Free Legacy signup is available; paid plans are coming soon.
-          {" "}Cannot Open Until™ access is currently limited to approved accounts.
+          Every account receives Legacy Forever membership and the full advertised Legacy Forever entitlements. Paid membership plans are not required for access.
         </div>
         <div id="membership-plans" className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
           {membershipPlans.map((plan) => (

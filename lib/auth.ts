@@ -20,6 +20,7 @@ export type AuthenticatedUser = {
   membership: "free" | "tier-2" | "tier-3" | "legacy-plus" | "family-legacy" | "legacy-forever";
   siteTheme: SiteTheme;
   timeZone: string | null;
+  accountStatus: "active" | "inactive" | "memorialized" | "frozen";
 };
 
 function hashToken(token: string) {
@@ -65,7 +66,7 @@ export async function deleteCurrentSession() {
   cookieStore.delete(sessionCookieName);
 }
 
-export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> => {
+const getSessionUser = cache(async (): Promise<AuthenticatedUser | null> => {
   const cookieStore = await cookies();
   const token = cookieStore.get(sessionCookieName)?.value;
   if (!token) return null;
@@ -75,7 +76,8 @@ export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> 
     SELECT users.id, users.email, users.first_name AS "firstName",
            users.middle_name AS "middleName", users.last_name AS "lastName",
            users.display_name AS "displayName", users.membership,
-           users.site_theme AS "siteTheme", users.time_zone AS "timeZone"
+           users.site_theme AS "siteTheme", users.time_zone AS "timeZone",
+           users.account_status AS "accountStatus"
     FROM sessions
     JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ${hashToken(token)}
@@ -88,6 +90,16 @@ export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> 
     await sql`DELETE FROM sessions WHERE token_hash = ${hashToken(token)}`;
     return null;
   }
+  const [restriction] = await sql`
+    SELECT state FROM admin_account_restrictions
+    WHERE user_id = ${user.id} AND state IN ('suspended', 'banned')
+      AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
+    LIMIT 1
+  ` as { state: "suspended" | "banned" }[];
+  if (restriction) {
+    await sql`DELETE FROM sessions WHERE user_id = ${user.id}`;
+    return null;
+  }
 
   const requestHeaders = await headers();
   if (requestHeaders.get("next-router-prefetch") !== "1" &&
@@ -97,8 +109,28 @@ export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> 
   return user;
 });
 
+export const getCurrentAccountUser = cache(async (): Promise<AuthenticatedUser | null> => {
+  return getSessionUser();
+});
+
+export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> => {
+  const user = await getSessionUser();
+  return user?.accountStatus === "inactive" ? null : user;
+});
+
 export async function requireUser() {
   const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.accountStatus === "frozen") {
+    const sql = getSql();
+    await sql`DELETE FROM sessions WHERE token_hash = ${hashToken((await cookies()).get(sessionCookieName)?.value ?? "")}`;
+    redirect("/login");
+  }
+  return user;
+}
+
+export async function requireAccountUser() {
+  const user = await getCurrentAccountUser();
   if (!user) redirect("/login");
   return user;
 }

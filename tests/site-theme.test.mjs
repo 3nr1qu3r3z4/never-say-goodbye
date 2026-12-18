@@ -141,7 +141,7 @@ test("invalid or unauthenticated theme changes cannot write and missing users re
   assert.equal(missing.revalidated.length, 0);
 });
 
-test("appearance presents accessible selections and explains beta and future plan access", () => {
+test("appearance presents accessible selections and Legacy Forever theme access", () => {
   const Appearance = loadModule("app/my-profile/appearance.tsx", {
     "react/jsx-runtime": jsxRuntime,
     react: React,
@@ -151,9 +151,7 @@ test("appearance presents accessible selections and explains beta and future pla
   const html = renderToStaticMarkup(React.createElement(Appearance, {
     selectedTheme: "ocean", availableThemes: themes.siteThemes.map((theme) => theme.id), themeEnforced: false,
   }));
-  assert.match(html, /All themes are available during beta/);
-  assert.match(html, /Available with Legacy Plus/);
-  assert.match(html, /Available with Family Legacy/);
+  assert.match(html, /All themes are available with Legacy Forever/);
   assert.doesNotMatch(html, /future theme packs/i);
   for (const theme of themes.siteThemes) {
     assert.ok(html.includes(theme.name));

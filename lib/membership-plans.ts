@@ -10,7 +10,7 @@ export type PlanLimits = {
   photos: number | null;
   stories: number | null;
   audioMoments: number | null;
-  futureMomentMakers: null;
+  futureMomentMakers: number | null;
   cannotOpenUntil: number;
   successorAssignment: boolean;
 };
@@ -36,19 +36,19 @@ const limits = {
   },
   "legacy-plus": {
     themes: ["classic", "evergreen", "ocean"], videos: { kind: "total", total: 50 },
-    photos: null, stories: null, audioMoments: 50, futureMomentMakers: null,
+    photos: 500, stories: 500, audioMoments: 50, futureMomentMakers: 10,
     cannotOpenUntil: 25, successorAssignment: false,
   },
   "family-legacy": {
     themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"],
     videos: { kind: "total", total: 250 },
-    photos: null, stories: null, audioMoments: null, futureMomentMakers: null,
+    photos: 2500, stories: 2500, audioMoments: 250, futureMomentMakers: 25,
     cannotOpenUntil: 25, successorAssignment: false,
   },
   "legacy-forever": {
     themes: ["classic", "evergreen", "ocean", "sunset", "lavender", "cottage"],
     videos: { kind: "total", total: 1000 },
-    photos: null, stories: null, audioMoments: null, futureMomentMakers: null,
+    photos: 10000, stories: 10000, audioMoments: 1000, futureMomentMakers: null,
     cannotOpenUntil: 25, successorAssignment: true,
   },
 } satisfies Record<MembershipPlan["id"], PlanLimits>;

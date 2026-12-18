@@ -142,7 +142,7 @@ export default async function MyProfilePage() {
 
         <Appearance selectedTheme={user.siteTheme}
           availableThemes={entitlements?.currentThemes ?? siteThemes.map((theme) => theme.id)}
-          themeEnforced={entitlements?.plan !== null && entitlements?.betaAccess === "not-grandfathered"} />
+          themeEnforced={false} />
         <section className="mt-9 rounded-3xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 sm:p-9">
           <h2 className="font-serif text-2xl text-white">Local time</h2>
           <AccountTimeZone />

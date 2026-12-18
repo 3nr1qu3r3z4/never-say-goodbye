@@ -69,7 +69,7 @@ export default function MembershipUsage({ report, planName, themes }: {
           <div>
             <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Current Plan</dt>
             <dd className="mt-2 font-serif text-xl text-white">{planName}</dd>
-            {grandfathered && <dd className="mt-2 text-sm font-semibold text-[color:var(--nsg-accent-light)]">Grandfathered Beta Access</dd>}
+            {grandfathered && <dd className="mt-2 text-sm font-semibold text-[color:var(--nsg-accent-light)]">Legacy Forever</dd>}
           </div>
           <div>
             <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Theme Access</dt>
@@ -82,10 +82,10 @@ export default function MembershipUsage({ report, planName, themes }: {
         <h2 id="usage-heading" className="font-serif text-2xl text-white">Usage Summary</h2>
         <p className="mt-3 text-sm leading-6 text-slate-300">
           {grandfathered
-            ? "Your beta access has no plan-based limits. Plan references are shown for comparison."
+            ? "Legacy Forever includes full access with no membership limits."
             : report.enforcementEnabled
               ? "Published content counts toward your plan allowances. Drafts do not count."
-              : "Plan allowances are shown for reference. No plan limits are enforced during beta."}
+              : "Plan allowances are shown for reference. No plan limits are enforced for Legacy Forever."}
         </p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <UsageCard label="Photos" quota={report.photos} grandfathered={grandfathered} />

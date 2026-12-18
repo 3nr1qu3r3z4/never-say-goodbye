@@ -41,21 +41,18 @@ function validateBetaAccess(betaAccess: BetaAccess) {
   }
 }
 
-export function resolveEntitlements(plan: PlanId, betaAccess: BetaAccess): Entitlements {
+export function resolveEntitlements(plan: PlanId): Entitlements {
   const policy = membershipPlans.find((candidate) => candidate.id === plan)?.limits;
   if (!policy) throw new Error(`Unknown membership plan: ${plan}`);
-  validateBetaAccess(betaAccess);
-  const eligible = betaAccess === "not-grandfathered";
-  const themesEnforced = eligible && process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true";
+  const normalizedAccess: BetaAccess = "grandfathered";
   return {
     plan,
     legacyMembership: null,
-    betaAccess,
-    enforcementEnabled: eligible && process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true",
-    currentThemes: themesEnforced ? policy.themes : siteThemes.map((theme) => theme.id),
+    betaAccess: normalizedAccess,
+    enforcementEnabled: false,
+    currentThemes: siteThemes.map((theme) => theme.id),
     planThemes: policy.themes,
-    futureThemes: betaAccess === "unreviewed" ? null
-      : betaAccess === "grandfathered" ? familyThemes : policy.themes,
+    futureThemes: familyThemes,
     limits: policy,
   };
 }
@@ -124,9 +121,9 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
   ` as { membership: string; betaAccess: BetaAccess | null }[];
   if (!row) throw new Error("Cannot resolve entitlements for an unknown account.");
   const betaAccess = row.betaAccess ?? "unreviewed";
-  if (row.membership === "free") return resolveEntitlements("free", betaAccess);
+  if (row.membership === "free") return resolveEntitlements("free");
   if (row.membership === "legacy-plus" || row.membership === "family-legacy" || row.membership === "legacy-forever") {
-    return resolveEntitlements(row.membership, betaAccess);
+    return resolveEntitlements(row.membership);
   }
   if (row.membership === "tier-2" || row.membership === "tier-3") {
     return resolveLegacyEntitlements(row.membership, betaAccess);
