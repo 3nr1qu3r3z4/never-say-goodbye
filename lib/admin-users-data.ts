@@ -29,6 +29,13 @@ export type AdminActionEntry = {
   actorUsername: string | null;
 };
 
+function normalizeTimestamp(value: unknown): string | null {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "string") return value;
+  if (typeof value === "number") return new Date(value).toISOString();
+  return null;
+}
+
 export async function getAdminUserDirectory() {
   await requireFounder();
   const sql = getSql();
@@ -42,10 +49,22 @@ export async function getAdminUserDirectory() {
     FROM users u
     LEFT JOIN admin_account_restrictions r ON r.user_id = u.id
     ORDER BY u.created_at DESC, u.id DESC
-  ` as AdminUserDirectoryEntry[];
+  ` as Array<Omit<AdminUserDirectoryEntry, "createdAt" | "updatedAt" | "lastActivityAt" | "restrictionExpiresAt"> & {
+    createdAt: unknown;
+    updatedAt: unknown;
+    lastActivityAt: unknown;
+    restrictionExpiresAt: unknown;
+  }>;
+  const normalizedUsers = users.map((user) => ({
+    ...user,
+    createdAt: normalizeTimestamp(user.createdAt) ?? "",
+    updatedAt: normalizeTimestamp(user.updatedAt) ?? "",
+    lastActivityAt: normalizeTimestamp(user.lastActivityAt),
+    restrictionExpiresAt: normalizeTimestamp(user.restrictionExpiresAt),
+  })) as AdminUserDirectoryEntry[];
 
   const usage = new Map();
-  for (const user of users) {
+  for (const user of normalizedUsers) {
     usage.set(user.id, await getUsageCounts(user.id));
   }
   const actions = await sql`
@@ -57,6 +76,10 @@ export async function getAdminUserDirectory() {
     LEFT JOIN users actor ON actor.id = a.actor_user_id
     ORDER BY a.created_at DESC, a.id DESC
     LIMIT 100
-  ` as AdminActionEntry[];
-  return { users, usage: Object.fromEntries(usage), actions };
+  ` as Array<Omit<AdminActionEntry, "createdAt"> & { createdAt: unknown }>;
+  const normalizedActions = actions.map((item) => ({
+    ...item,
+    createdAt: normalizeTimestamp(item.createdAt) ?? "",
+  })) as AdminActionEntry[];
+  return { users: normalizedUsers, usage: Object.fromEntries(usage), actions: normalizedActions };
 }

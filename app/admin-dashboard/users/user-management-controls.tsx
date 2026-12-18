@@ -13,6 +13,10 @@ type Props = {
   actions: Array<{ targetUserId: string | null; targetUsername: string | null; action: string; reason: string | null; createdAt: string; actorUsername: string | null }>;
 };
 
+function dateOnly(value: string) {
+  return typeof value === "string" && value.length >= 10 ? value.slice(0, 10) : "Unavailable";
+}
+
 export default function UserManagementControls({ users, usage, actions }: Props) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("created-desc");
@@ -58,7 +62,7 @@ export default function UserManagementControls({ users, usage, actions }: Props)
               return (
                 <tr key={user.id} className="border-t border-[color:var(--nsg-border)]/10">
                   <td className="p-3"><strong>{user.displayName}</strong><br />@{user.username}<br /><span className="text-slate-400">{user.email}</span></td>
-                  <td className="p-3">{user.createdAt.slice(0, 10)}</td>
+                  <td className="p-3">{dateOnly(user.createdAt)}</td>
                   <td className="p-3">{user.restrictionState || user.accountStatus}</td>
                   <td className="p-3">{user.membership}</td>
                   <td className="p-3 text-xs text-slate-300">Photos {currentUsage?.photos ?? 0} · Stories {currentUsage?.stories ?? 0}<br />Videos {(currentUsage?.publicVideos ?? 0) + (currentUsage?.nonPublicVideos ?? 0)} · Audio {currentUsage?.audioMoments ?? 0}</td>
@@ -116,7 +120,7 @@ export default function UserManagementControls({ users, usage, actions }: Props)
           <ul className="mt-4 space-y-2 text-sm">
             {actions.map((item, index) => (
               <li key={`${item.targetUserId}:${item.createdAt}:${index}`} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-3">
-                <strong>{item.action}</strong> · @{item.targetUsername || "deleted account"} · {item.createdAt.slice(0, 19).replace("T", " ")} UTC
+                <strong>{item.action}</strong> · @{item.targetUsername || "deleted account"} · {item.createdAt && item.createdAt.length >= 19 ? item.createdAt.slice(0, 19).replace("T", " ") : "Unavailable"} UTC
                 {item.actorUsername && <> · by @{item.actorUsername}</>}
                 {item.reason && <p className="mt-1 text-slate-400">{item.reason}</p>}
               </li>
