@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { Fragment, useActionState, useMemo, useState } from "react";
 import { adminUserAction, type AdminUserActionState } from "@/app/actions/admin-users";
 import type { AdminUserDirectoryEntry } from "@/lib/admin-users-data";
 
@@ -20,8 +20,9 @@ function dateOnly(value: string) {
 export default function UserManagementControls({ users, usage, actions }: Props) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("created-desc");
-  const [selected, setSelected] = useState<AdminUserDirectoryEntry | null>(null);
-  const [state, action, pending] = useActionState<AdminUserActionState, FormData>(adminUserAction, {});
+  const [pageSize, setPageSize] = useState(10);
+  const [page, setPage] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -35,15 +36,27 @@ export default function UserManagementControls({ users, usage, actions }: Props)
     });
   }, [users, query, sort]);
 
+  const lastPage = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const visibleUsers = filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+
   return (
     <div className="mt-8 space-y-8">
       <div className="flex flex-wrap gap-3">
         <label className="flex-1">
           <span className="sr-only">Search users</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search username, name, email, or account ID"
+          <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); setSelectedId(null); }} placeholder="Search username, name, email, or account ID"
             className="w-full rounded-xl border border-[color:var(--nsg-border)]/30 bg-slate-900 p-3 text-white" />
         </label>
-        <select value={sort} onChange={(event) => setSort(event.target.value)} className="rounded-xl border border-[color:var(--nsg-border)]/30 bg-slate-900 p-3 text-white">
+        <label>
+          <span className="sr-only">Accounts per page</span>
+          <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(0); setSelectedId(null); }} className="rounded-xl border border-[color:var(--nsg-border)]/30 bg-slate-900 p-3 text-white">
+            <option value={10}>10 per page</option>
+            <option value={50}>50 per page</option>
+            <option value={100}>100 per page</option>
+          </select>
+        </label>
+        <select aria-label="Sort accounts" value={sort} onChange={(event) => { setSort(event.target.value); setPage(0); setSelectedId(null); }} className="rounded-xl border border-[color:var(--nsg-border)]/30 bg-slate-900 p-3 text-white">
           <option value="created-desc">Newest first</option>
           <option value="created-asc">Oldest first</option>
           <option value="name">Name</option>
@@ -57,28 +70,66 @@ export default function UserManagementControls({ users, usage, actions }: Props)
             <tr><th className="p-3">Account</th><th className="p-3">Created</th><th className="p-3">Status</th><th className="p-3">Membership</th><th className="p-3">Usage</th><th className="p-3">Action</th></tr>
           </thead>
           <tbody>
-            {filtered.map((user) => {
+            {visibleUsers.map((user) => {
               const currentUsage = usage[user.id];
+              const isSelected = selectedId === user.id;
               return (
-                <tr key={user.id} className="border-t border-[color:var(--nsg-border)]/10">
-                  <td className="p-3"><strong>{user.displayName}</strong><br />@{user.username}<br /><span className="text-slate-400">{user.email}</span></td>
-                  <td className="p-3">{dateOnly(user.createdAt)}</td>
-                  <td className="p-3">{user.restrictionState || user.accountStatus}</td>
-                  <td className="p-3">{user.membership}</td>
-                  <td className="p-3 text-xs text-slate-300">Photos {currentUsage?.photos ?? 0} · Stories {currentUsage?.stories ?? 0}<br />Videos {(currentUsage?.publicVideos ?? 0) + (currentUsage?.nonPublicVideos ?? 0)} · Audio {currentUsage?.audioMoments ?? 0}</td>
-                  <td className="p-3"><button type="button" onClick={() => setSelected(user)} className="rounded-full border border-[color:var(--nsg-accent)]/50 px-4 py-2 text-[color:var(--nsg-accent-light)]">Manage</button></td>
-                </tr>
+                <Fragment key={user.id}>
+                  <tr className="border-t border-[color:var(--nsg-border)]/10">
+                    <td className="p-3"><strong>{user.displayName}</strong><br />@{user.username}<br /><span className="text-slate-400">{user.email}</span></td>
+                    <td className="p-3">{dateOnly(user.createdAt)}</td>
+                    <td className="p-3">{user.restrictionState || user.accountStatus}</td>
+                    <td className="p-3">{user.membership}</td>
+                    <td className="p-3 text-xs text-slate-300">Photos {currentUsage?.photos ?? 0} · Stories {currentUsage?.stories ?? 0}<br />Videos {(currentUsage?.publicVideos ?? 0) + (currentUsage?.nonPublicVideos ?? 0)} · Audio {currentUsage?.audioMoments ?? 0}</td>
+                    <td className="p-3"><button type="button" aria-expanded={isSelected} aria-controls={isSelected ? "account-management" : undefined} onClick={() => setSelectedId(isSelected ? null : user.id)} className="rounded-full border border-[color:var(--nsg-accent)]/50 px-4 py-2 text-[color:var(--nsg-accent-light)]">Manage</button></td>
+                  </tr>
+                  {isSelected && (
+                    <tr>
+                      <td colSpan={6} className="p-3">
+                        <AccountManagement key={user.id} user={user} onClose={() => setSelectedId(null)} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               );
             })}
           </tbody>
         </table>
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-400">
+        <p>{filtered.length === 0 ? "No accounts found." : `Showing ${currentPage * pageSize + 1}–${Math.min((currentPage + 1) * pageSize, filtered.length)} of ${filtered.length} accounts`}</p>
+        <div className="flex gap-2">
+          <button type="button" disabled={currentPage === 0} onClick={() => { setPage(currentPage - 1); setSelectedId(null); }} className="rounded-full border border-[color:var(--nsg-border)]/30 px-4 py-2 disabled:opacity-40">Previous</button>
+          <button type="button" disabled={currentPage === lastPage} onClick={() => { setPage(currentPage + 1); setSelectedId(null); }} className="rounded-full border border-[color:var(--nsg-border)]/30 px-4 py-2 disabled:opacity-40">Next</button>
+        </div>
+      </div>
 
-      {selected && (
-        <section className="rounded-2xl border border-[color:var(--nsg-border)]/15 bg-white/[0.03] p-5">
+      <section>
+        <h2 className="font-serif text-2xl text-white">Administrative action history</h2>
+        {actions.length === 0 ? <p className="mt-3 text-slate-400">No actions recorded.</p> : (
+          <ul className="mt-4 space-y-2 text-sm">
+            {actions.map((item, index) => (
+              <li key={`${item.targetUserId}:${item.createdAt}:${index}`} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-3">
+                <strong>{item.action}</strong> · @{item.targetUsername || "deleted account"} · {item.createdAt && item.createdAt.length >= 19 ? item.createdAt.slice(0, 19).replace("T", " ") : "Unavailable"} UTC
+                {item.actorUsername && <> · by @{item.actorUsername}</>}
+                {item.reason && <p className="mt-1 text-slate-400">{item.reason}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function AccountManagement({ user: selected, onClose }: { user: AdminUserDirectoryEntry; onClose: () => void }) {
+  const [state, action, pending] = useActionState<AdminUserActionState, FormData>(adminUserAction, {});
+
+  return (
+        <section id="account-management" aria-label={`Manage ${selected.displayName}`} className="rounded-2xl border border-[color:var(--nsg-border)]/15 bg-white/[0.03] p-5">
           <div className="flex items-start justify-between gap-4">
             <div><h2 className="font-serif text-2xl text-white">{selected.displayName}</h2><p className="text-sm text-slate-400">@{selected.username} · {selected.email}</p><p className="mt-1 break-all text-xs text-slate-500">{selected.id}</p></div>
-            <button type="button" onClick={() => setSelected(null)} className="text-slate-400">Close</button>
+            <button type="button" onClick={onClose} className="text-slate-400">Close</button>
           </div>
           {state.error && <p role="alert" className="mt-4 text-sm text-red-300">{state.error}</p>}
           {state.success && <p role="status" className="mt-4 text-sm text-emerald-300">{state.success}</p>}
@@ -112,22 +163,5 @@ export default function UserManagementControls({ users, usage, actions }: Props)
             </button>
           </form>
         </section>
-      )}
-
-      <section>
-        <h2 className="font-serif text-2xl text-white">Administrative action history</h2>
-        {actions.length === 0 ? <p className="mt-3 text-slate-400">No actions recorded.</p> : (
-          <ul className="mt-4 space-y-2 text-sm">
-            {actions.map((item, index) => (
-              <li key={`${item.targetUserId}:${item.createdAt}:${index}`} className="rounded-xl border border-[color:var(--nsg-border)]/10 p-3">
-                <strong>{item.action}</strong> · @{item.targetUsername || "deleted account"} · {item.createdAt && item.createdAt.length >= 19 ? item.createdAt.slice(0, 19).replace("T", " ") : "Unavailable"} UTC
-                {item.actorUsername && <> · by @{item.actorUsername}</>}
-                {item.reason && <p className="mt-1 text-slate-400">{item.reason}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
   );
 }
