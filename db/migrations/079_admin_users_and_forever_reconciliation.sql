@@ -1,5 +1,7 @@
 BEGIN;
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS theme_access_grandfathered BOOLEAN NOT NULL DEFAULT FALSE;
+
 CREATE TABLE IF NOT EXISTS admin_account_restrictions (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   state TEXT NOT NULL CHECK (state IN ('suspended', 'banned')),
@@ -54,7 +56,10 @@ CREATE TABLE IF NOT EXISTS membership_history (
   created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 
-UPDATE users SET membership = 'legacy-forever', updated_at = updated_at;
+UPDATE users
+SET membership = 'legacy-forever',
+    theme_access_grandfathered = TRUE,
+    updated_at = updated_at;
 
 INSERT INTO lifetime_memberships (current_owner_user_id)
 SELECT u.id
@@ -73,11 +78,11 @@ FROM users u
 WHERE NOT EXISTS (SELECT 1 FROM beta_access_reviews r WHERE r.user_id = u.id);
 
 INSERT INTO admin_account_actions (target_user_id, action, reason, details)
-SELECT u.id, 'legacy_forever_reconcile', 'Founder reconciliation', '{"source":"053_admin_users_and_forever_reconciliation"}'::jsonb
+SELECT u.id, 'legacy_forever_reconcile', 'Founder reconciliation', '{"source":"079_admin_users_and_forever_reconciliation"}'::jsonb
 FROM users u;
 
 INSERT INTO schema_migrations (version)
-VALUES ('053_admin_users_and_forever_reconciliation')
+VALUES ('079_admin_users_and_forever_reconciliation')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
