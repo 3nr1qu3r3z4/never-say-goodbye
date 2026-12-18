@@ -22,6 +22,7 @@ export type AuthenticatedUser = {
   siteTheme: SiteTheme;
   preferredLanguage: Language;
   timeZone: string | null;
+  accountStatus: "active" | "inactive" | "memorialized" | "frozen";
 };
 
 function hashToken(token: string) {
@@ -96,7 +97,7 @@ export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> 
            users.middle_name AS "middleName", users.last_name AS "lastName",
            users.display_name AS "displayName", users.membership,
            users.site_theme AS "siteTheme", users.preferred_language AS "preferredLanguage",
-           users.time_zone AS "timeZone"
+           users.time_zone AS "timeZone", users.account_status AS "accountStatus"
     FROM sessions
     JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ${hashToken(token)}
@@ -106,6 +107,21 @@ export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> 
   const user = rows[0];
 
   if (!user) {
+    await sql`DELETE FROM sessions WHERE token_hash = ${hashToken(token)}`;
+    return null;
+  }
+  const [restriction] = await sql`
+    SELECT state FROM admin_account_restrictions
+    WHERE user_id = ${user.id}
+      AND state IN ('suspended', 'banned')
+      AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
+    LIMIT 1
+  ` as { state: "suspended" | "banned" }[];
+  if (restriction) {
+    await sql`DELETE FROM sessions WHERE user_id = ${user.id}`;
+    return null;
+  }
+  if (user.accountStatus === "inactive" || user.accountStatus === "frozen") {
     await sql`DELETE FROM sessions WHERE token_hash = ${hashToken(token)}`;
     return null;
   }

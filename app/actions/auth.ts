@@ -17,7 +17,7 @@ import { connectedLivesInvitationMessages } from "@/lib/locales/connected-lives-
 
 export type AuthFormState = { error?: string };
 
-const memberships = ["free"] as const;
+const memberships = ["legacy-forever"] as const;
 const displayStyles = ["full-name", "first-last", "custom"] as const;
 const discoverabilityOptions = ["private", "searchable", "public"] as const;
 
@@ -144,7 +144,7 @@ export async function signupAction(
       `,
       sql`
         INSERT INTO beta_access_reviews (user_id, status)
-        VALUES (${userId}, 'not-grandfathered')
+        VALUES (${userId}, 'grandfathered')
       `,
       sql`
         INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
