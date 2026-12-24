@@ -16,7 +16,7 @@ function Reply({ transfer, language, accept }: { transfer: Transfer; language: L
     <input type="hidden" name="transferId" value={transfer.id} />
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" required />
       {accept ? text.acceptConsent : text.cancelConsent}</label>
-    <button disabled={pending} className={button}>{accept ? (pending ? text.accepting : text.accept) : (pending ? text.cancelling : text.cancel)}</button>
+    <button type="submit" disabled={pending} className={button}>{accept ? (pending ? text.accepting : text.accept) : (pending ? text.cancelling : text.cancel)}</button>
     {state.error && <p role="alert" className="text-sm text-rose-300">{state.error}</p>}
     {state.success && <p role="status" className="text-sm">{state.success}</p>}
   </form>;
@@ -45,7 +45,7 @@ export default function TreeTransfer({ treeId, userId, ownerId, members, transfe
         </select>
       </label>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" required />{text.authorize}</label>
-      <button disabled={pending} className={button}>{pending ? text.offering : text.offer}</button>
+      <button type="submit" disabled={pending} className={button}>{pending ? text.offering : text.offer}</button>
       {state.error && <p role="alert" className="text-sm text-rose-300">{state.error}</p>}
       {state.success && <p role="status" className="text-sm">{state.success}</p>}
     </form> : <p className="mt-3 text-sm text-slate-400">{text.none}</p>}

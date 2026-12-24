@@ -16,7 +16,7 @@ function RevokeGrant({ lifeId, grant, language }: { lifeId: string; grant: Grant
     <input type="hidden" name="lifeId" value={lifeId} />
     <input type="hidden" name="grantId" value={grant.id} />
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" required />{text.confirmRevoke}</label>
-    <button disabled={pending} className="min-h-10 text-sm text-[color:var(--nsg-accent-light)] underline">{text.revoke}</button>
+    <button type="submit" disabled={pending} className="min-h-10 text-sm text-[color:var(--nsg-accent-light)] underline">{text.revoke}</button>
     {state.error && <p role="alert" className="text-sm text-rose-300">{state.error}</p>}
     {state.success && <p role="status" className="text-sm">{state.success}</p>}
   </form>;
@@ -35,7 +35,7 @@ export default function HonoredLifeGrants({ lifeId, grants, language }: { lifeId
         <option value="view">{text.view}</option><option value="edit_content">{text.edit}</option>
       </select></label>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" required />{text.confirm}</label>
-      <button disabled={pending} className="min-h-12 rounded-full bg-[color:var(--nsg-accent)] px-6 text-sm font-semibold text-[color:var(--nsg-background)]">{pending ? text.granting : text.grant}</button>
+      <button type="submit" disabled={pending} className="min-h-12 rounded-full bg-[color:var(--nsg-accent)] px-6 text-sm font-semibold text-[color:var(--nsg-background)]">{pending ? text.granting : text.grant}</button>
       {state.error && <p role="alert" className="text-sm text-rose-300">{state.error}</p>}
       {state.success && <p role="status" className="text-sm">{state.success}</p>}
     </form>

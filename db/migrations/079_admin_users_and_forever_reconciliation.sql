@@ -58,8 +58,9 @@ CREATE TABLE IF NOT EXISTS membership_history (
 
 UPDATE users
 SET membership = 'legacy-forever',
-    theme_access_grandfathered = TRUE,
-    updated_at = updated_at;
+    theme_access_grandfathered = TRUE
+WHERE membership IS DISTINCT FROM 'legacy-forever'
+   OR theme_access_grandfathered IS DISTINCT FROM TRUE;
 
 INSERT INTO lifetime_memberships (current_owner_user_id)
 SELECT u.id

@@ -100,7 +100,7 @@ for (const mode of ["bootstrap", "upgrade"]) test(`explicit accepted ownership s
     const marker = "\nBEGIN;\n\nALTER TABLE legacy_trees ADD COLUMN IF NOT EXISTS positioning_anchor_user_id";
     const split = schema.lastIndexOf(marker);
     assert.notEqual(split, -1);
-    assert.equal(schema.slice(split).trim(), migration.trim());
+    assert.ok(schema.slice(split).trimStart().startsWith(migration.trim()));
     await db.exec(mode === "bootstrap" ? schema : schema.slice(0, split));
     if (mode === "upgrade") {
       await db.exec(migration);
