@@ -21,7 +21,7 @@ export default function ClaimForm({ signedIn, language }: { signedIn: boolean; l
   return <form action={action} className="mt-6">
     <p className="text-slate-300">{m.claimIntro}</p>
     <input type="hidden" name="token" value={token} />
-    {!state.success && <button className="mt-5 rounded-full border border-[color:var(--nsg-accent)]/50 px-5 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] disabled:opacity-50"
+    {!state.success && <button type="submit" className="mt-5 rounded-full border border-[color:var(--nsg-accent)]/50 px-5 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] disabled:opacity-50"
       disabled={!token || pending}>{pending ? m.sending : m.requestClaim}</button>}
     <p role="status" className="mt-4 text-sm text-slate-300">{state.error ?? state.success}</p>
   </form>;

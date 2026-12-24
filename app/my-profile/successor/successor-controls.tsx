@@ -52,13 +52,13 @@ export default function SuccessorControls({ assignment, candidates, language }: 
             onChange={(event) => event.currentTarget.setCustomValidity("")} />
           {m.confirm}
         </label>}
-        <button disabled={saving || removing} className="rounded-full bg-[color:var(--nsg-accent)] px-6 py-3 font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">
+        <button type="submit" disabled={saving || removing} className="rounded-full bg-[color:var(--nsg-accent)] px-6 py-3 font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">
           {saving ? m.saving : trigger === "now" ? m.transfer : m.save}
         </button>
         <p role="status" className="text-sm text-slate-300">{state.error ?? state.success}</p>
       </form>
       {assignment && <form action={removeAction} className="mt-5">
-        <button disabled={saving || removing} className="text-sm text-slate-300 underline disabled:opacity-50">
+        <button type="submit" disabled={saving || removing} className="text-sm text-slate-300 underline disabled:opacity-50">
           {removing ? m.removing : m.remove}
         </button>
         <p role="status" className="mt-2 text-sm text-slate-300">{removeState.error ?? removeState.success}</p>

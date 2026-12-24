@@ -11,6 +11,10 @@ export const relationshipTypes = [
 
 export type RelationshipType = (typeof relationshipTypes)[number]["value"];
 
+export function connectionPairKey(first: string, second: string): string {
+  return first <= second ? `${first}:${second}` : `${second}:${first}`;
+}
+
 export function isRelationshipType(value: unknown): value is RelationshipType {
   return relationshipTypes.some((type) => type.value === value);
 }

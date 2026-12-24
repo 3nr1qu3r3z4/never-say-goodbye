@@ -46,6 +46,15 @@ function createActions(rows = [], language = "en") {
   return { actions, calls };
 }
 
+test("connection lock keys retain symmetric UTF-16 ordering", () => {
+  const { connectionPairKey } = loadModule("lib/connected-lives.ts");
+  for (const [first, second] of [["a", "Z"], ["x", "x"], ["é", "z"], ["😀", "\uffff"], ["", "member"]]) {
+    const expected = [first, second].sort().join(":");
+    assert.equal(connectionPairKey(first, second), expected);
+    assert.equal(connectionPairKey(second, first), expected);
+  }
+});
+
 test("Connected Lives server validation uses the account language", async () => {
   const { actions, calls } = createActions([], "es");
   assert.equal(

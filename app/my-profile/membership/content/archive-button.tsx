@@ -22,7 +22,7 @@ export default function ArchiveButton({ id, name, kind, archived, language, warn
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="operation" value={archived ? "restore" : "archive"} />
-      <button disabled={pending} aria-label={archived ? messages.restoreLabel(name) : messages.archiveLabel(name)} className="rounded-full border border-[color:var(--nsg-accent)]/50 px-4 py-2 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-white/5 disabled:opacity-50">
+      <button type="submit" disabled={pending} aria-label={archived ? messages.restoreLabel(name) : messages.archiveLabel(name)} className="rounded-full border border-[color:var(--nsg-accent)]/50 px-4 py-2 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-white/5 disabled:opacity-50">
         {pending ? messages.saving : archived ? messages.restore : messages.archive}
       </button>
       <p role="status" className="mt-2 text-sm text-slate-300">{state.error ?? state.success}</p>

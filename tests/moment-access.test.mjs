@@ -369,6 +369,9 @@ test("video previews load the authorized first frame near the viewport", () => {
   assert.equal(loaded.props.src, "/api/moments/video%2Fid/video#t=0.001");
   assert.equal(loaded.props.preload, "metadata");
   assert.equal(loaded.props.muted, true);
+  assert.equal(loaded.props["aria-hidden"], "true");
+  assert.equal(loaded.props.controls, undefined);
+  assert.equal(loaded.props.tabIndex, undefined);
   cleanup();
 });
 

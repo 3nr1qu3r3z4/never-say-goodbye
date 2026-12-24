@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
-import { isRelationshipType } from "@/lib/connected-lives";
+import { connectionPairKey, isRelationshipType } from "@/lib/connected-lives";
 import { connectedLivesLinkMessages } from "@/lib/locales/connected-lives-links";
 
 export type ConnectionStatus = "none" | "sent" | "received" | "connected";
@@ -53,7 +53,7 @@ export async function sendConnectedLivesRequest(
   const now = new Date().toISOString();
   const connectionId = randomUUID();
   const notificationId = randomUUID();
-  const pairKey = [user.id, profileUserId].sort().join(":");
+  const pairKey = connectionPairKey(user.id, profileUserId);
   const rows = (await sql`
     WITH pair_lock AS MATERIALIZED (
       SELECT pg_advisory_xact_lock(hashtext(${pairKey}))

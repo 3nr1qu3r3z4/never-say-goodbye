@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { emailPattern } from "@/lib/account-validation";
+import { connectionPairKey } from "@/lib/connected-lives";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import { clearConnectedLivesInvitationToken, connectedLivesInvitationCookieName, findConnectedLivesInvitationByToken, hashConnectedLivesInvitationToken, linkConnectedLivesInvitationToUser, setConnectedLivesInvitationToken, type ConnectedLivesInvitation } from "@/lib/connected-lives-invitations";
 import { getSql } from "@/lib/db";
@@ -443,7 +444,7 @@ export async function respondToConnectedLivesInvitation(
 
   const connectionId = randomUUID();
   const notificationId = randomUUID();
-  const pairKey = [invitation.inviterUserId, user.id].sort().join(":");
+  const pairKey = connectionPairKey(invitation.inviterUserId, user.id);
   const rows = await getSql()`
     WITH valid_invitation AS MATERIALIZED (
       SELECT id, inviter_user_id

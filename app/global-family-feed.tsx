@@ -14,7 +14,9 @@ const publicPages = new Set([
 export default function GlobalFamilyFeed({ language }: { language: Language }) {
   const pathname = usePathname();
   if (!pathname) return null;
-  const path = pathname.replace(/\/+$/, "") || "/";
+  let end = pathname.length;
+  while (end > 0 && pathname[end - 1] === "/") end--;
+  const path = pathname.slice(0, end) || "/";
   if (publicPages.has(path) || path === "/moments-for-us" || path === "/moment-maker" || path.startsWith("/moment-maker/")) return null;
   return <FamilyFeed preferOwnedTree={path === "/family-calendar"} language={language} />;
 }

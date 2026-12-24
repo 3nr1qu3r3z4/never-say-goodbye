@@ -4,11 +4,13 @@ const maxEncodedPhotoLength = 900_000;
 const photoDataUrlPattern =
   /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
 
-export function validatePhoto(value: unknown, messages = {
+const defaultMessages = {
   tooLarge: "Choose an image smaller than 640 KB after optimization.",
   wrongType: "Choose a JPG, JPEG, PNG, or WEBP image.",
   invalid: "The selected image could not be saved. Please try another.",
-}): string | { error: string } {
+};
+
+export function validatePhoto(value: unknown, messages = defaultMessages): string | { error: string } {
   if (typeof value !== "string" || value.length > maxEncodedPhotoLength) {
     return { error: messages.tooLarge };
   }

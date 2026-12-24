@@ -102,7 +102,7 @@ function ContentEditor({ moment, language }: { moment: OwnerMoment; language: La
     })}
     {busy && <p role="status" className="mt-4 text-sm text-slate-300">{text.preparingFile}</p>}
     {error && <p role="alert" className="mt-4 text-sm text-red-300">{error}</p>}
-    <button className={button} disabled={busy || saving || !!error}>{saving ? text.saving : text.saveContent}</button>
+    <button type="submit" className={button} disabled={busy || saving || !!error}>{saving ? text.saving : text.saveContent}</button>
     <Feedback state={state} />
   </form>;
 }
@@ -178,17 +178,17 @@ export default function OwnerControls({ moment, candidates, claims, accountTimeZ
         <label className="mt-4 block text-sm font-semibold">{text.releaseDate}<input type="date" name="date" required defaultValue={moment.releaseDate ?? ""} className={field} /></label>
         <label className="mt-4 block text-sm font-semibold">{text.openTime}<input type="time" name="time" required defaultValue={moment.releaseTime ?? "00:00"} className={field} /></label>
         <p className="mt-2 text-sm text-slate-400">{accountTimeZone ? text.accountTime : text.waitForTimeZone}</p>
-        <button className={button} disabled={scheduling || !options.length || !accountTimeZone}>{scheduling ? text.saving : moment.review ? text.activateSchedule : text.updateSchedule}</button>
+        <button type="submit" className={button} disabled={scheduling || !options.length || !accountTimeZone}>{scheduling ? text.saving : moment.review ? text.activateSchedule : text.updateSchedule}</button>
         <Feedback state={scheduleState} />
       </form> : <p className="mt-4 text-sm text-slate-400">{text.intendedCannotChange}</p>}
       {!moment.review && !moment.recipientId && moment.intendedId && <form action={recipientAction}>
         <input type="hidden" name="id" value={moment.id} />
-        <button className={button} disabled={reassigning}>{text.reauthorize}</button><Feedback state={recipientState} />
+        <button type="submit" className={button} disabled={reassigning}>{text.reauthorize}</button><Feedback state={recipientState} />
       </form>}
       {!moment.review && (moment.recipientKind === "future" || moment.recipientKind === "placeholder") && !moment.recipientId && <>
         <form action={claimAction}>
           <input type="hidden" name="id" value={moment.id} />
-          <button className={button} disabled={creatingClaim || claims.length > 0}>{text.createClaimLink}</button>
+          <button type="submit" className={button} disabled={creatingClaim || claims.length > 0}>{text.createClaimLink}</button>
           <Feedback state={claimState} />
           {claimState.claimToken && <label className="mt-3 block text-sm text-slate-300">{text.privateClaimLink}
             <input readOnly className={field} value={`${window.location.origin}/cannot-open-until/claim#${claimState.claimToken}`} onFocus={(event) => event.currentTarget.select()} />
@@ -197,13 +197,13 @@ export default function OwnerControls({ moment, candidates, claims, accountTimeZ
         {claims.map((claim) => <form key={claim.id} action={decisionAction} className="mt-5">
           <input type="hidden" name="claim" value={claim.id} />
           <p className="text-sm text-slate-300">{text.claimFrom(claim.name)} {text.verifyIdentity}</p>
-          <button name="decision" value="approve" className={button} disabled={decidingClaim}>{text.approveClaim}</button>{" "}
-          <button name="decision" value="decline" className={button} disabled={decidingClaim}>{text.declineClaim}</button>
+          <button type="submit" name="decision" value="approve" className={button} disabled={decidingClaim}>{text.approveClaim}</button>{" "}
+          <button type="submit" name="decision" value="decline" className={button} disabled={decidingClaim}>{text.declineClaim}</button>
           <Feedback state={decisionState} />
         </form>)}
       </>}
       {!moment.review && !moment.released && <form action={releaseAction} onSubmit={(event) => { if (!window.confirm(text.confirmRelease)) event.preventDefault(); }}>
-        <input type="hidden" name="id" value={moment.id} /><button className={button} disabled={releasing}>{text.releaseNow}</button><Feedback state={releaseState} />
+        <input type="hidden" name="id" value={moment.id} /><button type="submit" className={button} disabled={releasing}>{text.releaseNow}</button><Feedback state={releaseState} />
       </form>}
     </section>
     <section className={card}>
@@ -221,10 +221,10 @@ export default function OwnerControls({ moment, candidates, claims, accountTimeZ
       <h2 className="font-serif text-2xl text-white">{text.manageMoment}</h2>
       <form action={archiveAction} onSubmit={(event) => { if (moment.archived && moment.released && !window.confirm(text.confirmRestore)) event.preventDefault(); }}>
         <input type="hidden" name="id" value={moment.id} /><input type="hidden" name="kind" value="moment" /><input type="hidden" name="operation" value={moment.archived ? "restore" : "archive"} />
-        <button className={button} disabled={archiving}>{moment.archived ? text.restore : text.archive}</button><Feedback state={archiveState} />
+        <button type="submit" className={button} disabled={archiving}>{moment.archived ? text.restore : text.archive}</button><Feedback state={archiveState} />
       </form>
       <form action={deleteAction} onSubmit={(event) => { if (!window.confirm(text.confirmDelete)) event.preventDefault(); }}>
-        <input type="hidden" name="id" value={moment.id} /><button className={button} disabled={deleting}>{text.delete}</button><Feedback state={deleteState} />
+        <input type="hidden" name="id" value={moment.id} /><button type="submit" className={button} disabled={deleting}>{text.delete}</button><Feedback state={deleteState} />
       </form>
     </section>
   </>;

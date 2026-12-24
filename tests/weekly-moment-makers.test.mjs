@@ -57,7 +57,8 @@ test("weekly cards display returned profile fields and link to the profile", asy
   assert.match(html, /Example City/);
   assert.match(html, /data:image\/png;base64,abc/);
   assert.match(html, /\/moment-maker\/member%20%2F1/);
-  assert.match(html, /<ul[^>]*aria-labelledby="weekly-moment-makers-heading"[^>]*tabindex="0"[^>]*class="[^"]*flex[^"]*overflow-x-auto/);
+  assert.match(html, /<div[^>]*role="region"[^>]*aria-labelledby="weekly-moment-makers-heading"[^>]*tabindex="0"[^>]*class="[^"]*overflow-x-auto/);
+  assert.match(html, /<ul class="flex gap-4">/);
   const spanish = renderToStaticMarkup(await component({ language: "es" }));
   assert.match(spanish, /Example Member/);
   assert.match(spanish, /Parent · Artist · Friend/);

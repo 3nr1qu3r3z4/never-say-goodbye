@@ -28,6 +28,20 @@ function loadModule(relativePath, dependencies = {}) {
 
 const languages = loadModule("lib/language.ts");
 
+test("shared email validation preserves accepted and rejected addresses", () => {
+  const { emailPattern } = loadModule("lib/account-validation.ts");
+  const previous = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const alphabet = ["a", ".", "@", " ", "\n"];
+  let samples = [""];
+  for (let length = 0; length < 6; length++) {
+    for (const value of samples) assert.equal(emailPattern.test(value), previous.test(value), JSON.stringify(value));
+    samples = samples.flatMap((value) => alphabet.map((character) => value + character));
+  }
+  for (const value of ["a@.b.c", "a@b..c", "a@b.", "a@b.c", `a@${"b".repeat(20_000)}`]) {
+    assert.equal(emailPattern.test(value), previous.test(value), value.slice(0, 40));
+  }
+});
+
 test("Spanish audit copy uses the approved wording", () => {
   const dashboard = loadModule("lib/locales/dashboard.ts");
   const momentStart = loadModule("lib/locales/moment-start.ts");
@@ -79,6 +93,7 @@ test("Legacy Frame interest validation and confirmation follow request language"
   let inserted;
   const action = loadModule("app/actions/legacy-frame.ts", {
     "@/lib/db": { getSql: () => async (_strings, ...values) => { inserted = values[0]; } },
+    "@/lib/account-validation": loadModule("lib/account-validation.ts"),
     "@/lib/request-language": { getRequestLanguage: async () => "es" },
     "@/lib/locales/legacy-frame": loadModule("lib/locales/legacy-frame.ts"),
   });
@@ -96,6 +111,7 @@ test("Legacy Frame reports database failures in the request language", async () 
   for (const [language, expected] of [["en", /could not be recorded/], ["es", /No se pudo registrar tu interés/]]) {
     const action = loadModule("app/actions/legacy-frame.ts", {
       "@/lib/db": { getSql: () => async () => { throw new Error("database unavailable"); } },
+      "@/lib/account-validation": loadModule("lib/account-validation.ts"),
       "@/lib/request-language": { getRequestLanguage: async () => language },
       "@/lib/locales/legacy-frame": loadModule("lib/locales/legacy-frame.ts"),
     });

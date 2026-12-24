@@ -175,9 +175,11 @@ export function videoUpgradePlan(plan: MembershipPlan["id"] | null) {
   return null;
 }
 
-export function membershipPrice(plan: MembershipPlan, labels = {
+const defaultPriceLabels = {
   free: "Free Forever", monthly: "/month", oneTime: " One-Time",
-}): string {
+};
+
+export function membershipPrice(plan: MembershipPlan, labels = defaultPriceLabels): string {
   if (plan.billing === "free") return labels.free;
   const amount = new Intl.NumberFormat("en-US", {
     style: "currency", currency: "USD", minimumFractionDigits: plan.billing === "monthly" ? 2 : 0,

@@ -90,6 +90,7 @@ function createInvitationHarness({ existingInvitation = false, accept = false, e
     },
     "next/cache": { revalidatePath: (route) => { state.refreshed.push(route); } },
     "@/lib/account-validation": { emailPattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
+    "@/lib/connected-lives": loadModule("lib/connected-lives.ts"),
     "@/lib/auth": {
       requireUser: async () => accept
         ? {
