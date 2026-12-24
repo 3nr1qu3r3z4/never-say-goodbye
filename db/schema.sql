@@ -3388,6 +3388,7 @@ BEGIN
   verified_at := clock_timestamp();
   IF pending.token_expires_at <= verified_at OR pending.expires_at <= verified_at THEN RETURN; END IF;
   created_text := to_char(verified_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+
   INSERT INTO users (
     id, email, username, password_hash, first_name, middle_name, last_name,
     display_name, display_style, membership, discoverability, featured,

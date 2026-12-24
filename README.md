@@ -1287,6 +1287,16 @@ enabling this flow.
 Migration 078 is the historical signup-verification migration. Migration 079
 is restored from the previously applied admin release for historical
 continuity; do not replay its blanket account updates on an existing database.
+The previously reviewed, target-specific Preview repair can be generated with
+`node scripts/build-preview-schema-repair.mjs`. It verifies the hashes of its
+source migrations and emits the same guarded 081 transaction; it is not an
+ordinary migration and must not be run automatically. It refuses the wrong
+Neon project, branch, database, or incompatible schema, and requires explicit
+session opt-in. Independently verify the connection, backup, privileges,
+preconditions, feature flags, and rollout order before any separately
+authorized application. It installs the required 079-era admin schema without
+claiming that historical 079 ran. Apply 082 through 088 only after reviewing
+their guards and compatibility with the actual target; do not replay 079.
 Migration 082 reconciles existing accounts to the founder-directed Legacy
 Forever status once, preserves existing transfer records, and makes verified
 signup create a matching Lifetime ownership record. Migration 084 converts
