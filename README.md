@@ -1238,7 +1238,15 @@ is restored from the previously applied admin release for historical
 continuity; do not replay its blanket account updates on an existing database.
 Migration 082 reconciles existing accounts to the founder-directed Legacy
 Forever status once, preserves existing transfer records, and makes verified
-signup create a matching Lifetime ownership record. Review each target's
+signup create a matching Lifetime ownership record. Migration 084 converts
+the previously supported written-only recipient-owned Personal Moment format
+to the existing retained-delivery format; retained access requires
+`ACCOUNT_REMOVAL_RETENTION_ENABLED=true`. Migration 029 already provides the
+legacy successor retention behavior proposed by provisional migration 065.
+The provisional 064 billing foundation is not part of this history: it disables
+the current Stripe webhook path and requires a separate, incomplete billing
+coordinator. Do not apply it to this application.
+Review each target's
 actual schema and migration history before any separately authorized
 application; these files have not been applied by this integration.
 

@@ -476,6 +476,43 @@ test("authorized Lifetime provisioning is atomic, retry-safe, and preserves the 
   }
 });
 
+test("legacy successor records survive tree deletion on bootstrap and migration 029", {
+  skip: process.env.SUCCESSOR_TEST_PGLITE ? false : "Set SUCCESSOR_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.SUCCESSOR_TEST_PGLITE);
+  for (const migrate of [false, true]) {
+    const db = new PGlite();
+    try {
+      await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+      if (migrate) {
+        await db.exec(`
+          ALTER TABLE legacy_successors DROP CONSTRAINT legacy_successors_legacy_tree_id_fkey;
+          ALTER TABLE legacy_successors ALTER COLUMN legacy_tree_id SET NOT NULL;
+          ALTER TABLE legacy_successors ADD CONSTRAINT legacy_successors_legacy_tree_id_fkey
+            FOREIGN KEY (legacy_tree_id) REFERENCES legacy_trees(id) ON DELETE CASCADE;
+          ALTER TABLE legacy_successors DROP CONSTRAINT legacy_successors_status_check;
+          ALTER TABLE legacy_successors ADD CONSTRAINT legacy_successors_status_check
+            CHECK (status IN ('pending', 'accepted', 'declined', 'revoked'));
+        `);
+        await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "029_account_successors.sql"), "utf8"));
+      }
+      await db.exec(`
+        INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+        VALUES ('owner', 'owner@example.test', 'hash', 'Owner', 'Test', 'Owner', 'full-name', 'legacy-forever', '2026', '2026');
+        INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+        VALUES ('tree', 'owner', 'Tree', '2026', '2026');
+        INSERT INTO legacy_successors (id, legacy_tree_id, owner_user_id, successor_name, status, created_at, updated_at)
+        VALUES ('designation', 'tree', 'owner', 'Successor', 'designated', '2026', '2026');
+        DELETE FROM legacy_trees WHERE id = 'tree';
+      `);
+      assert.deepEqual((await db.query("SELECT legacy_tree_id, status FROM legacy_successors WHERE id = 'designation'")).rows[0],
+        { legacy_tree_id: null, status: "designated" });
+    } finally {
+      await db.close();
+    }
+  }
+});
+
 test("successor transfers enforce eligibility, inactivity, permanence and rollback", {
   skip: process.env.SUCCESSOR_TEST_PGLITE ? false : "Set SUCCESSOR_TEST_PGLITE to an installed PGlite package path.",
 }, async () => {

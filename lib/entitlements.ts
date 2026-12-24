@@ -57,8 +57,8 @@ export function resolveEntitlements(plan: PlanId, betaAccess: BetaAccess): Entit
     currentThemes: plan === "legacy-forever" ? siteThemes.map((theme) => theme.id)
       : eligible ? policy.themes : siteThemes.map((theme) => theme.id),
     planThemes: policy.themes,
-    futureThemes: betaAccess === "unreviewed" ? null
-      : betaAccess === "grandfathered" ? familyThemes : policy.themes,
+    futureThemes: normalizedAccess === "unreviewed" ? null
+      : normalizedAccess === "grandfathered" ? familyThemes : policy.themes,
     limits: policy,
   };
 }

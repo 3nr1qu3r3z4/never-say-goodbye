@@ -3572,3 +3572,6 @@ INSERT INTO schema_migrations (version) VALUES ('083_account_deletion_honored_gu
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
+
+INSERT INTO schema_migrations (version) VALUES ('084_legacy_personal_deliveries')
+ON CONFLICT (version) DO NOTHING;
