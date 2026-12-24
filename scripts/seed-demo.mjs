@@ -211,6 +211,4 @@ if (johnId) {
   }
 }
 
-console.log(
-  `Demo seed complete. Demo sign-in password for newly created users: ${demoPassword}`,
-);
+console.log("Demo seed complete.");
