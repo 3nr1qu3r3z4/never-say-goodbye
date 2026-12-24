@@ -168,7 +168,7 @@ test("Honored Life management exposes editing and tree visibility to the contrib
     birthDate: null, birthYear: null, deathYear: null, passingDate: null, memorialDate: null, notes: "",
     story: "Memory", photo: "data:image/png;base64,abc", linePartnerType: null, linePartnerId: null,
     showOnTree: true, createdAt: "2026-01-01", contributorName: "Contributor", canEdit: true,
-    canManagePosition: true, hasTreeEntry: true, canEditNotes: true };
+    canManagePosition: true, hasTreeEntry: true, canEditNotes: true, isContributor: true, canEditAsGrantee: false };
   const html = renderToStaticMarkup(React.createElement(Editor, { life, options: [], language: "en" }));
   for (const label of ["Relationship to", "Birth Year", "Passing Date", "Memorial Date", "Short Story", "Family Notes", "Adjust photo", "Show this person on the Legacy Tree", "Save changes"]) assert.ok(html.includes(label), label);
   const readOnly = renderToStaticMarkup(React.createElement(Editor, { life: { ...life, canEdit: false }, options: [], language: "en" }));
@@ -188,17 +188,17 @@ test("Honored Life detail localizes editing, read-only states and private metada
     birthDate: null, birthYear: null, deathYear: null, passingDate: null, memorialDate: null, notes: "",
     story: "Personal story", photo: "data:image/png;base64,abc", linePartnerType: null, linePartnerId: null,
     showOnTree: true, createdAt: "2026-01-01", contributorName: null, canEdit: true,
-    canManagePosition: true, hasTreeEntry: true, canEditNotes: true };
+    canManagePosition: true, hasTreeEntry: true, canEditNotes: true, isContributor: true, canEditAsGrantee: false };
   const html = renderToStaticMarkup(React.createElement(Editor, { life, options: [], language: "es" }));
   for (const value of ["Aunt Jane", "Personal story", "Relación con", "Año de nacimiento", "Fecha conmemorativa", "Notas familiares", "Ajustar foto", "Guardar cambios", "Compartido por Honored Lives™"]) assert.ok(html.includes(value), value);
   assert.match(html, /alt="Foto de Aunt Jane"/);
   const readOnly = renderToStaticMarkup(React.createElement(Editor, { life: { ...life, canEdit: false, canManagePosition: false, hasTreeEntry: false }, options: [], language: "es" }));
-  assert.match(readOnly, /Solo su colaborador puede hacer cambios/);
+  assert.match(readOnly, /es de solo lectura para ti/);
   assert.match(readOnly, /Tu homenaje permanece conservado/);
   assert.doesNotMatch(readOnly, /Guardar cambios/);
   const page = loadModule("app/honored-lives/[id]/page.tsx", {
     "react/jsx-runtime": jsxRuntime, "next/link": { default: () => null }, "next/navigation": {},
-    "@/lib/auth": {}, "@/lib/db": {}, "./honored-life-editor": { default: () => null },
+    "@/lib/auth": {}, "@/lib/db": {}, "./honored-life-editor": { default: () => null }, "./honored-life-grants": { default: () => null },
     "@/lib/request-language": { getRequestLanguage: async () => "es" },
     "@/lib/locales/honored-life-detail": detailLocale,
   });
@@ -592,6 +592,7 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "next/navigation": { notFound: () => { throw new Error("not found"); } },
       "@/lib/auth": auth, "@/lib/db": dependencies["@/lib/db"],
       "./honored-life-editor": { default: ({ life }) => React.createElement("p", null, life.canEdit ? "editable" : "read-only") },
+      "./honored-life-grants": { default: () => null },
       "@/lib/request-language": { getRequestLanguage: async () => "en" },
       "@/lib/locales/honored-life-detail": detailLocale,
     }).default;

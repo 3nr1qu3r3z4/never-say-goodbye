@@ -415,6 +415,8 @@ test("intended recipients receive locked Moments and claims require owner approv
     const accountTimeMigration = fs.readFileSync(path.join(root, "db", "migrations", "044_account_time_zone.sql"), "utf8");
     await db.exec(accountTimeMigration);
     await db.exec(accountTimeMigration);
+    // Current recipient selection also expects the column added by migration 085.
+    await db.exec("ALTER TABLE family_placeholders ADD COLUMN detached_honored_life BOOLEAN NOT NULL DEFAULT FALSE");
     await db.exec("UPDATE users SET time_zone = 'UTC'");
     const sql = (strings, ...values) => {
       const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");

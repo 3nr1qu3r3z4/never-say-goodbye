@@ -13,9 +13,9 @@ type Messages = {
 export const honoredLifeCreateMessages: Record<Language, Messages> = {
   en: {
     description: "Preserve and manage Honored Lives™ in your family.", back: "← My Legacy",
-    intro: "Preserve a loved one's story as part of your family's Legacy Tree™. Honored Lives are visible to their creators and members of the selected tree.",
-    yours: "Your Honored Lives™", detached: "No longer linked to a Legacy Tree™", shown: "Shown on Legacy Tree™", hidden: "Hidden from Legacy Tree™",
-    view: "View Honored Life™", empty: "You haven't created an Honored Life™ yet.", create: "Create an Honored Life™",
+    intro: "Preserve a loved one's story as part of your family's Legacy Tree™. Honored Lives are visible to their creators, members of the selected tree, and anyone explicitly granted access.",
+    yours: "Your and shared Honored Lives™", detached: "No longer linked to a Legacy Tree™", shown: "Shown on Legacy Tree™", hidden: "Hidden from Legacy Tree™",
+    view: "View Honored Life™", empty: "You have no created or shared Honored Lives™ yet.", create: "Create an Honored Life™",
     noTree: "A tree owner or administrator can create an Honored Life.", visitTree: "Visit your Legacy Tree™", viewTree: "View your Legacy Tree™", another: "Honor another life",
     newPlaceholder: "Create a new placeholder",
     explanation: "Choosing an existing placeholder updates its name, relationship and birth date. Birth dates can appear in the tree calendar when imports are enabled. All members of this tree can see the Honored Life. Changing the tree or placeholder clears the story, passing date and photo.",
@@ -30,9 +30,9 @@ export const honoredLifeCreateMessages: Record<Language, Messages> = {
   },
   es: {
     description: "Conserva y administra los Honored Lives™ de tu familia.", back: "← Mi legado",
-    intro: "Conserva la historia de un ser querido como parte del Legacy Tree™ de tu familia. Los Honored Lives son visibles para sus creadores y los miembros del árbol seleccionado.",
-    yours: "Tus Honored Lives™", detached: "Ya no está vinculado a un Legacy Tree™", shown: "Visible en Legacy Tree™", hidden: "Oculto en Legacy Tree™",
-    view: "Ver Honored Life™", empty: "Aún no has creado un Honored Life™.", create: "Crear un Honored Life™",
+    intro: "Conserva la historia de un ser querido como parte del Legacy Tree™ de tu familia. Los Honored Lives son visibles para sus creadores, los miembros del árbol seleccionado y las personas con acceso explícito.",
+    yours: "Tus Honored Lives™ y los compartidos contigo", detached: "Ya no está vinculado a un Legacy Tree™", shown: "Visible en Legacy Tree™", hidden: "Oculto en Legacy Tree™",
+    view: "Ver Honored Life™", empty: "Aún no tienes Honored Lives™ creados ni compartidos contigo.", create: "Crear un Honored Life™",
     noTree: "El propietario o administrador de un árbol puede crear un Honored Life.", visitTree: "Visita tu Legacy Tree™", viewTree: "Ver tu Legacy Tree™", another: "Honrar otra vida",
     newPlaceholder: "Crear un nuevo familiar sin cuenta",
     explanation: "Elegir un familiar sin cuenta existente actualiza su nombre, relación y fecha de nacimiento. Las fechas de nacimiento pueden aparecer en el calendario del árbol cuando se habilitan las importaciones. Todos los miembros de este árbol pueden ver el Honored Life. Cambiar el árbol o el familiar sin cuenta borra la historia, la fecha de fallecimiento y la foto.",

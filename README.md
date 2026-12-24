@@ -37,7 +37,8 @@ isolated Preview database before any separately approved Production rollout.
 
 ## Honored Lives management
 
-Apply migrations through `054_independent_honored_lives.sql` before deploying
+Apply migrations through `054_independent_honored_lives.sql` and the reviewed
+`085_honored_life_explicit_grants.sql` before deploying
 this version. The migration preserves existing memorial IDs and detaches
 memorial details automatically if their placeholder or tree is removed.
 Memorial identity and biographical details are owned by the memorial and do
@@ -47,9 +48,19 @@ Detached memorials remain in their creator's dashboard and can be edited.
 Reattaching a detached memorial to a tree is a future enhancement and is not
 required for the first release.
 Honored Lives lists records contributed by the signed-in user even if they no
-longer belong to the associated tree. Tree members can also view each record;
-only its contributor can edit it. A contributor who no longer belongs to the
-tree can still manage the memorial and its visibility, but cannot view or
+longer belong to the associated tree. Tree members can also view each record.
+The contributor can grant a named member view-only or memorial-content editing
+rights, and can revoke them while the contributor's account exists. These grants
+do not confer ownership, family notes, tree management, or permission to grant
+rights. A grant is never inferred from a relationship or tree membership.
+When the contributor is deleted, active grants and creator attribution survive
+and the memorial is detached from the tree; revoked grant records retain their
+status and original memorial identifier. Grant records retain the original
+grantor and recipient account identifiers and display-name snapshots after
+account deletion for this rights history. Tree entries created in another
+person's tree remain there without a creator account when their creator is
+deleted. A contributor who no longer belongs to the tree can still manage the
+memorial and its visibility, but cannot view or
 change its tree position, family notes, or other tree members. Tree notes are
 preserved when a placeholder is removed, but remain private unless the
 memorial contributor also created the placeholder. Older records with unknown
@@ -675,11 +686,12 @@ theme-enforcement policy.
 ### Account deletion
 
 The Delete Account control is in the Danger Zone on Membership & Usage.
-Migrations 068 through 074 and 083 are required before deploying this version.
-Migration 083 blocks a deletion that could remove a shared, tree-linked Honored
-Life; the account remains active and the member is directed to support. This
-is a safety guard, not a complete transferred-rights retention implementation.
-Do not enable account deletion until that implementation is complete. Set
+Migrations 068 through 074, 083 and 085 are required before deploying this version.
+Migration 085 retains explicit active memorial grants when the contributor is
+deleted. A tree entry left behind when a granted memorial is detached cannot be
+selected as a Cannot Open Until recipient. Ambiguous shared-tree cases that cannot be detached without risking
+another member's tree are still blocked for review; the account remains active.
+Set
 `ACCOUNT_REMOVAL_RETENTION_ENABLED=true` and `ACCOUNT_DELETION_ENABLED=true`
 only after the migrations are installed. Keep the retention flag enabled after
 the first deletion, including when disabling new deletion requests. Checkout

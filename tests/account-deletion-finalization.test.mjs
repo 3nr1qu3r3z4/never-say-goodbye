@@ -15,9 +15,11 @@ for (const mode of ["bootstrap", "migration"]) test(`finalization waits for prov
   try {
     const schema = fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8").replace(/\r\n/g, "\n");
     const split = schema.lastIndexOf("\nBEGIN;\n\nCREATE TABLE account_deletion_audit");
+    const end = schema.indexOf("\nBEGIN;\n\nLOCK TABLE users IN SHARE ROW EXCLUSIVE MODE", split);
     const migration = fs.readFileSync(path.join(root, "db", "migrations", "074_account_deletion_finalization.sql"), "utf8").replace(/\r\n/g, "\n");
     assert.notEqual(split, -1);
-    assert.equal(schema.slice(split).trim(), migration.trim());
+    assert.notEqual(end, -1);
+    assert.equal(schema.slice(split, end).trim(), migration.trim());
     await db.exec(mode === "bootstrap" ? schema : schema.slice(0, split));
     if (mode === "migration") await db.exec(migration);
     await db.exec(`

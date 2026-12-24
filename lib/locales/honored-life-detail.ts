@@ -12,7 +12,7 @@ type Messages = {
 
 export const honoredLifeDetailMessages: Record<Language, Messages> = {
   en: {
-    description: "View an Honored Life™.", shared: "This Honored Life™ is shared with members of this tree. Only its contributor can make changes.",
+    description: "View an Honored Life™.", shared: "This Honored Life™ is read-only for you.",
     relationshipTo: "Relationship to", owner: "Tree owner", previous: "Previously selected person (no longer available)",
     positionUnchanged: "Tree positioning remains unchanged because you no longer belong to this tree.", detached: "This memorial is no longer linked to a Legacy Tree™. Your memorial remains preserved.",
     birthDate: "Birth Date", birthYear: "Birth Year", passingDate: "Passing Date", passingYear: "Passing Year", memorialDate: "Memorial Date", story: "Short Story", notes: "Family Notes",
@@ -29,7 +29,7 @@ export const honoredLifeDetailMessages: Record<Language, Messages> = {
     saved: "Honored Life™ saved.",
   },
   es: {
-    description: "Consulta un Honored Life™.", shared: "Este Honored Life™ se comparte con los miembros de este árbol. Solo su colaborador puede hacer cambios.",
+    description: "Consulta un Honored Life™.", shared: "Este Honored Life™ es de solo lectura para ti.",
     relationshipTo: "Relación con", owner: "Propietario del árbol", previous: "Persona seleccionada anteriormente (ya no disponible)",
     positionUnchanged: "La posición en el árbol no cambia porque ya no perteneces a este árbol.", detached: "Este homenaje ya no está vinculado a un Legacy Tree™. Tu homenaje permanece conservado.",
     birthDate: "Fecha de nacimiento", birthYear: "Año de nacimiento", passingDate: "Fecha de fallecimiento", passingYear: "Año de fallecimiento", memorialDate: "Fecha conmemorativa", story: "Historia breve", notes: "Notas familiares",

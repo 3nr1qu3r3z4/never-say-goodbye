@@ -170,6 +170,29 @@ export async function updateHonoredLife(
     if (typeof validated !== "string") return validated;
   }
   const sql = getSql();
+  if (field(form, "grantEdit") === "on") {
+    if (changeNotes || changePosition || form.has("showOnTree")) return { error: text.saveFailure };
+    const updated = await sql`
+      WITH authorized AS (
+        SELECT h.id FROM honored_lives h
+        JOIN honored_life_grants g ON g.honored_life_id = h.id
+        WHERE h.id = ${id} AND g.recipient_user_id = ${user.id}
+          AND g.status = 'active' AND g.permission = 'edit_content'
+        FOR UPDATE OF h, g
+      )
+      UPDATE honored_lives h SET
+        passing_date = ${passingDate || null}::date, short_story = ${story},
+        profile_photo_data = ${photo || null}, name = ${name}, relationship = ${relationship},
+        birth_date = ${birthDate || null}::date, birth_year = ${birthYear},
+        death_year = ${deathYear}, memorial_date = ${memorialDate || null}::date
+      FROM authorized WHERE h.id = authorized.id RETURNING h.id
+    ` as { id: string }[];
+    if (!updated.length) return { error: text.saveFailure };
+    for (const path of ["/honored-lives", `/honored-lives/${encodeURIComponent(id)}`, "/legacy-tree", "/family-calendar", "/dashboard", "/moments-for-us"]) {
+      revalidatePath(path);
+    }
+    return { success: text.saved };
+  }
   const rows = await sql`
     WITH updated AS (
       UPDATE family_placeholders fp

@@ -45,7 +45,9 @@ export async function getHonoredLifePhoto(viewerId: string, id: string) {
     LEFT JOIN family_placeholders p ON p.id = h.family_placeholder_id
     WHERE h.id = ${id}
       AND (h.contributor_user_id = ${viewerId} OR EXISTS (SELECT 1 FROM legacy_tree_members member
-        WHERE member.tree_id = p.legacy_tree_id AND member.user_id = ${viewerId}))
+        WHERE member.tree_id = p.legacy_tree_id AND member.user_id = ${viewerId}) OR EXISTS (
+          SELECT 1 FROM honored_life_grants g WHERE g.honored_life_id = h.id
+            AND g.recipient_user_id = ${viewerId} AND g.status = 'active'))
   ` as { photoData: string | null }[];
   return row?.photoData ?? null;
 }
