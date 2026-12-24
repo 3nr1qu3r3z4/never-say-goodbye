@@ -686,11 +686,23 @@ theme-enforcement policy.
 ### Account deletion
 
 The Delete Account control is in the Danger Zone on Membership & Usage.
-Migrations 068 through 074, 083 and 085 are required before deploying this version.
+Migrations 068 through 074 and 083 through 086 are required before deploying this version.
 Migration 085 retains explicit active memorial grants when the contributor is
 deleted. A tree entry left behind when a granted memorial is detached cannot be
-selected as a Cannot Open Until recipient. Ambiguous shared-tree cases that cannot be detached without risking
-another member's tree are still blocked for review; the account remains active.
+selected as a Cannot Open Until recipient.
+
+Migration 086 prevents deletion of a tree with other members, even when it has
+no Honored Lives. Before deleting their account, the owner can request an
+ownership transfer on Legacy Tree™ to a current member. Ownership changes
+immediately only if that member explicitly accepts; either party can cancel a
+pending request. The transfer records both authenticated confirmations and
+account identifiers. It does not transfer private Moments or Honored Life
+rights. When a deleted member is needed to preserve tree positioning, an
+anonymous tree placeholder retains those references without retaining their
+profile or becoming a Cannot Open Until recipient. Explicit memorial grants
+remain governed by migration 085. Future Moment Makers in a retained tree keep
+their identifiers and existing recipient bindings without assigning their
+original owner's private content or account privileges to the new tree owner.
 Set
 `ACCOUNT_REMOVAL_RETENTION_ENABLED=true` and `ACCOUNT_DELETION_ENABLED=true`
 only after the migrations are installed. Keep the retention flag enabled after

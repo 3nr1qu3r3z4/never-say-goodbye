@@ -41,8 +41,9 @@ for (const mode of ["bootstrap", "upgrade"]) test(`shared Honored Lives block bo
       INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
       VALUES ('session', 'owner', '2099-01-01', '2026');
     `);
-    await assert.rejects(db.query("SELECT request_account_deletion('owner', 'session', 'hash')"), /review of shared Honored Lives/);
-    await assert.rejects(db.query("SELECT request_admin_account_deletion('owner')"), /review of shared Honored Lives/);
+    const blocked = mode === "bootstrap" ? /Transfer ownership/ : /review of shared Honored Lives/;
+    await assert.rejects(db.query("SELECT request_account_deletion('owner', 'session', 'hash')"), blocked);
+    await assert.rejects(db.query("SELECT request_admin_account_deletion('owner')"), blocked);
     assert.equal((await db.query("SELECT account_status FROM users WHERE id = 'owner'")).rows[0].account_status, "active");
     assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM sessions WHERE user_id = 'owner'")).rows[0].n, 1);
     assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM account_deletion_requests")).rows[0].n, 0);

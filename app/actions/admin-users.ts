@@ -140,6 +140,9 @@ export async function adminUserAction(
       if (error && typeof error === "object" && "code" in error && error.code === "NSG01") {
         return { error: "Account deletion requires review of shared Honored Lives." };
       }
+      if (error && typeof error === "object" && "code" in error && error.code === "NSG02") {
+        return { error: "The owner must transfer each shared Legacy Tree before account deletion." };
+      }
       throw error;
     }
     if (!request?.id) return { error: "The deletion request could not be created." };

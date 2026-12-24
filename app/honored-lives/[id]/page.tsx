@@ -27,8 +27,13 @@ export default async function HonoredLifePage({ params }: { params: Promise<{ id
            CASE WHEN member.user_id IS NOT NULL THEN p.notes
                 WHEN h.contributor_user_id = ${user.id} AND p.id IS NULL AND h.detached_notes_visible
                   THEN h.detached_notes END AS notes,
-           CASE WHEN member.user_id IS NOT NULL THEN p.line_partner_type END AS "linePartnerType",
-           CASE WHEN member.user_id IS NOT NULL THEN p.line_partner_id END AS "linePartnerId",
+           CASE WHEN member.user_id IS NOT NULL THEN COALESCE(p.line_partner_type,
+             CASE WHEN t.positioning_anchor_user_id IS DISTINCT FROM t.owner_user_id
+               THEN CASE WHEN t.positioning_anchor_placeholder_id IS NOT NULL THEN 'placeholder'
+                 WHEN t.positioning_anchor_user_id IS NOT NULL THEN 'member' END END) END AS "linePartnerType",
+           CASE WHEN member.user_id IS NOT NULL THEN COALESCE(p.line_partner_id,
+             CASE WHEN t.positioning_anchor_user_id IS DISTINCT FROM t.owner_user_id
+               THEN COALESCE(t.positioning_anchor_placeholder_id, t.positioning_anchor_user_id) END) END AS "linePartnerId",
            h.passing_date::text AS "passingDate", h.short_story AS story, h.profile_photo_data AS photo,
            h.show_on_tree AS "showOnTree", h.created_at::text AS "createdAt",
            COALESCE(contributor.display_name, h.contributor_display_name_snapshot) AS "contributorName",
@@ -64,7 +69,9 @@ export default async function HonoredLifePage({ params }: { params: Promise<{ id
     UNION ALL
     SELECT 'placeholder:' || p.id, p.name FROM family_placeholders p
     LEFT JOIN honored_lives h ON h.family_placeholder_id = p.id
-    WHERE p.legacy_tree_id = ${treeId} AND p.id <> ${id} AND COALESCE(h.show_on_tree, TRUE)
+    WHERE p.legacy_tree_id = ${treeId}
+      AND p.id <> (SELECT family_placeholder_id FROM honored_lives WHERE id = ${id})
+      AND COALESCE(h.show_on_tree, TRUE)
     UNION ALL
     SELECT 'future:' || f.id, f.name FROM future_moment_makers f
     WHERE f.legacy_tree_id = ${treeId} AND f.status <> 'archived' AND f.archived_at IS NULL

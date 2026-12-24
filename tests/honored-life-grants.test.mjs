@@ -76,12 +76,15 @@ for (const mode of ["bootstrap", "upgrade"]) test(`explicit grants preserve only
     const marker = "\nBEGIN;\n\nALTER TABLE honored_lives ADD COLUMN IF NOT EXISTS contributor_display_name_snapshot";
     const split = schema.lastIndexOf(marker);
     assert.notEqual(split, -1);
-    assert.equal(schema.slice(split).trim(), migration.trim());
+    const end = schema.indexOf("\nBEGIN;\n\nALTER TABLE legacy_trees ADD COLUMN IF NOT EXISTS positioning_anchor_user_id", split);
+    assert.notEqual(end, -1);
+    assert.equal(schema.slice(split, end).trim(), migration.trim());
     await db.exec(mode === "bootstrap" ? schema : schema.slice(0, split));
     if (mode === "upgrade") {
       await db.exec("ALTER TABLE family_placeholders RENAME CONSTRAINT family_placeholders_created_by_user_id_fkey TO legacy_creator_fk");
       await db.exec(migration);
       await db.exec(migration);
+      await db.exec(read("db/migrations/086_family_tree_ownership_transfers.sql"));
     }
     await db.exec(`
       INSERT INTO users (id, username, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
@@ -340,7 +343,7 @@ test("a grant does not transfer ownership of a shared tree on creator deletion",
       VALUES ('life', 'person', 'creator', 'Person', 'Family');
       SELECT grant_honored_life_access('life', 'creator', 'recipient', 'view');
     `);
-    await assert.rejects(db.query("SELECT request_admin_account_deletion('creator')"), /review of shared Honored Lives/);
+    await assert.rejects(db.query("SELECT request_admin_account_deletion('creator')"), /Transfer ownership/);
     assert.equal((await db.query("SELECT owner_user_id FROM legacy_trees WHERE id = 'tree'")).rows[0].owner_user_id, "creator");
     assert.equal((await db.query("SELECT status FROM honored_life_grants WHERE honored_life_id = 'life'")).rows[0].status, "active");
   } finally {

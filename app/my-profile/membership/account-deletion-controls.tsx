@@ -25,6 +25,7 @@ const messages = {
     incorrectPassword: "Your current password is incorrect. Please try again.",
     unavailable: "The deletion request is unavailable. Please try again later.",
     requiresReview: "Your request needs review to protect shared Honored Lives. Please contact support.",
+    requiresTransfer: "Transfer each shared Legacy Tree to a member who accepts ownership before deleting your account.",
     unknown: "We could not confirm whether your request was received. Do not submit it again.",
   },
   es: {
@@ -47,6 +48,7 @@ const messages = {
     incorrectPassword: "Tu contraseña actual es incorrecta. Inténtalo de nuevo.",
     unavailable: "La solicitud de eliminación no está disponible. Inténtalo más tarde.",
     requiresReview: "Tu solicitud necesita revisión para proteger las Vidas Honradas compartidas. Contacta con soporte.",
+    requiresTransfer: "Transfiere cada árbol compartido a un miembro que acepte la propiedad antes de eliminar tu cuenta.",
     unknown: "No pudimos confirmar si recibimos tu solicitud. No la envíes de nuevo.",
   },
 } satisfies Record<Language, Record<string, string>>;

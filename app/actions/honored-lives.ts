@@ -141,8 +141,8 @@ export async function updateHonoredLife(
   const changePosition = form.has("relationshipTo");
   const showOnTree = form.get("showOnTree") === "on";
   const separator = reference.indexOf(":");
-  const referenceType = reference && reference !== "owner" ? reference.slice(0, separator) : null;
-  const referenceId = referenceType ? reference.slice(separator + 1) : null;
+  let referenceType = reference && reference !== "owner" ? reference.slice(0, separator) : null;
+  let referenceId = referenceType ? reference.slice(separator + 1) : null;
   if (!id || !name || name.length > 120 || !relationship || relationship.length > 80 || story.length > 1000 || notes.length > 2000) {
     return { error: text.invalidFields };
   }
@@ -193,6 +193,22 @@ export async function updateHonoredLife(
     }
     return { success: text.saved };
   }
+  let selectedOwner: string | null = null;
+  if (changePosition && reference === "owner") {
+    const [tree] = await sql`
+      SELECT t.owner_user_id AS "ownerId", t.positioning_anchor_user_id AS "anchorId"
+      FROM honored_lives h JOIN family_placeholders p ON p.id = h.family_placeholder_id
+      JOIN legacy_trees t ON t.id = p.legacy_tree_id
+      JOIN legacy_tree_members member ON member.tree_id = t.id AND member.user_id = ${user.id}
+      WHERE h.id = ${id} AND h.contributor_user_id = ${user.id}
+    ` as { ownerId: string; anchorId: string | null }[];
+    if (!tree) return { error: text.saveFailure };
+    selectedOwner = tree.ownerId;
+    if (tree.anchorId !== tree.ownerId) {
+      referenceType = "member";
+      referenceId = tree.ownerId;
+    }
+  }
   const rows = await sql`
     WITH updated AS (
       UPDATE family_placeholders fp
@@ -228,6 +244,10 @@ export async function updateHonoredLife(
         AND (NOT (${changePosition} OR ${changeNotes}) OR EXISTS (
           SELECT 1 FROM legacy_tree_members member
           WHERE member.tree_id = fp.legacy_tree_id AND member.user_id = ${user.id}
+        ))
+        AND (${selectedOwner}::text IS NULL OR EXISTS (
+          SELECT 1 FROM legacy_trees tree WHERE tree.id = fp.legacy_tree_id
+            AND tree.owner_user_id = ${selectedOwner}
         ))
         AND (NOT ${changePosition} OR
           (${referenceType}::text IS NOT DISTINCT FROM fp.line_partner_type AND ${referenceId}::text IS NOT DISTINCT FROM fp.line_partner_id) OR

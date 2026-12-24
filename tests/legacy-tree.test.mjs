@@ -39,16 +39,24 @@ function expandedElements(node) {
 }
 
 function familyComponent(user, sql, guestLanguage = "en") {
+  const treeSql = (...args) => sql(...args);
+  treeSql.transaction = async (queries) => {
+    const results = await sql.transaction(queries);
+    if (results.length === 5) results.push([]);
+    results[0] = results[0].map((tree) => "anchorId" in tree ? tree : { ...tree, anchorId: tree.ownerId });
+    return results;
+  };
   return loadModule("app/legacy-tree/family-members.tsx", {
     "react/jsx-runtime": jsxRuntime,
     react: React,
     "next/link": { default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/image": { default: (props) => React.createElement("img", props) },
     "@/app/actions/family-tree": { createLegacyTree: async () => {} },
-    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/auth": { getCurrentUser: async () => user ? { preferredLanguage: "en", ...user } : null },
     "@/lib/request-language": { getGuestLanguage: async () => guestLanguage },
     "@/lib/locales/legacy-tree": legacyTreeLocale,
-    "@/lib/db": { getSql: () => sql },
+    "@/lib/db": { getSql: () => treeSql },
+    "@/lib/locales/tree-transfer": loadModule("lib/locales/tree-transfer.ts", {}),
     "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
     "./family-member-form": { default: () => React.createElement("div", null, "Family management form") },
     "./family-date-link": loadModule("app/legacy-tree/family-date-link.tsx", {
@@ -57,6 +65,7 @@ function familyComponent(user, sql, guestLanguage = "en") {
     }),
     "./print-tree-button": loadModule("app/legacy-tree/print-tree-button.tsx", { "react/jsx-runtime": jsxRuntime, react: React }),
     "./tree-milestones-panel": { default: ({ treeId }) => React.createElement("div", null, `Milestones for ${treeId}`) },
+    "./tree-transfer": { default: () => null },
   }).default;
 }
 

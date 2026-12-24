@@ -22,6 +22,7 @@ function loadModule(relativePath, dependencies = {}) {
 const positioning = loadModule("lib/tree-positioning.ts");
 const exportData = loadModule("lib/legacy-tree-export.ts", { "@/lib/tree-positioning": positioning });
 const legacyTreeLocale = loadModule("lib/locales/legacy-tree.ts");
+const treeTransferLocale = loadModule("lib/locales/tree-transfer.ts");
 const pdf = loadModule("lib/legacy-tree-pdf.ts", {
   "server-only": {},
   "@/lib/legacy-tree-export": exportData,
@@ -433,6 +434,7 @@ test("export endpoint enforces authentication and tree membership before generat
     "@/lib/db": { getSql: () => sql },
     "@/lib/request-language": { getGuestLanguage: async () => "es" },
     "@/lib/locales/legacy-tree": legacyTreeLocale,
+    "@/lib/locales/tree-transfer": treeTransferLocale,
     "@/lib/legacy-tree-pdf": {
       createLegacyTreePdf: async (...args) => { calls.push(args); return new Uint8Array([37, 80, 68, 70]); },
       UnsupportedTreeCharacterError: pdf.UnsupportedTreeCharacterError,
@@ -515,6 +517,9 @@ test("export queries respect real tree membership and omit private content", {
     const route = loadModule("app/api/legacy-tree/[id]/pdf/route.ts", {
       "@/lib/auth": { getCurrentUser: async () => user },
       "@/lib/db": { getSql: () => sql },
+      "@/lib/request-language": { getGuestLanguage: async () => "en" },
+      "@/lib/locales/legacy-tree": legacyTreeLocale,
+      "@/lib/locales/tree-transfer": treeTransferLocale,
       "@/lib/legacy-tree-pdf": pdf,
     });
     const request = () => {

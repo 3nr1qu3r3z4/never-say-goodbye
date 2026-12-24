@@ -415,8 +415,8 @@ test("intended recipients receive locked Moments and claims require owner approv
     const accountTimeMigration = fs.readFileSync(path.join(root, "db", "migrations", "044_account_time_zone.sql"), "utf8");
     await db.exec(accountTimeMigration);
     await db.exec(accountTimeMigration);
-    // Current recipient selection also expects the column added by migration 085.
-    await db.exec("ALTER TABLE family_placeholders ADD COLUMN detached_honored_life BOOLEAN NOT NULL DEFAULT FALSE");
+    // Current recipient selection also expects columns added by migrations 085 and 086.
+    await db.exec("ALTER TABLE family_placeholders ADD COLUMN detached_honored_life BOOLEAN NOT NULL DEFAULT FALSE, ADD COLUMN anonymized_tree_member BOOLEAN NOT NULL DEFAULT FALSE");
     await db.exec("UPDATE users SET time_zone = 'UTC'");
     const sql = (strings, ...values) => {
       const text = strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, "");
@@ -479,6 +479,19 @@ test("intended recipients receive locked Moments and claims require owner approv
     const available = await creator.getTimeCapsuleRecipients();
     assert.equal(available.future[0].id, "future");
     assert.equal(available.placeholders[0].id, "placeholder");
+    await db.exec(`
+      ALTER TABLE future_moment_makers ALTER COLUMN owner_user_id DROP NOT NULL;
+      ALTER TABLE family_placeholders ALTER COLUMN created_by_user_id DROP NOT NULL;
+      UPDATE future_moment_makers SET owner_user_id = NULL WHERE id = 'future';
+      INSERT INTO family_placeholders
+        (id, legacy_tree_id, name, relationship, anonymized_tree_member, created_at, updated_at)
+      VALUES ('anonymous', 'tree', 'Former family member', 'Family', TRUE, '2026', '2026');
+    `);
+    const retained = await creator.getTimeCapsuleRecipients();
+    assert.equal(retained.future[0].id, "future");
+    assert.equal(retained.placeholders.some((person) => person.id === "anonymous"), false);
+    assert.equal((await creator.getFamilyPlaceholders()).some((person) => person.id === "anonymous"), false);
+    await db.exec("UPDATE future_moment_makers SET owner_user_id = 'owner' WHERE id = 'future'");
     assert.equal((await access.getReceivedTimeCapsule("legacy-recipient", "legacy-active")).title, "Existing");
     viewer = "hidden";
     assert.ok((await creator.getTimeCapsuleRecipients()).error);

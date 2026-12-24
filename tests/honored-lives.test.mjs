@@ -614,9 +614,11 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "@/lib/db": dependencies["@/lib/db"],
       "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
       "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts"),
+      "@/lib/locales/tree-transfer": loadModule("lib/locales/tree-transfer.ts", {}),
       "./family-member-form": { default: () => null },
       "./family-date-link": { default: () => null },
       "./tree-milestones-panel": { default: () => null },
+      "./tree-transfer": { default: () => null },
       "./print-tree-button": { default: () => null },
     }).default;
     async function renderTree() {
@@ -861,11 +863,12 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
     `);
     await db.exec("DELETE FROM users WHERE id = 'placeholder-owner'");
     const afterPlaceholderOwner = (await db.query("SELECT family_placeholder_id, name, short_story FROM honored_lives WHERE id = 'owner-entry'")).rows[0];
-    assert.equal(afterPlaceholderOwner.family_placeholder_id, null);
+    assert.equal(afterPlaceholderOwner.family_placeholder_id, "owner-entry");
     assert.equal(afterPlaceholderOwner.name, "Survives either owner");
     assert.equal(afterPlaceholderOwner.short_story, "Still theirs");
     await db.exec("DELETE FROM users WHERE id = 'tree-owner'");
-    assert.equal((await db.query("SELECT name FROM honored_lives WHERE id = 'owner-entry'")).rows[0].name, "Survives either owner");
+    assert.deepEqual((await db.query("SELECT name, family_placeholder_id FROM honored_lives WHERE id = 'owner-entry'")).rows[0],
+      { name: "Survives either owner", family_placeholder_id: null });
     await db.exec("DELETE FROM legacy_tree_members WHERE tree_id = 'tree' AND user_id = 'member'");
     assert.equal((await scrapbook.getHonoredMemoriesForUs("member")).length, 0);
     assert.equal(await scrapbook.getHonoredLifePhoto("member", "existing"), null);

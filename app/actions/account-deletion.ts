@@ -7,7 +7,7 @@ import { getSql } from "@/lib/db";
 import { verifySecret } from "@/lib/password";
 
 export type AccountDeletionState = {
-  status?: "invalid" | "incorrectPassword" | "unavailable" | "requiresReview" | "unknown" | "submitted";
+  status?: "invalid" | "incorrectPassword" | "unavailable" | "requiresReview" | "requiresTransfer" | "unknown" | "submitted";
 };
 
 export async function requestAccountDeletion(
@@ -44,6 +44,9 @@ export async function requestAccountDeletion(
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "NSG01") {
       return { status: "requiresReview" };
+    }
+    if (error && typeof error === "object" && "code" in error && error.code === "NSG02") {
+      return { status: "requiresTransfer" };
     }
     console.error("[account-deletion] The request outcome could not be confirmed.");
     return { status: "unknown" };
