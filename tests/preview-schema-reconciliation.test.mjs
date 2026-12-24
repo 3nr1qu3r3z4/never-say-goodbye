@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildPreviewSchemaRepair } from "../scripts/build-preview-schema-repair.mjs";
+import { buildPreviewReconciliationBundle, buildPreviewSchemaRepair } from "../scripts/build-preview-schema-repair.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const options = {
@@ -23,6 +24,16 @@ const signatures = [
   "public.personal_moment_recipient_has_access(text,text)",
   "public.invalidate_cannot_open_until_assignments()",
 ];
+
+test("Preview repair CLI selects the complete bundle explicitly", () => {
+  const script = path.join(root, "scripts", "build-preview-schema-repair.mjs");
+  const complete = spawnSync(process.execPath, [script, "--complete"], { encoding: "utf8" });
+  assert.equal(complete.status, 0, complete.stderr);
+  assert.equal(complete.stdout, buildPreviewReconciliationBundle());
+  const invalid = spawnSync(process.execPath, [script, "--unexpected"], { encoding: "utf8" });
+  assert.notEqual(invalid.status, 0);
+  assert.equal(invalid.stdout, "");
+});
 
 async function createPreviewFixture() {
   const { PGlite } = createRequire(import.meta.url)(process.env.ADMIN_TEST_PGLITE);
@@ -87,9 +98,8 @@ async function createPreviewFixture() {
   return db;
 }
 
-async function repairForFixture(db) {
-  const migration = buildPreviewSchemaRepair();
-  assert.equal(createHash("sha256").update(migration).digest("hex"),
+async function repairForFixture(db, migration = buildPreviewSchemaRepair()) {
+  assert.equal(createHash("sha256").update(buildPreviewSchemaRepair()).digest("hex"),
     "99b0283d02e618a73d5fd9099d3900adb26fa925fbd38acd4e32e0478c240df9",
     "Generated repair must match the previously reviewed 081");
   let sql = migration.replaceAll("current_database() <> 'neondb'", "current_database() <> 'postgres'");
@@ -152,6 +162,37 @@ async function assertMainSchemaCompatibility(db) {
     await reference.close();
   }
 }
+
+test("complete Preview bundle rolls back every migration on failure and commits the full chain together", options, async () => {
+  const db = await createPreviewFixture();
+  try {
+    const sql = await repairForFixture(db, buildPreviewReconciliationBundle());
+    const failingSql = sql.replace(
+      "INSERT INTO public.schema_migrations (version) VALUES ('088_time_capsule_validator_reconciliation')",
+      "SELECT 1 / 0;\nINSERT INTO public.schema_migrations (version) VALUES ('088_time_capsule_validator_reconciliation')",
+    );
+    assert.notEqual(failingSql, sql);
+    await assert.rejects(db.exec(failingSql), /division by zero/);
+    await db.exec("ROLLBACK");
+    assert.equal((await db.query("SELECT to_regclass('public.admin_account_restrictions') AS name")).rows[0].name, null);
+    assert.equal((await db.query("SELECT membership FROM users WHERE id = 'recipient'")).rows[0].membership, "free");
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM schema_migrations WHERE version LIKE '08%'")).rows[0].n, 0);
+
+    await db.exec("INSERT INTO schema_migrations (version) VALUES ('086_unexpected')");
+    await assert.rejects(db.exec(sql), /Unexpected reconciliation migration marker/);
+    await db.exec("ROLLBACK");
+    assert.equal((await db.query("SELECT to_regclass('public.admin_account_restrictions') AS name")).rows[0].name, null);
+    await db.exec("DELETE FROM schema_migrations WHERE version = '086_unexpected'");
+
+    await db.exec(sql);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM schema_migrations WHERE version LIKE '08%'")).rows[0].n, 9);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM users WHERE membership <> 'legacy-forever' OR NOT theme_access_grandfathered")).rows[0].n, 0);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM lifetime_memberships")).rows[0].n, 2);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM schema_migrations WHERE version LIKE '079\\_%' ESCAPE '\\'")).rows[0].n, 0);
+  } finally {
+    await db.close();
+  }
+});
 
 test("atomic Preview repair preserves signup data and recipient delivery safeguards", options, async () => {
   const db = await createPreviewFixture();

@@ -20,6 +20,15 @@ const sources = [
   ["074_account_deletion_finalization.sql", "374b1837df9a483b91b0dcd2c25b1a20dc559240f4302c498fdf86142f189dc9"],
   ["076_anonymous_signup_counts.sql", "1e7cfd7dec17ac0a5412f8865a93d703f5078ce12b94e00660077d7f61865459"],
 ];
+const reconciliationSources = [
+  ["082_verified_signup_forever.sql", "c1eb257cc3305058f1e947f64d05430b5121cfe66caf2622d8819483f059593c"],
+  ["083_account_deletion_honored_guard.sql", "772b9400d00591e82daab005e16e2706d081f581f5492889d788252b4247761b"],
+  ["084_legacy_personal_deliveries.sql", "edf989408f0d35fb619d637ec0ebdb3bcbe8a0d3797e255f4df8356dbcf3f418"],
+  ["085_honored_life_explicit_grants.sql", "0616fb235dc6cde0efa6ee8ab9b39b04d5bcad1002c6de74d78fdc26d6a3e222"],
+  ["086_family_tree_ownership_transfers.sql", "9ac18188d28f948ed5bd6b79cede832662e7f76eabca23f41fe3824cabaf31a2"],
+  ["087_personal_moment_access_reconciliation.sql", "e80220a7c49c317a47740c7f91e7a25c08019595c30a1b9efdaa2df4a089992b"],
+  ["088_time_capsule_validator_reconciliation.sql", "4e4a1d6b4999b32c79c3216b3a21431f938fd0d1ea6de7563a4f363368549eb7"],
+];
 
 const preflight = `
 DO $$
@@ -193,6 +202,31 @@ export function buildPreviewSchemaRepair() {
   ].join("\n");
 }
 
+export function buildPreviewReconciliationBundle() {
+  const repair = buildPreviewSchemaRepair();
+  if (!repair.endsWith("COMMIT;\n")) throw new Error("Unexpected Preview repair transaction wrapper");
+  return [
+    repair.slice(0, -"COMMIT;\n".length),
+    `DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.schema_migrations
+    WHERE left(version, 4) = ANY(ARRAY['082_', '083_', '084_', '085_', '086_', '087_', '088_'])
+  ) THEN
+    RAISE EXCEPTION 'Unexpected reconciliation migration marker; review the Preview state';
+  END IF;
+END;
+$$;`,
+    ...reconciliationSources.map(([name, hash]) => readSource(name, hash)),
+    "COMMIT;",
+    "",
+  ].join("\n");
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.stdout.write(buildPreviewSchemaRepair());
+  const args = process.argv.slice(2);
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--complete")) {
+    throw new Error("Usage: node scripts/build-preview-schema-repair.mjs [--complete]");
+  }
+  process.stdout.write(args.length ? buildPreviewReconciliationBundle() : buildPreviewSchemaRepair());
 }

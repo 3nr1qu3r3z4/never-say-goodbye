@@ -1303,6 +1303,12 @@ preconditions, feature flags, and rollout order before any separately
 authorized application. It installs the required 079-era admin schema without
 claiming that historical 079 ran. Apply 082 through 088 only after reviewing
 their guards and compatibility with the actual target; do not replay 079.
+For the same reviewed Preview baseline, `node scripts/build-preview-schema-repair.mjs --complete`
+generates the guarded 081 repair and migrations 082 through 088 as one
+transaction. It checks every source hash, retains the Preview identity guards,
+and rolls back the full chain on error. Do not separately reapply 082 through
+088 after the bundle. This is a local preparation tool, not authorization to
+change a remote database.
 Migration 082 reconciles existing accounts to the founder-directed Legacy
 Forever status once, preserves existing transfer records, and makes verified
 signup create a matching Lifetime ownership record. Migration 084 converts
@@ -1316,6 +1322,31 @@ coordinator. Do not apply it to this application.
 Review each target's
 actual schema and migration history before any separately authorized
 application; these files have not been applied by this integration.
+
+### Controlled integration checklist
+
+1. Recheck the authoritative GitHub `main` and the integration commit, the
+   existing Vercel project's Preview database binding, and the intended Neon
+   project, branch, and database. Do not rely on secret names or migration
+   markers alone. Obtain approval before pushing or changing remote settings.
+2. Before an approved Preview repair, verify a recoverable backup, all bundle
+   preconditions, retained-delivery flag availability, and compatibility for
+   every consumer of the shared Preview database. Quiesce affected writes,
+   including signup and both self-service and admin deletion, until schema,
+   application, and flags are coordinated. A failed guard requires review,
+   not a bypass or historical migration replay.
+3. After separately authorized Preview application and deployment, verify
+   Forever membership, lifetime ownership and themes, signup, retained
+   recipient access, Honored Lives grants, and accepted tree transfers. Keep
+   retained access enabled where deliveries depend on it.
+4. Production requires its own current schema and data preflight, backup,
+   tested recovery plan, and explicit approval. Review 078 and 082–088 against
+   that database; do not replay 079 or assume Preview's repair applies.
+   Coordinate signup, account deletion, membership changes and workers during
+   the migration-to-deployment window: 078 temporarily installs the historical
+   free-signup function until 082 replaces it, and older deployments may not
+   enforce the new deletion safeguards. Do not merge or deploy until the
+   required approvals and rollout checks are complete.
 
 Sign in at `/login` and use the authenticated dashboard at `/dashboard`.
 Passwords are stored as scrypt hashes; sessions use
