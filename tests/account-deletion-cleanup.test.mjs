@@ -10,6 +10,52 @@ const packagePath = process.env.ENTITLEMENTS_TEST_PGLITE;
 if (!packagePath) throw new Error("ENTITLEMENTS_TEST_PGLITE must point to an existing local PGlite installation.");
 const { PGlite } = createRequire(import.meta.url)(packagePath);
 
+for (const mode of ["bootstrap", "upgrade"]) test(`shared Honored Lives block both deletion entry points after ${mode}`, async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    if (mode === "upgrade") {
+      const oldMigration = fs.readFileSync(path.join(root, "db", "migrations", "070_account_deletion_cleanup.sql"), "utf8");
+      const oldCleanup = oldMigration.slice(
+        oldMigration.indexOf("CREATE FUNCTION prepare_account_deletion_cleanup"),
+        oldMigration.indexOf("INSERT INTO schema_migrations"),
+      ).replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION");
+      await db.exec(oldCleanup);
+      const migration = fs.readFileSync(path.join(root, "db", "migrations", "083_account_deletion_honored_guard.sql"), "utf8");
+      await db.exec(migration);
+      await db.exec(migration);
+    }
+    assert.equal((await db.query("SELECT to_regprocedure('public.prepare_account_deletion_cleanup_unchecked(uuid)') AS fn")).rows[0].fn, null);
+    await db.exec(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      SELECT id, id || '@example.test', 'hash', id, 'Test', id, 'full-name', 'free', '2026', '2026'
+      FROM unnest(ARRAY['owner', 'recipient']) id;
+      INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+      VALUES ('tree', 'owner', 'Tree', '2026', '2026');
+      INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at)
+      VALUES ('tree', 'owner', 'owner', '2026'), ('tree', 'recipient', 'member', '2026');
+      INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, created_at, updated_at)
+      VALUES ('person', 'tree', 'owner', 'Person', 'Family', '2026', '2026');
+      INSERT INTO honored_lives (id, family_placeholder_id, contributor_user_id, name, relationship, short_story)
+      VALUES ('honored', 'person', 'owner', 'Person', 'Family', 'Story');
+      INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
+      VALUES ('session', 'owner', '2099-01-01', '2026');
+    `);
+    await assert.rejects(db.query("SELECT request_account_deletion('owner', 'session', 'hash')"), /review of shared Honored Lives/);
+    await assert.rejects(db.query("SELECT request_admin_account_deletion('owner')"), /review of shared Honored Lives/);
+    assert.equal((await db.query("SELECT account_status FROM users WHERE id = 'owner'")).rows[0].account_status, "active");
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM sessions WHERE user_id = 'owner'")).rows[0].n, 1);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM account_deletion_requests")).rows[0].n, 0);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM honored_lives WHERE id = 'honored'")).rows[0].n, 1);
+
+    await db.exec("DELETE FROM legacy_tree_members WHERE tree_id = 'tree' AND user_id = 'recipient'");
+    assert.ok((await db.query("SELECT request_admin_account_deletion('owner') AS id")).rows[0].id);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM honored_lives WHERE id = 'honored'")).rows[0].n, 0);
+  } finally {
+    await db.close();
+  }
+});
+
 for (const mode of ["bootstrap", "migration"]) test(`local cleanup retains deliveries after ${mode}`, async () => {
   const db = new PGlite();
   try {

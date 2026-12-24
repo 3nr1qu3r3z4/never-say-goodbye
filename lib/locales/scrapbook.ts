@@ -7,7 +7,7 @@ type ScrapbookMessages = {
   noVideoSupport: string; noAudioSupport: string; by: (name: string) => string;
   empty: string; quickNavigation: string; scrollTop: string;
   actionUnavailable: string; invalidDuration: string; memoryUnavailable: string;
-  invalidPerson: string; notMuted: string;
+  invalidPerson: string; notMuted: string; mutedPeople: string; muteExplanation: string; unmute: string; muteFailed: string;
   metadataTitle: string; metadataDescription: string;
 };
 
@@ -21,6 +21,8 @@ export const scrapbookMessages: Record<Language, ScrapbookMessages> = {
     actionUnavailable: "This action is unavailable.", invalidDuration: "Choose a valid mute duration.",
     memoryUnavailable: "This memory is no longer available.", invalidPerson: "Choose a valid person.",
     notMuted: "This person is no longer muted.",
+    mutedPeople: "Muted people", muteExplanation: "Muting only hides their content here. Your relationships stay the same.",
+    unmute: "Show content again", muteFailed: "Could not update your feed. Please try again.",
     metadataTitle: "Moments for Us | Never Say Goodbye",
     metadataDescription: "Explore shared memories from the people in your life.",
   },
@@ -33,6 +35,8 @@ export const scrapbookMessages: Record<Language, ScrapbookMessages> = {
     actionUnavailable: "Esta acción no está disponible.", invalidDuration: "Elige un período válido para silenciar.",
     memoryUnavailable: "Este recuerdo ya no está disponible.", invalidPerson: "Elige una persona válida.",
     notMuted: "Esta persona ya no está silenciada.",
+    mutedPeople: "Personas silenciadas", muteExplanation: "Silenciar solo oculta su contenido aquí. Tus relaciones no cambian.",
+    unmute: "Volver a mostrar contenido", muteFailed: "No se pudieron actualizar tus novedades. Inténtalo de nuevo.",
     metadataTitle: "Moments for Us | Never Say Goodbye",
     metadataDescription: "Explora los recuerdos compartidos por las personas de tu vida.",
   },

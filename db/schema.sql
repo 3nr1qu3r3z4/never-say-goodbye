@@ -3352,3 +3352,223 @@ END;
 $$;
 
 COMMIT;
+
+BEGIN;
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS pending_signups (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  username TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  details JSONB NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  token_expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (clock_timestamp() + INTERVAL '7 days')
+);
+CREATE INDEX IF NOT EXISTS pending_signups_email_idx ON pending_signups (email, created_at DESC);
+CREATE INDEX IF NOT EXISTS pending_signups_expiry_idx ON pending_signups (expires_at);
+
+CREATE TABLE IF NOT EXISTS signup_verification_limits (
+  key_hash TEXT PRIMARY KEY,
+  window_started_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  last_attempt_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  attempt_count INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE OR REPLACE FUNCTION activate_pending_signup(p_token_hash TEXT, p_password_hash TEXT, p_tree_id TEXT)
+RETURNS TABLE(user_id TEXT, user_email TEXT) LANGUAGE plpgsql AS $$
+DECLARE pending pending_signups%ROWTYPE; verified_at TIMESTAMPTZ; created_text TEXT;
+BEGIN
+  SELECT * INTO pending FROM pending_signups
+    WHERE token_hash = p_token_hash AND password_hash = p_password_hash FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  verified_at := clock_timestamp();
+  IF pending.token_expires_at <= verified_at OR pending.expires_at <= verified_at THEN RETURN; END IF;
+  created_text := to_char(verified_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  INSERT INTO users (
+    id, email, username, password_hash, first_name, middle_name, last_name,
+    display_name, display_style, membership, discoverability, featured,
+    birth_date, share_birthday, preferred_language, email_verified_at, created_at, updated_at
+  ) VALUES (
+    pending.id, pending.email, pending.username, pending.password_hash,
+    pending.details->>'firstName', NULLIF(pending.details->>'middleName', ''),
+    pending.details->>'lastName', pending.details->>'displayName',
+    pending.details->>'displayStyle', 'legacy-forever', pending.details->>'discoverability',
+    (pending.details->>'featured')::boolean, NULLIF(pending.details->>'birthDate', '')::date,
+    COALESCE(NULLIF(pending.details->>'birthDate', '') IS NOT NULL, FALSE),
+    pending.details->>'preferredLanguage', verified_at, created_text, created_text
+  );
+  INSERT INTO beta_access_reviews (user_id, status) VALUES (pending.id, 'grandfathered');
+  INSERT INTO lifetime_memberships (current_owner_user_id) VALUES (pending.id);
+  INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+    VALUES (p_tree_id, pending.id, pending.details->>'treeName', created_text, created_text);
+  INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at)
+    VALUES (p_tree_id, pending.id, 'owner', created_text);
+  DELETE FROM pending_signups WHERE id = pending.id;
+  RETURN QUERY SELECT pending.id, pending.email;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION confirm_account_email_change(p_user TEXT, p_token_hash TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql AS $$
+DECLARE account_row users%ROWTYPE; request_row account_email_change_requests%ROWTYPE;
+BEGIN
+  SELECT * INTO account_row FROM users WHERE id = p_user FOR UPDATE;
+  IF NOT FOUND THEN RETURN FALSE; END IF;
+  SELECT * INTO request_row FROM account_email_change_requests
+    WHERE user_id = p_user AND token_hash = p_token_hash AND expires_at > clock_timestamp() FOR UPDATE;
+  IF NOT FOUND OR account_row.account_status <> 'active' OR account_row.email IS DISTINCT FROM request_row.old_email
+      OR account_row.password_hash IS DISTINCT FROM request_row.password_hash THEN RETURN FALSE; END IF;
+  UPDATE users SET email = request_row.new_email, email_verified_at = clock_timestamp(),
+    updated_at = clock_timestamp() WHERE id = p_user;
+  DELETE FROM account_email_change_requests WHERE user_id = p_user;
+  DELETE FROM password_reset_tokens WHERE user_id = p_user;
+  DELETE FROM sessions WHERE user_id = p_user;
+  RETURN TRUE;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('078_signup_email_verification')
+ON CONFLICT (version) DO NOTHING;
+
+COMMIT;
+
+INSERT INTO schema_migrations (version) VALUES ('079_admin_users_and_forever_reconciliation')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version) VALUES ('082_verified_signup_forever')
+ON CONFLICT (version) DO NOTHING;
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION prepare_account_deletion_cleanup(p_request UUID)
+RETURNS INTEGER LANGUAGE plpgsql AS $$
+DECLARE
+  request account_deletion_requests%ROWTYPE;
+  job_count INTEGER;
+BEGIN
+  SELECT * INTO request FROM account_deletion_requests WHERE id = p_request FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Account deletion request not found'; END IF;
+  IF request.local_cleanup_at IS NOT NULL THEN
+    SELECT count(*) INTO job_count FROM account_deletion_media_jobs WHERE request_id = p_request;
+    RETURN job_count;
+  END IF;
+  PERFORM 1 FROM users WHERE id = request.user_id AND account_status = 'inactive' FOR UPDATE;
+  IF NOT FOUND OR request.preservation_completed_at IS NULL
+    OR EXISTS (SELECT 1 FROM sessions WHERE user_id = request.user_id) THEN
+    RAISE EXCEPTION 'Account deletion cleanup prerequisites are unavailable';
+  END IF;
+  LOCK TABLE honored_lives, family_placeholders, legacy_trees, legacy_tree_members
+    IN SHARE ROW EXCLUSIVE MODE;
+  IF EXISTS (
+    SELECT 1
+    FROM honored_lives h
+    JOIN family_placeholders p ON p.id = h.family_placeholder_id
+    JOIN legacy_trees t ON t.id = p.legacy_tree_id
+    WHERE (h.contributor_user_id = request.user_id OR p.created_by_user_id = request.user_id
+      OR t.owner_user_id = request.user_id)
+      AND (t.owner_user_id <> request.user_id OR EXISTS (
+        SELECT 1 FROM legacy_tree_members m
+        WHERE m.tree_id = t.id AND m.user_id <> request.user_id
+      ))
+  ) THEN
+    RAISE EXCEPTION 'Account deletion requires review of shared Honored Lives' USING ERRCODE = 'NSG01';
+  END IF;
+
+  PERFORM set_config('nsg.account_deletion_user', request.user_id, TRUE);
+
+  INSERT INTO account_deletion_media_jobs (request_id, media_kind, media_id, pathname, state)
+  WITH media AS (
+    SELECT 'audio'::TEXT AS kind, id, user_id, moment_id, pathname FROM moment_audio
+    UNION ALL
+    SELECT 'video'::TEXT, id, user_id, moment_id, pathname FROM moment_videos
+  ), candidates AS (
+    SELECT * FROM media x WHERE
+      account_deletion_owns_moment(request.user_id, x.moment_id)
+      OR x.user_id = request.user_id
+  )
+  SELECT request.id, c.kind, c.id, c.pathname, CASE WHEN EXISTS (
+    SELECT 1 FROM media other WHERE other.pathname = c.pathname
+      AND (other.kind, other.id) <> (c.kind, c.id)
+      AND NOT account_deletion_owns_moment(request.user_id, other.moment_id)
+      AND other.user_id IS DISTINCT FROM request.user_id
+  ) THEN 'shared_reference' ELSE 'pending' END
+  FROM candidates c;
+  GET DIAGNOSTICS job_count = ROW_COUNT;
+
+  INSERT INTO account_deletion_upload_tombstones (pathname)
+  SELECT pathname FROM moment_audio WHERE state = 'pending'
+    AND (user_id = request.user_id OR account_deletion_owns_moment(request.user_id, moment_id))
+  UNION
+  SELECT pathname FROM moment_videos WHERE state = 'pending'
+    AND (user_id = request.user_id OR account_deletion_owns_moment(request.user_id, moment_id))
+  ON CONFLICT (pathname) DO NOTHING;
+
+  DELETE FROM cannot_open_until_settings s
+    WHERE account_deletion_owns_moment(request.user_id, s.moment_id);
+  DELETE FROM moment_audio a USING account_deletion_media_jobs j
+    WHERE j.request_id = request.id AND j.media_kind = 'audio' AND j.media_id = a.id;
+  DELETE FROM moment_videos v USING account_deletion_media_jobs j
+    WHERE j.request_id = request.id AND j.media_kind = 'video' AND j.media_id = v.id;
+  UPDATE moment_audio SET user_id = NULL WHERE user_id = request.user_id;
+  UPDATE moment_videos SET user_id = NULL WHERE user_id = request.user_id;
+  DELETE FROM moments m WHERE account_deletion_owns_moment(request.user_id, m.id);
+  DELETE FROM connected_lives_invitations
+    WHERE inviter_user_id = request.user_id OR recipient_user_id = request.user_id;
+  DELETE FROM connected_lives
+    WHERE owner_user_id = request.user_id OR connected_user_id = request.user_id
+      OR relationship_subject_user_id = request.user_id;
+  DELETE FROM honored_lives WHERE contributor_user_id = request.user_id;
+  DELETE FROM family_calendar_events WHERE creator_user_id = request.user_id;
+  DELETE FROM legacy_trees WHERE owner_user_id = request.user_id;
+  DELETE FROM legacy_tree_members WHERE user_id = request.user_id;
+  DELETE FROM drafts WHERE user_id = request.user_id;
+  DELETE FROM notifications WHERE recipient_user_id = request.user_id OR actor_user_id = request.user_id;
+  DELETE FROM password_reset_tokens WHERE user_id = request.user_id;
+  DELETE FROM account_email_change_requests WHERE user_id = request.user_id;
+  UPDATE users SET email = 'deleted+' || request.id::TEXT || '@example.invalid',
+    username = 'deleted_' || replace(request.id::TEXT, '-', ''),
+    password_hash = 'disabled:' || request.id::TEXT,
+    first_name = 'Deleted', middle_name = NULL, last_name = 'Account', display_name = 'Deleted Account',
+    profile_photo_data = NULL, bio = '', descriptor_one = '', descriptor_two = '', descriptor_three = '',
+    birthplace = NULL, location = NULL, personal_motto = NULL, birth_date = NULL, birth_year = NULL,
+    memorial_date = NULL, share_birthday = FALSE, share_birthday_year = FALSE,
+    share_anniversary = FALSE, share_memorial_date = FALSE, share_relationship_milestones = FALSE,
+    public_profile_photo = FALSE, public_profile_bio = FALSE, public_birthplace = FALSE,
+    public_location = FALSE, public_shared_moments = FALSE, public_connected_lives = FALSE,
+    public_legacy_tree = FALSE, public_future_moment_makers = FALSE, public_personal_moments = FALSE
+  WHERE id = request.user_id;
+
+  UPDATE account_deletion_requests SET local_cleanup_at = clock_timestamp() WHERE id = request.id;
+  RETURN job_count;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION request_admin_account_deletion(p_user TEXT)
+RETURNS UUID LANGUAGE plpgsql AS $$
+DECLARE
+  request_id UUID;
+BEGIN
+  PERFORM 1 FROM users WHERE id = p_user FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Account is unavailable'; END IF;
+  SELECT id INTO request_id FROM account_deletion_requests WHERE user_id = p_user;
+  IF FOUND THEN RETURN request_id; END IF;
+
+  INSERT INTO account_deletion_requests (user_id) VALUES (p_user) RETURNING id INTO request_id;
+  PERFORM set_config('nsg.account_deletion_user', p_user, TRUE);
+  UPDATE users SET account_status = 'inactive', discoverability = 'private', featured = FALSE
+    WHERE id = p_user;
+  DELETE FROM sessions WHERE user_id = p_user;
+  PERFORM preserve_account_deletion_deliveries(request_id);
+  PERFORM prepare_account_deletion_cleanup(request_id);
+  RETURN request_id;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('083_account_deletion_honored_guard')
+ON CONFLICT (version) DO NOTHING;
+
+COMMIT;

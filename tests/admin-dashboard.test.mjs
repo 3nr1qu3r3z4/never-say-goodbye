@@ -29,6 +29,34 @@ function loadModule(relativePath, dependencies = {}, globals = {}) {
   return exports;
 }
 
+test("admin deletion honors the safety flags and reports shared-rights review", async () => {
+  const env = {};
+  let requests = 0;
+  const sql = async (strings) => {
+    if (strings.join("").includes("SELECT id, username")) {
+      return [{ id: "member", username: "member", membership: "legacy-forever", accountStatus: "active" }];
+    }
+    requests++;
+    throw Object.assign(new Error("Review required"), { code: "NSG01" });
+  };
+  const actions = loadModule("app/actions/admin-users.ts", {
+    "next/cache": { revalidatePath() {} },
+    "@/lib/admin": { requireFounder: async () => ({ id: "founder" }), isFounder: () => false },
+    "@/lib/db": { getSql: () => sql },
+    "@/lib/account-deletion-worker": { processAccountDeletions: async () => { throw new Error("unexpected worker"); } },
+  }, { process: { env } });
+  const form = new FormData();
+  form.set("id", "member");
+  form.set("action", "delete");
+  form.set("confirm", "on");
+  assert.match((await actions.adminUserAction({}, form)).error, /unavailable/);
+  assert.equal(requests, 0);
+  env.ACCOUNT_DELETION_ENABLED = "true";
+  env.ACCOUNT_REMOVAL_RETENTION_ENABLED = "true";
+  assert.match((await actions.adminUserAction({}, form)).error, /review of shared Honored Lives/);
+  assert.equal(requests, 1);
+});
+
 test("founder authorization fails closed and guards data access", async () => {
   const env = {};
   let user = { id: "ordinary" };

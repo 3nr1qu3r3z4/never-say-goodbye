@@ -361,6 +361,12 @@ test("Stripe billing migration provisions idempotent purchases and preserves mem
     const sql = async (strings, ...values) => {
       const query = strings.join("");
       if (query.includes("apply_stripe_billing_event")) return [{ result: await apply(values) }];
+      if (query.includes("account_deletion_accounting_records")) {
+        return (await migrated.query(
+          "SELECT EXISTS (SELECT 1 FROM account_deletion_accounting_records WHERE order_id = $1::uuid) AS found",
+          values,
+        )).rows;
+      }
       if (query.includes("JOIN lifetime_memberships")) return [];
       throw new Error("Unexpected webhook SQL");
     };

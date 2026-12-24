@@ -127,33 +127,28 @@ export async function adminUserAction(
         updated_by_user_id = EXCLUDED.updated_by_user_id, updated_at = clock_timestamp()
     `;
   } else if (action === "delete") {
-    const [existing] = await sql`
-      SELECT id FROM account_deletion_requests WHERE user_id = ${id} LIMIT 1
-    ` as { id: string }[];
-    let requestId = existing?.id;
-    if (!requestId) {
-      const [request] = await sql`
-        INSERT INTO account_deletion_requests (user_id)
-        VALUES (${id})
-        RETURNING id
-      ` as { id: string }[];
-      requestId = request?.id;
-      if (!requestId) return { error: "The deletion request could not be created." };
-      await sql`
-        UPDATE users SET account_status = 'inactive', discoverability = 'private',
-          featured = FALSE, updated_at = ${now}
-        WHERE id = ${id} AND account_status = 'active'
-      `;
-      await sql`DELETE FROM sessions WHERE user_id = ${id}`;
-      await sql`SELECT preserve_account_deletion_deliveries(${requestId}::uuid)`;
-      await sql`SELECT prepare_account_deletion_cleanup(${requestId}::uuid)`;
+    if (process.env.ACCOUNT_DELETION_ENABLED !== "true" ||
+        process.env.ACCOUNT_REMOVAL_RETENTION_ENABLED !== "true") {
+      return { error: "Account deletion is currently unavailable." };
     }
+    let request: { id: string } | undefined;
+    try {
+      [request] = await sql`
+        SELECT request_admin_account_deletion(${id}) AS id
+      ` as { id: string }[];
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "NSG01") {
+        return { error: "Account deletion requires review of shared Honored Lives." };
+      }
+      throw error;
+    }
+    if (!request?.id) return { error: "The deletion request could not be created." };
     await sql`
       INSERT INTO admin_account_actions (target_user_id, actor_user_id, action, reason, details)
       VALUES (${id}, ${actor.id}, 'delete', ${reason || "Founder account deletion"},
         jsonb_build_object('accountId', ${id}, 'username', ${target.username}))
     `;
-    await processAccountDeletions(requestId);
+    await processAccountDeletions(request.id);
   }
 
   revalidatePath("/admin-dashboard");

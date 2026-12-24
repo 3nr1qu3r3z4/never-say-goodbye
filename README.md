@@ -3,6 +3,16 @@
 Never Say Goodbye is a Moment Maker platform for preserving stories, moments,
 and family connections.
 
+## Sr. Moment Tech development guide
+
+Set `SR_MOMENT_TECH_ENABLED=true` in a local or isolated Preview environment
+to show the signed-in guide. It is disabled by default and is not rendered in
+Vercel Production. The initial Cannot Open Until guide uses locally matched
+questions and does not use an AI provider, read member content, or transmit
+questions. Video delivery guidance is shown only when the existing Cannot Open
+Until entitlement is enabled. A future AI integration requires a separate
+provider, privacy, and cost decision.
+
 ## Removing a Connected Life
 
 Apply `055_remove_connected_life.sql` before deploying this feature. Either
@@ -175,8 +185,10 @@ photos visible to members of their tree. Shared Moment audio plays through the
 existing authorized media endpoint. The page reads original records; no content
 or media is copied. Placeholder, research, administrative, and tree-management
 notes are not scrapbook memories. The page refreshes periodically while visible and on focus.
-Existing audience and profile settings still apply. Saved mute preferences are
-retained but are not applied in the scrapbook MVP. New Honored Lives record
+Existing audience and profile settings still apply. Members can hide a person's
+content from Moments for Us for one day, one week, one calendar month, or
+indefinitely, and can restore it from Muted people. Muting does not change
+relationships, ownership, or access outside the feed. New Honored Lives record
 their actual contributor; older entries with unknown contributors are labeled
 Honored Lives. Content management remains at the original source.
 
@@ -229,7 +241,7 @@ be reviewed before any restrictions are considered. Legacy `tier-2` and
 `tier-3` memberships require explicit review rather than an assumed mapping.
 Future Moment Maker creation and restoration use an owner-locked quota check;
 non-archived owned records, including claimed records, count toward the limit.
-New accounts start on Free and can purchase paid plans after signup.
+The current signup flow creates Legacy Forever accounts after email verification.
 Reminder notifications are not yet implemented.
 
 ### Membership enforcement alignment
@@ -254,8 +266,8 @@ plan; the existing audience choices remain available during beta.
 
 Status key: ✅ enforced and verified; ⚠️ staged and verified or access-restricted;
 ❌ missing.
-These statuses describe current behavior, not a future rollout. Paid plans are
-purchased after free signup, and the staged checks are not active by default.
+These statuses describe current behavior, not a future rollout. The staged
+checks are not active by default.
 
 | Feature | Free | Plus | Family | Forever |
 | --- | --- | --- | --- | --- |
@@ -294,15 +306,13 @@ Current enforcement status:
   previously published or restored content.
 - Theme selection follows plan access for standard accounts. Grandfathered,
   historical unreviewed, legacy tier, and theme-grandfathered accounts retain
-  their protected theme access. New public signups are recorded as
-  `not-grandfathered`; existing unreviewed accounts are not automatically
-  reviewed or mapped. Quota and audience enforcement still use their respective
+  their protected theme access. Verified signups currently receive Legacy
+  Forever and a grandfathered review. Quota and audience enforcement still use their respective
   flags. Cannot Open Until additionally requires its existing account allowlist.
 - Legacy Forever successor assignment requires a Lifetime ownership record.
   The founder-only manual workflow and atomic grant are staged behind
   `MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED=true`, disabled by default; see
-  **Founder Lifetime provisioning** below. Paid plans are purchased after free
-  signup through Stripe Checkout.
+  **Founder Lifetime provisioning** below.
 - Family-only sharing applies to Shared Moments, not directed Cannot Open Until
   deliveries. The existing recipient model and access to delivered content
   remain unchanged, including recipients without a family-tree relationship.
@@ -475,12 +485,11 @@ and must not be bypassed or treated as proof of purchase.
 
 ## Stripe payments
 
-Before enabling production payments, verify that the founder-approved beta
-accounts hold Legacy Forever and retain their grandfathered reviews and lifetime
-ownership. Confirm the `060_approved_beta_legacy_forever` marker and all ten
-approved accounts; do not infer the roster from account names or review status.
-The one-time grant is separate from billing schema migrations and must not be
-repeated as part of this rollout.
+Before enabling production payments, verify that every account covered by the
+founder's existing-account directive holds Legacy Forever, a grandfathered
+review, and lifetime ownership. Migration 082 performs a one-time reconciliation;
+verify its marker and the actual account state rather than relying on the older
+ten-account migration 060. Do not repeat the grant as part of a billing rollout.
 
 Apply `db/migrations/058_stripe_billing.sql` after migrations 001–057 and
 confirm `058_stripe_billing` appears in `schema_migrations`. The migration
@@ -666,7 +675,11 @@ theme-enforcement policy.
 ### Account deletion
 
 The Delete Account control is in the Danger Zone on Membership & Usage.
-Apply migrations 068 through 074 in order before deploying this version. Set
+Migrations 068 through 074 and 083 are required before deploying this version.
+Migration 083 blocks a deletion that could remove a shared, tree-linked Honored
+Life; the account remains active and the member is directed to support. This
+is a safety guard, not a complete transferred-rights retention implementation.
+Do not enable account deletion until that implementation is complete. Set
 `ACCOUNT_REMOVAL_RETENTION_ENABLED=true` and `ACCOUNT_DELETION_ENABLED=true`
 only after the migrations are installed. Keep the retention flag enabled after
 the first deletion, including when disabling new deletion requests. Checkout
@@ -1208,12 +1221,33 @@ and rate limiting before public deployment. The `account_recovery_attempts`
 table stores keyed address hashes and timestamps; arrange periodic deletion of
 old entries according to the deployment's retention policy.
 
-Create an account at `/signup`, sign in at `/login`, and use the authenticated
-dashboard at `/dashboard`. Passwords are stored as scrypt hashes; sessions use
+New registrations at `/signup` require the emailed verification link and the
+password chosen during signup before activation. Links expire after 24 hours
+or at the end of the seven-day pending-registration window, whichever is
+earlier. A pending registrant can request another link at `/verify-email`;
+if many registrations share an address, the form may ask them to continue the
+search after the one-minute resend cooldown.
+Expired pending registrations are released immediately and removed by the
+hourly `/api/cron/pending-signups` job. Existing accounts retain access without
+being marked verified. Configure `RESEND_API_KEY`, `EMAIL_FROM` (or
+`RECOVERY_FROM_EMAIL`), `APP_URL`, and `CRON_SECRET` in each deployment before
+enabling this flow.
+
+Migration 078 is the historical signup-verification migration. Migration 079
+is restored from the previously applied admin release for historical
+continuity; do not replay its blanket account updates on an existing database.
+Migration 082 reconciles existing accounts to the founder-directed Legacy
+Forever status once, preserves existing transfer records, and makes verified
+signup create a matching Lifetime ownership record. Review each target's
+actual schema and migration history before any separately authorized
+application; these files have not been applied by this integration.
+
+Sign in at `/login` and use the authenticated dashboard at `/dashboard`.
+Passwords are stored as scrypt hashes; sessions use
 opaque HTTP-only cookies and are persisted in PostgreSQL. Moments, drafts,
 Legacy Trees, Connected Lives, Future Moment Makers, and Legacy Frame interest
 are stored in PostgreSQL.
 
-Email verification, additional abuse/rate limiting, backups, and the
+Additional abuse/rate limiting, backups, and the
 platform's privacy and data-retention policies should be completed before
 public production launch.
