@@ -108,6 +108,33 @@ comma-separated list of approved sender account IDs for founder testing.
 enable it until rollout is approved. Recipients can view delivered Moments
 without being on the sender allowlist, including if sending is later disabled.
 
+Migration `087_personal_moment_access_reconciliation` is a guarded, local
+forward repair for the reviewed obsolete access function. It requires 084,
+rejects remaining 084-eligible recipient-owned legacy records and unexpected
+function definitions or execution privileges, and installs the canonical 055
+function without replaying historical migrations. A marker alone is not proof
+that reconciliation succeeded. Before any separately approved deployment,
+recheck the target, migration identity, function metadata and legacy data;
+capture the definition and review recovery and locking. Do not automatically
+restore the obsolete function after a committed repair. The canonical 055
+function does not filter inactive senders; review its interaction with account
+deactivation and deletion before deployment, including newly supported media.
+
+Migration 084 converts eligible legacy records into retained deliveries; those
+deliveries are visible only when `ACCOUNT_REMOVAL_RETENTION_ENABLED=true`.
+Verify the rollout and recipient impact before applying 084 or 087; 087 does
+not enable the flag or grant ownership.
+
+Migration `088_time_capsule_validator_reconciliation` separately restores the
+reviewed 033 validator, guarding its source and execution properties, assignment
+triggers and 068 retention safeguards. It maps only unambiguous, unreleased
+legacy current-recipient assignments using the original 033 mapping. Released
+or self-owned legacy assignments, inconsistent retained deliveries and other
+incompatible records abort the entire migration for individual review; no
+triggers are disabled and no ownership or retention flags are changed. Its
+number and target inventory must be independently rechecked before any
+separately approved deployment. The marker alone does not prove correctness.
+
 **PRODUCTION VERIFIED**: As of November 29, 2026, Phase 1 is deployed with
 sending limited to the founder account. The founder accepted the Connected Lives
 recipient workflow, including production delivery, recipient access and reopening,

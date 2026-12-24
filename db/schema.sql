@@ -4108,3 +4108,9 @@ $$;
 INSERT INTO schema_migrations (version) VALUES ('086_family_tree_ownership_transfers')
 ON CONFLICT (version) DO NOTHING;
 COMMIT;
+
+INSERT INTO schema_migrations (version) VALUES ('087_personal_moment_access_reconciliation')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version) VALUES ('088_time_capsule_validator_reconciliation')
+ON CONFLICT (version) DO NOTHING;
