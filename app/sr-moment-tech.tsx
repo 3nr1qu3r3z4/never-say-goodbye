@@ -2,16 +2,20 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { findMomentTechStep, momentTechCopy } from "@/lib/sr-moment-tech";
+import { academyLessons, findAcademyLesson, type AcademyLessonId } from "@/lib/moment-tech-academy";
 import type { Language } from "@/lib/language";
 
 export default function SrMomentTech({ language, canSend }: { language: Language; canSend: boolean }) {
   const copy = momentTechCopy[language];
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<number | null>(null);
   const [question, setQuestion] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [lessonId, setLessonId] = useState<AcademyLessonId | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -22,11 +26,19 @@ export default function SrMomentTech({ language, canSend }: { language: Language
 
   function findHelp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setStep(findMomentTechStep(question));
+    const lesson = findAcademyLesson(question, pathname ?? "");
+    setLessonId(lesson);
+    setStep(lesson ? 0 : findMomentTechStep(question));
     setSubmitted(true);
     setQuestion("");
   }
 
+  const lesson = lessonId ? academyLessons[lessonId] : null;
+  const lessonText = lesson?.[language];
+  const lessonSteps = lessonText ? [...lessonText.steps, lessonText.troubleshooting] : [];
+  const showVideo = submitted && step !== null && !lesson && canSend;
+  const showLesson = submitted && step !== null && lesson !== null && lessonText !== undefined;
+  const totalSteps = lesson ? lessonSteps.length : copy.steps.length;
   const control = "min-h-11 rounded-full border border-[color:var(--nsg-accent)]/60 px-4 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)] disabled:opacity-40";
 
   return (
@@ -49,20 +61,26 @@ export default function SrMomentTech({ language, canSend }: { language: Language
         </form>
         <div aria-live="polite" aria-atomic="true">
           {submitted && step === null && <p className="mt-4 text-sm">{copy.noMatch}</p>}
-          {submitted && step !== null && !canSend && <p className="mt-4 text-sm">{copy.unavailable}</p>}
-          {submitted && step !== null && canSend && <div className="mt-4 rounded-xl border border-[color:var(--nsg-accent)]/30 p-3">
+          {submitted && step !== null && !lesson && !canSend && <p className="mt-4 text-sm">{copy.unavailable}</p>}
+          {showVideo && <div className="mt-4 rounded-xl border border-[color:var(--nsg-accent)]/30 p-3">
             <p className="text-xs text-[color:var(--nsg-accent-light)]">{copy.step(step + 1, copy.steps.length)}</p>
             <h3 className="mt-1 font-semibold">{copy.steps[step].title}</h3>
             <p className="mt-2 text-sm leading-6">{copy.steps[step].text}</p>
           </div>}
+          {showLesson && <div className="mt-4 rounded-xl border border-[color:var(--nsg-accent)]/30 p-3">
+            <p className="text-xs text-[color:var(--nsg-accent-light)]">{copy.step(step + 1, totalSteps)}</p>
+            <h3 className="mt-1 font-semibold">{lessonText.title}</h3>
+            {step === 0 && <p className="mt-2 text-sm leading-6">{lessonText.purpose} {lessonText.requirements}</p>}
+            <p className="mt-2 text-sm leading-6">{lessonSteps[step]}</p>
+          </div>}
         </div>
-        {submitted && step !== null && canSend && <>
+        {(showVideo || showLesson) && <>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={control} disabled={step === 0} onClick={() => setStep(step - 1)}>{copy.previous}</button>
-            <button type="button" className={control} disabled={step === copy.steps.length - 1} onClick={() => setStep(step + 1)}>{copy.next}</button>
+            <button type="button" className={control} disabled={step === totalSteps - 1} onClick={() => setStep(step + 1)}>{copy.next}</button>
             <button type="button" className={control} onClick={() => setStep(0)}>{copy.restart}</button>
           </div>
-          <Link href="/create-moment/cannot-open-until" prefetch={false} onClick={() => setOpen(false)} className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">{copy.editor}</Link>
+          <Link href={lesson?.href ?? "/create-moment/cannot-open-until"} prefetch={false} onClick={() => setOpen(false)} className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">{lessonText?.link ?? copy.editor}</Link>
         </>}
       </section>}
       <button ref={buttonRef} type="button" aria-label={open ? copy.close : copy.open} aria-expanded={open} aria-controls={open ? "moment-tech-panel" : undefined} onClick={() => {

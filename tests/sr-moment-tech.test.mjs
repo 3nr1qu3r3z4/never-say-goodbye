@@ -14,6 +14,69 @@ const source = fs.readFileSync(path.join(root, "lib", "sr-moment-tech.ts"), "utf
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const exports = {};
 vm.runInNewContext(compiled, { exports });
+const academySource = fs.readFileSync(path.join(root, "lib", "moment-tech-academy.ts"), "utf8");
+const academy = {};
+vm.runInNewContext(ts.transpileModule(academySource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: academy });
+
+test("Lesson 1 matches representative questions in both languages", () => {
+  for (const [id, english, spanish] of [
+    ["gettingStarted", "How do I get started?", "¿Cómo empiezo?"],
+    ["registration", "How do I create an account?", "¿Cómo me registro?"],
+    ["signIn", "How do I sign in?", "¿Cómo iniciar sesión?"],
+    ["signOut", "How do I sign out?", "¿Cómo cerrar sesión?"],
+    ["emailVerification", "How do I verify my email?", "¿Cómo verifico mi correo?"],
+    ["password", "I forgot my password", "Olvidé mi contraseña"],
+    ["dashboard", "Where is my dashboard?", "¿Dónde está mi panel principal?"],
+    ["profile", "Where is my profile?", "¿Dónde está mi perfil?"],
+    ["profileSetup", "How do I set up my profile?", "¿Cómo configurar mi perfil?"],
+    ["name", "How do I change my name?", "¿Cómo cambio mi nombre?"],
+    ["language", "How do I switch to Spanish?", "¿Cómo cambio el idioma?"],
+    ["navigation", "How do I navigate NSG?", "¿Cómo puedo navegar?"],
+    ["moments", "Where do I find my moments?", "¿Dónde están mis momentos?"],
+    ["personal", "How do I create a Personal Moment?", "¿Cómo creo un momento personal?"],
+    ["settings", "Where are my account settings?", "¿Dónde están mis ajustes?"],
+    ["membership", "How do I check my membership?", "¿Dónde consulto mi membresía?"],
+    ["forever", "What is Legacy Forever?", "¿Qué es Legacy Forever?"],
+  ]) {
+    for (const question of [english, spanish]) assert.equal(academy.findAcademyLesson(question, "/dashboard"), id, question);
+    const lesson = academy.academyLessons[id];
+    for (const language of ["en", "es"]) {
+      const text = lesson[language];
+      for (const field of ["title", "purpose", "requirements", "troubleshooting", "link"]) assert.ok(text[field], `${id}.${language}.${field}`);
+      assert.ok(text.steps.length > 0, `${id}.${language}.steps`);
+    }
+    const route = lesson.href.split("#")[0].slice(1).split("/");
+    assert.ok(fs.existsSync(path.join(root, "app", ...route, "page.tsx")), `${id} links to an existing page`);
+  }
+});
+
+test("page context helps only ambiguous questions and never overrides explicit requests", () => {
+  for (const [question, route, expected] of [
+    ["help here", "/my-profile", "profile"],
+    ["¿Cómo hago esto?", "/my-profile/setup", "profileSetup"],
+    ["What can I do here?", "/my-profile/membership", "membership"],
+    ["help", "/create-moment/personal", "personal"],
+    ["help", "/personal-moments/123", "moments"],
+    ["help", "/dashboard", "dashboard"],
+    ["help", "/family-calendar", null],
+    ["Where is my profile?", "/my-profile/membership", "profile"],
+    ["How do I sign in with my password?", "/dashboard", "signIn"],
+    ["I cannot sign in because I forgot my password", "/dashboard", "password"],
+    ["¿Cómo inicio sesión?", "/dashboard", "signIn"],
+    ["Where can I find available NSG features?", "/dashboard", "navigation"],
+    ["¿Qué funciones hay?", "/dashboard", "navigation"],
+    ["How do I create a Cannot Open Until video?", "/dashboard", null],
+    ["How do I change a calendar event?", "/my-profile", null],
+  ]) assert.equal(academy.findAcademyLesson(question, route), expected, `${question} on ${route}`);
+});
+
+test("lessons preserve verified feature limits and do not invent account verification", () => {
+  assert.match(academy.academyLessons.emailVerification.en.purpose, /registration.*does not have a separate email-verification step/i);
+  assert.match(academy.academyLessons.personal.en.requirements, /sending and media depend on account access/i);
+  assert.match(academy.academyLessons.forever.en.requirements, /permissions still apply/i);
+  assert.match(academy.academyLessons.registration.en.requirements, /sign out/i);
+  assert.ok(!fs.existsSync(path.join(root, "app", "verify-email", "page.tsx")));
+});
 
 test("questions match supported guidance in English and Spanish without guessing unknown topics", () => {
   for (const [question, expected] of [
@@ -38,7 +101,7 @@ test("video and review guidance reflect the existing editor and immediate upload
   assert.match(steps[4].text, /recipient in the form/i);
 });
 
-function assistantHarness(language, canSend) {
+function assistantHarness(language, canSend, pathname = "/dashboard") {
   const states = [];
   let index = 0;
   const componentSource = fs.readFileSync(path.join(root, "app", "sr-moment-tech.tsx"), "utf8");
@@ -58,7 +121,9 @@ function assistantHarness(language, canSend) {
     },
     "next/link": { default: () => null },
     "next/image": { default: () => null },
+    "next/navigation": { usePathname: () => pathname },
     "@/lib/sr-moment-tech": exports,
+    "@/lib/moment-tech-academy": academy,
   };
   vm.runInNewContext(componentCode, {
     exports: component,
@@ -105,7 +170,7 @@ test("the bilingual panel answers submitted phrases and hides navigation for unk
     panel = elements(render());
     assert.ok(panel.some((element) => element.type === "h3" && element.props.children === copy.steps[0].title));
 
-    panel.find((element) => element.type === "input").props.onChange({ target: { value: "password" } });
+    panel.find((element) => element.type === "input").props.onChange({ target: { value: "How do I draw a landscape?" } });
     panel = elements(render());
     panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
     panel = elements(render());
@@ -126,6 +191,29 @@ test("the input remains available without exposing gated guidance or navigation"
   panel = elements(render());
   assert.ok(panel.some((element) => element.type === "p" && element.props.children === copy.unavailable));
   assert.ok(!panel.some((element) => element.type === "h3" || element.props.href));
+  panel.find((element) => element.type === "input").props.onChange({ target: { value: "Where is my profile?" } });
+  panel = elements(render());
+  panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
+  panel = elements(render());
+  assert.ok(panel.some((element) => element.type === "h3" && element.props.children === academy.academyLessons.profile.en.title));
+  assert.ok(panel.some((element) => element.props.href === "/my-profile"));
+  assert.ok(!panel.some((element) => element.props.href === "/create-moment/cannot-open-until"));
+  panel.find((element) => element.type === "button" && element.props.children === copy.next).props.onClick();
+  panel = elements(render());
+  assert.ok(panel.some((element) => element.type === "p" && element.props.children === academy.academyLessons.profile.en.steps[1]));
+});
+
+test("Spanish contextual help remains available without video access", () => {
+  const render = assistantHarness("es", false, "/my-profile/setup");
+  const copy = exports.momentTechCopy.es;
+  elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
+  let panel = elements(render());
+  panel.find((element) => element.type === "input").props.onChange({ target: { value: "¿Cómo hago esto?" } });
+  panel = elements(render());
+  panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
+  panel = elements(render());
+  assert.ok(panel.some((element) => element.type === "h3" && element.props.children === academy.academyLessons.profileSetup.es.title));
+  assert.ok(panel.some((element) => element.props.href === "/my-profile/setup"));
 });
 
 test("the assistant is limited to signed-in users in enabled environments", async () => {

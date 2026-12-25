@@ -10,7 +10,7 @@ export const momentTechCopy = {
     question: "Type in a phrase you need help with",
     placeholder: "For example: How do I add a video?",
     ask: "Send",
-    noMatch: "I don't have guidance for that question yet. Try asking about a recipient, video, message, opening date, or saving.",
+    noMatch: "I don't have guidance for that yet. Try asking about getting started, your profile, membership, or a Cannot Open Until video.",
     steps: [
       { title: "Choose who it is for", text: "In Who is this for?, select a recipient. Then add a Moment Title under Your Story." },
       { title: "Add your video", text: "Under Bring This Moment To Life, select Video and choose an MP4, MOV, or M4V file, up to 100 MiB. The upload begins when you choose the file. You can record on your device first; the editor has no recorder." },
@@ -33,7 +33,7 @@ export const momentTechCopy = {
     question: "Escribe una frase sobre la que necesites ayuda",
     placeholder: "Por ejemplo: ¿Cómo agrego un video?",
     ask: "Enviar",
-    noMatch: "Todavía no tengo una guía para esa pregunta. Prueba preguntar sobre destinatarios, video, mensaje, fecha de apertura o cómo guardar.",
+    noMatch: "Todavía no tengo una guía para eso. Prueba preguntar sobre primeros pasos, tu perfil, membresía o un video Cannot Open Until.",
     steps: [
       { title: "Elige para quién es", text: "En ¿Para quién es?, selecciona un destinatario. Después agrega un título en Tu historia." },
       { title: "Agrega tu video", text: "En Dale vida a este momento, selecciona Video y elige un archivo MP4, MOV o M4V de hasta 100 MiB. La carga comienza al elegir el archivo. Puedes grabarlo primero en tu dispositivo; el editor no tiene grabadora propia." },
