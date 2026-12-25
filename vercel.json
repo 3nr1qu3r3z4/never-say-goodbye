@@ -2,7 +2,8 @@
   "git": {
     "deploymentEnabled": {
       "inactivity-baseline-prep": false,
-      "inactivity-release-review": false
+      "inactivity-release-review": false,
+      "feature/smt-academy-lesson-1": false
     }
   },
   "crons": [
