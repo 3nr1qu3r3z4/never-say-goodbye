@@ -184,8 +184,11 @@ photos visible to members of their tree. Shared Moment audio plays through the
 existing authorized media endpoint. The page reads original records; no content
 or media is copied. Placeholder, research, administrative, and tree-management
 notes are not scrapbook memories. The page refreshes periodically while visible and on focus.
-Existing audience and profile settings still apply. Saved mute preferences are
-retained but are not applied in the scrapbook MVP. New Honored Lives record
+Existing audience and profile settings still apply. Members can hide another
+contributor's content from Shared Moments and Moments for Us for one day, one
+week, one calendar month, or indefinitely, and can restore it from Muted people
+on either page. Muting affects only the viewer and does not change relationships,
+ownership, or access outside those lists. New Honored Lives record
 their actual contributor; older entries with unknown contributors are labeled
 Honored Lives. Content management remains at the original source.
 

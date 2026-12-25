@@ -1,4 +1,5 @@
 import type { Language } from "@/lib/language";
+import { contributorMuteMessages } from "@/lib/locales/contributor-mute";
 
 type ScrapbookMessages = {
   heading: string; tagline: string; sortBy: string; sortMemories: string;
@@ -7,7 +8,7 @@ type ScrapbookMessages = {
   noVideoSupport: string; noAudioSupport: string; by: (name: string) => string;
   empty: string; quickNavigation: string; scrollTop: string;
   actionUnavailable: string; invalidDuration: string; memoryUnavailable: string;
-  invalidPerson: string; notMuted: string;
+  invalidPerson: string; notMuted: string; mutedPeople: string; muteExplanation: string; unmute: string; muteFailed: string;
   metadataTitle: string; metadataDescription: string;
 };
 
@@ -21,6 +22,7 @@ export const scrapbookMessages: Record<Language, ScrapbookMessages> = {
     actionUnavailable: "This action is unavailable.", invalidDuration: "Choose a valid mute duration.",
     memoryUnavailable: "This memory is no longer available.", invalidPerson: "Choose a valid person.",
     notMuted: "This person is no longer muted.",
+    ...contributorMuteMessages.en.people, muteFailed: contributorMuteMessages.en.muteFailed,
     metadataTitle: "Moments for Us | Never Say Goodbye",
     metadataDescription: "Explore shared memories from the people in your life.",
   },
@@ -33,6 +35,7 @@ export const scrapbookMessages: Record<Language, ScrapbookMessages> = {
     actionUnavailable: "Esta acción no está disponible.", invalidDuration: "Elige un período válido para silenciar.",
     memoryUnavailable: "Este recuerdo ya no está disponible.", invalidPerson: "Elige una persona válida.",
     notMuted: "Esta persona ya no está silenciada.",
+    ...contributorMuteMessages.es.people, muteFailed: contributorMuteMessages.es.muteFailed,
     metadataTitle: "Moments for Us | Never Say Goodbye",
     metadataDescription: "Explora los recuerdos compartidos por las personas de tu vida.",
   },

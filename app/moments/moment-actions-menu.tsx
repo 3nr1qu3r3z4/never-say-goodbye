@@ -127,9 +127,11 @@ export default function MomentActionsMenu({
               {messages.delete}
             </button>
           )}
+          {allowMute && !isAuthor && <p className="px-4 pt-3 text-xs font-semibold text-slate-400">{messages.muteHeading}</p>}
           {allowMute && !isAuthor && [
             ["day", messages.muteDay],
             ["week", messages.muteWeek],
+            ["month", messages.muteMonth],
             ["indefinite", messages.muteIndefinite],
           ].map(([duration, label]) => (
             <button key={duration} type="button" disabled={pending} onClick={() => void mute(duration)}
