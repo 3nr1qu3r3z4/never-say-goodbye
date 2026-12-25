@@ -218,7 +218,7 @@ export async function loginAction(
     const invitationResult = await linkConnectedLivesInvitationToUser(user.id, user.email);
     operation = "load-start-page";
     startPage = invitationResult.status === "none"
-      ? await getUserStartPage(user.id)
+      ? await getUserStartPage(user.id, sql)
       : "/connected-lives/invitation";
     operation = "create-session";
     await createSession(user.id, (sessionOperation) => { operation = sessionOperation; });

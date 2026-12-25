@@ -64,7 +64,8 @@ function harness(failingOperation, failure) {
     } },
     "@/lib/account-validation": loadModule("lib/account-validation.ts", {}),
     "@/lib/site-analytics": {},
-    "@/lib/start-page": { getUserStartPage: async () => {
+    "@/lib/start-page": { getUserStartPage: async (_id, client) => {
+      if (client !== sql) throw new Error("Sign-in must reuse the database client.");
       if (failingOperation === "load-start-page") throw failure;
       return "/dashboard";
     } },
