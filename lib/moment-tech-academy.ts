@@ -641,6 +641,234 @@ export const academyLessons = {
       link: "Abrir Momentos compartidos",
     },
   },
+  legacyContent: {
+    href: "/dashboard",
+    en: {
+      title: "Preserve your legacy",
+      purpose: "My Legacy brings your memories, connections and preservation tools together.",
+      requirements: "Sign in. Each feature has its own access rules.",
+      steps: ["Open My Legacy from Menu. Use Create a Moment to make a memory, or Drafts to continue one.", "Use the dashboard links to visit Legacy Tree, Honored Lives or Membership & Usage. Open Manage Content from Membership & Usage to manage owned Moments.", "Choose an audience or recipient in the relevant feature. Access depends on that choice and the applicable permissions."],
+      troubleshooting: "If something is missing, check its feature, drafts and access settings.",
+      link: "Open My Legacy",
+    },
+    es: {
+      title: "Conservar tu legado",
+      purpose: "My Legacy reúne tus recuerdos, conexiones y herramientas de conservación.",
+      requirements: "Inicia sesión. Cada función tiene sus propias reglas de acceso.",
+      steps: ["Abre My Legacy desde Menú. Usa Crear un momento para crear un recuerdo o Borradores para continuar uno.", "Usa los enlaces del panel para visitar Legacy Tree, Honored Lives o Membresía y uso. Desde allí abre Administrar contenido para gestionar tus momentos.", "Elige el público o destinatario en la función correspondiente. El acceso depende de esa elección y de los permisos aplicables."],
+      troubleshooting: "Si falta algo, revisa su función, los borradores y los ajustes de acceso.",
+      link: "Abrir My Legacy",
+    },
+  },
+  legacyTree: {
+    href: "/legacy-tree",
+    en: {
+      title: "Explore your Legacy Tree",
+      purpose: "Legacy Tree shows family members and their relationships across generations.",
+      requirements: "Sign in to see trees you belong to.",
+      steps: ["Open Legacy Tree from My Legacy. If you have no tree, choose Create My Legacy Tree.", "If you belong to multiple trees, choose one from the tree links. Scroll across Family generations to see the people.", "Use Add Family Member to add someone. A Family Placeholder represents someone without an account; it does not notify them or create a Connected Lives connection."],
+      troubleshooting: "Relationships that cannot be placed confidently appear under Relationships to review.",
+      link: "Open Legacy Tree",
+    },
+    es: {
+      title: "Explorar tu Legacy Tree",
+      purpose: "Legacy Tree muestra familiares y sus relaciones entre generaciones.",
+      requirements: "Inicia sesión para ver los árboles a los que perteneces.",
+      steps: ["Abre Legacy Tree desde My Legacy. Si no tienes árbol, elige Crear mi Legacy Tree.", "Si perteneces a varios árboles, elige uno de los enlaces. Desplázate horizontalmente por las generaciones para ver a las personas.", "Usa Añadir familiar para agregar a alguien. Un familiar sin cuenta no recibe notificaciones ni crea una conexión de Connected Lives."],
+      troubleshooting: "Las relaciones que no pueden ubicarse con confianza aparecen en Relaciones por revisar.",
+      link: "Abrir Legacy Tree",
+    },
+  },
+  treeAdd: {
+    href: "/legacy-tree#family-members",
+    en: {
+      title: "Add a family member",
+      purpose: "Add an account, a Family Placeholder or a Future Moment Maker to a tree.",
+      requirements: "Sign in and create or join a Legacy Tree.",
+      steps: ["Open Legacy Tree and choose Add Family Member.", "Choose the tree and the person they are related to, then select the relationship and enter their first and last names.", "Choose whether they have an account. Search and select an existing account, choose No for a placeholder, or choose Add a Future Moment Maker instead.", "For a placeholder, optionally add years and notes. Choose Add Family Member or Skip and Add."],
+      troubleshooting: "Adding an account to the tree does not create a Connected Lives connection or share dates.",
+      link: "Open Add Family Member",
+    },
+    es: {
+      title: "Añadir un familiar",
+      purpose: "Añade una cuenta, un familiar sin cuenta o un Future Moment Maker a un árbol.",
+      requirements: "Inicia sesión y crea un Legacy Tree o únete a uno.",
+      steps: ["Abre Legacy Tree y elige Añadir familiar.", "Elige el árbol y la persona con quien tiene parentesco; selecciona la relación e introduce nombre y apellido.", "Indica si tiene cuenta. Busca y selecciona una cuenta existente, elige No para un familiar sin cuenta o elige añadir un Future Moment Maker.", "Para un familiar sin cuenta puedes añadir años y notas. Elige Añadir familiar u Omitir y añadir."],
+      troubleshooting: "Añadir una cuenta al árbol no crea una conexión de Connected Lives ni comparte fechas.",
+      link: "Abrir Añadir familiar",
+    },
+  },
+  treeEdit: {
+    href: "/legacy-tree",
+    en: {
+      title: "Manage family details",
+      purpose: "Available tree date and memorial controls depend on your permissions.",
+      requirements: "Sign in and open a tree you belong to.",
+      steps: ["On an eligible person's card, choose Edit Dates, or find Manage Family Dates and select the person.", "Edit the available dates or milestones and save. An account holder must grant permission before an admin can edit their shared birthday.", "For an Honored Life you contributed, open it from Honored Lives to edit its story and other available details."],
+      troubleshooting: "The tree does not offer a general edit button for every person's name or relationship. Adding someone to a tree does not create a Connected Lives connection; manage connections separately.",
+      link: "Open Legacy Tree",
+    },
+    es: {
+      title: "Administrar datos familiares",
+      purpose: "Los controles disponibles para fechas y homenajes dependen de tus permisos.",
+      requirements: "Inicia sesión y abre un árbol al que pertenezcas.",
+      steps: ["En la tarjeta de una persona elegible, elige Editar fechas, o busca Administrar fechas familiares y selecciona a la persona.", "Edita las fechas o acontecimientos disponibles y guarda. El titular de la cuenta debe autorizar que un administrador edite su cumpleaños compartido.", "Para un Honored Life que hayas creado, ábrelo desde Honored Lives para editar su historia y otros datos disponibles."],
+      troubleshooting: "El árbol no ofrece un botón general para editar el nombre o la relación de todas las personas. Añadir a alguien al árbol no crea una conexión de Connected Lives; administra las conexiones por separado.",
+      link: "Abrir Legacy Tree",
+    },
+  },
+  familyConnections: {
+    href: "/connected-lives",
+    en: {
+      title: "Manage a family connection",
+      purpose: "Connected Lives lets you manage accepted connections separately from tree entries.",
+      requirements: "Sign in. Both people can edit an accepted connection's relationship.",
+      steps: ["Open Connected Lives and find the person in All Connections.", "Choose Edit relationship, select the relationship and choose Save relationship.", "To remove the connection, choose Remove Connection, read the confirmation and confirm only if you intend to remove it."],
+      troubleshooting: "Removing a connection preserves existing memories and accounts, but Shared Moment access still depends on sharing permissions.",
+      link: "Open Connected Lives",
+    },
+    es: {
+      title: "Administrar una conexión familiar",
+      purpose: "Connected Lives permite administrar conexiones aceptadas por separado de las entradas del árbol.",
+      requirements: "Inicia sesión. Ambas personas pueden editar la relación de una conexión aceptada.",
+      steps: ["Abre Connected Lives y busca a la persona en Todas las conexiones.", "Elige Editar relación, selecciona la relación y elige Guardar relación.", "Para quitar la conexión, elige Eliminar conexión, lee la confirmación y confirma solo si deseas quitarla."],
+      troubleshooting: "Al quitar una conexión se conservan los recuerdos y las cuentas, pero el acceso a Momentos compartidos sigue dependiendo de los permisos.",
+      link: "Abrir Connected Lives",
+    },
+  },
+  honoredLife: {
+    href: "/honored-lives",
+    en: {
+      title: "Create an Honored Life",
+      purpose: "An Honored Life preserves a loved one's story in a Legacy Tree.",
+      requirements: "Sign in as a tree owner or administrator. The creator and members of the selected tree can see it.",
+      steps: ["Open Honored Lives from My Legacy and choose Create an Honored Life.", "Choose an eligible tree and an existing Family Placeholder or create a new placeholder.", "Enter a name and relationship. Optionally add dates, a short story and a profile photo, then choose Create Honored Life."],
+      troubleshooting: "An existing placeholder can have only one Honored Life. Changing the tree or placeholder clears the story, passing date and photo.",
+      link: "Open Honored Lives",
+    },
+    es: {
+      title: "Crear un Honored Life",
+      purpose: "Un Honored Life conserva la historia de un ser querido en un Legacy Tree.",
+      requirements: "Inicia sesión como propietario o administrador del árbol. El creador y los miembros del árbol elegido pueden verlo.",
+      steps: ["Abre Honored Lives desde My Legacy y elige Crear un Honored Life.", "Elige un árbol permitido y un familiar sin cuenta existente, o crea uno nuevo.", "Introduce nombre y relación. Puedes añadir fechas, una historia breve y una foto de perfil; luego elige Crear Honored Life."],
+      troubleshooting: "Un familiar sin cuenta solo puede tener un Honored Life. Cambiar el árbol o el familiar borra la historia, la fecha de fallecimiento y la foto.",
+      link: "Abrir Honored Lives",
+    },
+  },
+  honoredManage: {
+    href: "/honored-lives",
+    en: {
+      title: "Find or edit an Honored Life",
+      purpose: "View your created Honored Lives or an available memorial in your tree.",
+      requirements: "Only the contributor can edit the record; tree members can view it.",
+      steps: ["Open Honored Lives and choose an entry under Your Honored Lives. Visible memorial details can also appear in your Legacy Tree or Moments for Us.", "If you are its contributor, edit the available story, photo or details and choose Save changes.", "The contributor can also choose whether to show the person on the tree. Tree positioning and family notes require current tree membership."],
+      troubleshooting: "Hiding a person may require repositioning people related to them first. It does not remove their memories.",
+      link: "Open Honored Lives",
+    },
+    es: {
+      title: "Buscar o editar un Honored Life",
+      purpose: "Consulta los Honored Lives que creaste o un homenaje disponible en tu árbol.",
+      requirements: "Solo quien aportó el registro puede editarlo; los miembros del árbol pueden verlo.",
+      steps: ["Abre Honored Lives y elige una entrada en Tus Honored Lives. Los detalles visibles de homenajes también pueden aparecer en tu Legacy Tree o Moments for Us.", "Si eres quien la aportó, edita la historia, foto o datos disponibles y elige Guardar cambios.", "También puedes elegir si mostrar a la persona en el árbol. Para cambiar su posición o notas familiares debes pertenecer actualmente al árbol."],
+      troubleshooting: "Para ocultar a una persona quizá debas cambiar primero la posición de quienes se relacionan con ella. Ocultarla no elimina sus recuerdos.",
+      link: "Abrir Honored Lives",
+    },
+  },
+  capsuleCreate: {
+    href: "/create-moment/cannot-open-until",
+    en: {
+      title: "Create a Cannot Open Until Moment",
+      purpose: "A Cannot Open Until Moment is a time capsule for an intended recipient.",
+      requirements: "Sign in. Timed delivery and recipient access are limited to approved accounts; media and plan limits apply.",
+      steps: ["Open Create a Moment and choose Cannot Open Until. Under Who is this for?, select an available recipient.", "Add a title and story. Under Bring This Moment To Life, choose an optional photo, video, audio or written message. Video and audio uploads start when selected.", "Under Choose When It Opens, choose a specific date and time or a delay. A delay starts when you send and can be 1 minute to 365 days.", "Review the recipient and use Preview. Choose Save Draft to continue later or Send Moment when ready."],
+      troubleshooting: "A recipient without an account may need a private claim link and owner approval. The editor uploads audio and video files; it does not record them.",
+      link: "Open Cannot Open Until editor",
+    },
+    es: {
+      title: "Crear un momento Cannot Open Until",
+      purpose: "Un momento Cannot Open Until es una cápsula del tiempo para un destinatario previsto.",
+      requirements: "Inicia sesión. La entrega programada y el acceso están limitados a cuentas aprobadas; se aplican los límites del plan y de archivos.",
+      steps: ["Abre Crear un momento y elige Cannot Open Until. En ¿Para quién es?, selecciona un destinatario disponible.", "Añade título e historia. En Dale vida a este momento, elige una foto, video, audio o mensaje escrito opcional. La carga de video y audio comienza al seleccionarlos.", "En Elige cuándo se abre, selecciona una fecha y hora específicas o un plazo. El plazo comienza al enviar y puede ser de 1 minuto a 365 días.", "Revisa el destinatario y usa Vista previa. Elige Guardar borrador para continuar después o Enviar momento cuando estés listo."],
+      troubleshooting: "Una persona sin cuenta puede necesitar un enlace privado de reclamación y la aprobación del propietario. El editor sube archivos de audio y video; no los graba.",
+      link: "Abrir editor Cannot Open Until",
+    },
+  },
+  capsuleManage: {
+    href: "/my-profile/membership/content",
+    en: {
+      title: "Manage a Cannot Open Until Moment",
+      purpose: "The owner can review scheduled, released and archived Cannot Open Until Moments.",
+      requirements: "Sign in; management is limited to approved accounts.",
+      steps: ["Open Manage Content, choose Manage Cannot Open Until Moments, then select the Moment under Review Required or Active schedules. Find unfinished work in Drafts.", "Before release, use the available controls to edit content, update the schedule, archive or release early. Release now is irreversible.", "After release, content is permanently read-only. The recipient cannot be changed and the Moment cannot be rescheduled."],
+      troubleshooting: "An inactive older Moment needs a recipient and a date before its schedule can be activated.",
+      link: "Open Manage Content",
+    },
+    es: {
+      title: "Administrar un momento Cannot Open Until",
+      purpose: "El propietario puede revisar sus momentos programados, liberados y archivados de Cannot Open Until.",
+      requirements: "Inicia sesión; la administración está limitada a cuentas aprobadas.",
+      steps: ["Abre Administrar contenido, elige Administrar momentos Cannot Open Until y selecciona el momento en Revisión requerida o Programaciones activas. Busca el trabajo sin terminar en Borradores.", "Antes de liberarlo, usa los controles disponibles para editar el contenido, actualizar la programación, archivar o liberar antes. Liberar ahora es irreversible.", "Después de la liberación, el contenido es permanentemente de solo lectura. No se puede cambiar el destinatario ni reprogramar el momento."],
+      troubleshooting: "Un momento antiguo inactivo necesita destinatario y fecha antes de activar la programación.",
+      link: "Abrir Administrar contenido",
+    },
+  },
+  capsuleAccess: {
+    href: "/moments",
+    en: {
+      title: "Receive a Cannot Open Until Moment",
+      purpose: "An eligible intended recipient sees their deliveries in Received Moments.",
+      requirements: "Sign in; account approval and recipient authorization may be required.",
+      steps: ["Open Shared Moments and choose Received Moments. Select the Moment.", "Its content stays locked until release; the owner may release it earlier.", "If you received a private claim link, sign in and open it again, then request the claim. The owner must confirm your identity before approving access."],
+      troubleshooting: "Ask the sender if the Moment is missing or your claim needs approval. A name alone is not proof of identity.",
+      link: "Open Shared Moments",
+    },
+    es: {
+      title: "Recibir un momento Cannot Open Until",
+      purpose: "Un destinatario previsto y elegible ve sus entregas en Momentos recibidos.",
+      requirements: "Inicia sesión; puede ser necesaria la aprobación de la cuenta y la autorización del destinatario.",
+      steps: ["Abre Momentos compartidos y elige Momentos recibidos. Selecciona el momento.", "Su contenido permanece bloqueado hasta la liberación; el propietario puede liberarlo antes.", "Si recibiste un enlace privado de reclamación, inicia sesión y vuelve a abrirlo; luego solicita la reclamación. El propietario debe confirmar tu identidad antes de aprobar el acceso."],
+      troubleshooting: "Consulta al remitente si falta el momento o tu reclamación necesita aprobación. Un nombre por sí solo no prueba la identidad.",
+      link: "Abrir Momentos compartidos",
+    },
+  },
+  legacyPrivacy: {
+    href: "/legacy-controls",
+    en: {
+      title: "Review legacy privacy",
+      purpose: "Legacy Controls lets you review profile visibility and other available controls.",
+      requirements: "Sign in. Individual features also enforce their own audience and permission rules.",
+      steps: ["Open Legacy Controls from My Legacy.", "Review the available discoverability, visibility and contribution choices. Save your changes.", "For a Shared Moment, choose its audience in the editor before publishing. A directed Cannot Open Until delivery uses its own recipient and release controls."],
+      troubleshooting: "A visibility setting does not override a feature's recipient, audience or access requirements.",
+      link: "Open Legacy Controls",
+    },
+    es: {
+      title: "Revisar la privacidad del legado",
+      purpose: "Legacy Controls permite revisar la visibilidad del perfil y otros controles disponibles.",
+      requirements: "Inicia sesión. Cada función también aplica sus propias reglas de público y permisos.",
+      steps: ["Abre Legacy Controls desde My Legacy.", "Revisa las opciones disponibles de búsqueda, visibilidad y aportaciones. Guarda los cambios.", "Para un Momento compartido, elige el público en el editor antes de publicar. Una entrega dirigida de Cannot Open Until usa sus propios controles de destinatario y liberación."],
+      troubleshooting: "Un ajuste de visibilidad no anula los requisitos de destinatario, público o acceso de cada función.",
+      link: "Abrir Legacy Controls",
+    },
+  },
+  membershipExpiry: {
+    href: "/my-profile/membership",
+    en: {
+      title: "When a membership ends",
+      purpose: "Ending a paid membership does not automatically delete preserved memories.",
+      requirements: "Access still depends on your membership level and permissions.",
+      steps: ["For a cancelled monthly membership, benefits continue through the current billing period.", "Afterwards, existing content remains preserved. When plan limits are enforced, you cannot add content in a category above its limit.", "Open Membership & Usage to check your current plan and usage. Review billing or contact support if something looks wrong."],
+      troubleshooting: "Preserved content and active paid benefits are different; available features and permissions still apply.",
+      link: "Open Membership & Usage",
+    },
+    es: {
+      title: "Cuando termina una membresía",
+      purpose: "Al terminar una membresía de pago no se eliminan automáticamente los recuerdos conservados.",
+      requirements: "El acceso sigue dependiendo del nivel de membresía y los permisos.",
+      steps: ["Al cancelar una membresía mensual, los beneficios continúan hasta el final del período de facturación actual.", "Después, el contenido existente permanece conservado. Cuando se aplican límites, no puedes añadir contenido en una categoría que supere su límite.", "Abre Membresía y uso para consultar tu plan y uso actuales. Revisa la facturación o contacta con soporte si algo no parece correcto."],
+      troubleshooting: "El contenido conservado y los beneficios activos de pago son distintos; siguen aplicándose la disponibilidad y los permisos.",
+      link: "Abrir Membresía y uso",
+    },
+  },
 } satisfies Record<string, Lesson>;
 
 export type AcademyLessonId = keyof typeof academyLessons;
@@ -654,6 +882,31 @@ export function findAcademyLesson(question: string, pathname: string): AcademyLe
   if (/\b(log\s*in|sign\s*in|login|iniciar sesion|inicio sesion|entrar a (mi |la )?cuenta)\b/.test(text)) return "signIn";
   if (mentionsPassword) return "password";
   if (/\b(sign\s*up|register\w*|registration|registr\w*|registro|crear (una |mi )?cuenta|create (an? |my )?account)\b/.test(text)) return "registration";
+  if (/\b(honored lives|honored life|vida\w* honrad\w*|homenaje\w*|memorial\w*)\b/.test(text)) {
+    return /\b(edit\w*|chang\w*|manag\w*|find|where|see|view|visibility|cambi\w*|administr\w*|busc\w*|encontr\w*|donde|ver|visibilidad)\b/.test(text) ||
+      (/\b(add\w*|anad\w*|agreg\w*)\b/.test(text) && /\b(memory|memories|tribute\w*|story|photo|recuerdo\w*|tributo\w*|historia|foto\w*)\b/.test(text))
+      ? "honoredManage" : "honoredLife";
+  }
+  const capsule = /\b(cannot open until|time capsule\w*|capsula\w* del tiempo)\b/.test(text);
+  if (capsule && !(/\bcannot open until\b/.test(text) && /\bvideo\w*\b/.test(text))) {
+    if (/\b(receiv\w*|inbox|claim\w*|who can (open|access|view)|recib\w*|bandeja|reclam\w*|quien (puede )?(abrir|ver|acceder))\b/.test(text)) return "capsuleAccess";
+    if (/\b(manag\w*|edit\w*|find|where|list|archiv\w*|delete|release (now|early)|administr\w*|gestion\w*|encontr\w*|donde|elimin\w*|liberar (ahora|antes))\b/.test(text)) return "capsuleManage";
+    return "capsuleCreate";
+  }
+  if (/\b(connected lives|family connections?|conexion(?:es)? familiar(?:es)?)\b/.test(text) &&
+      /\b(edit\w*|chang\w*|manag\w*|updat\w*|remov\w*|cambi\w*|administr\w*|gestion\w*|elimin\w*)\b/.test(text)) return "familyConnections";
+  const tree = /\b(legacy tree|family tree|family placeholder\w*|arbol (?:genealogico|familiar|de (?:mi )?legado)|familiar(?:es)? sin cuenta)\b/.test(text);
+  if (tree || /\b(add|anad\w*|agreg\w*) (a |un |una )?(family member|familiar)\b/.test(text)) {
+    if (/\b(add\w*|anad\w*|agreg\w*|placeholder\w*|sin cuenta)\b/.test(text)) return "treeAdd";
+    if (/\b(edit\w*|chang\w*|manag\w*|updat\w*|date\w*|connection\w*|cambi\w*|administr\w*|gestion\w*|fecha\w*|conexi\w*)\b/.test(text)) return "treeEdit";
+    return "legacyTree";
+  }
+  if (/\b(membership|subscription|plan|membresia|suscripcion)\b/.test(text) &&
+      /\b(expir\w*|end\w*|cancel\w*|downgrad\w*|laps\w*|termin\w*|venc\w*|caduc\w*)\b/.test(text)) return "membershipExpiry";
+  if (/\b(legacy controls|controles de legado)\b/.test(text) ||
+      (/\b(legacy|legado)\b/.test(text) && /\b(privacy|private|visibility|who can (see|view|access)|privacidad|privad\w*|visibilidad|quien (puede )?(ver|acceder))\b/.test(text))) return "legacyPrivacy";
+  if (/\b(my legacy|mi legado)\b/.test(text) &&
+      /\b(content|preserv\w*|memor\w*|manage|create|contenido|conserv\w*|recuerdo\w*|administr\w*|cre\w*)\b/.test(text)) return "legacyContent";
   if (/\blegacy forever\b/.test(text)) return "forever";
   if (/\b(membership|member\s*ship|subscription|plan actual|membresia|suscripcion)\b/.test(text)) return "membership";
   if (/\b(language|idioma|espanol|spanish|ingles|english)\b/.test(text)) return "language";
@@ -703,6 +956,12 @@ export function findAcademyLesson(question: string, pathname: string): AcademyLe
   if (/\b(get(ting)? started|where (do|should) i start|begin|primeros pasos|por donde (empiezo|comienzo)|como (empiezo|comienzo))\b/.test(text)) return "gettingStarted";
 
   if (/^(how (do i|can i) (do this|save|start)|what can i do here|help( me)?( here)?|como (hago esto|guardo|empiezo aqui)|que puedo hacer aqui|ayuda( aqui)?)\s*[?.!]*$/.test(text.trim().replace(/^[¿¡]+/, ""))) {
+    if (pathname.startsWith("/legacy-tree")) return "legacyTree";
+    if (pathname.startsWith("/honored-lives")) return "honoredManage";
+    if (pathname.startsWith("/cannot-open-until/inbox")) return "capsuleAccess";
+    if (pathname.startsWith("/cannot-open-until")) return "capsuleManage";
+    if (pathname.startsWith("/create-moment/cannot-open-until")) return "capsuleCreate";
+    if (pathname.startsWith("/legacy-controls")) return "legacyPrivacy";
     if (pathname.startsWith("/my-profile/membership")) return "membership";
     if (pathname.startsWith("/my-profile/setup")) return "profileSetup";
     if (pathname.startsWith("/my-profile")) return "profile";

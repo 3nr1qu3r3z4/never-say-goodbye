@@ -89,6 +89,55 @@ test("Lesson 2 matches bilingual questions and links to real workflows", () => {
   assert.match(academy.academyLessons.audio.en.troubleshooting, /does not record audio/);
 });
 
+test("Lesson 3 matches preservation questions in both languages and links to existing pages", () => {
+  for (const [id, english, spanish] of [
+    ["legacyContent", "How do I preserve my legacy memories?", "¿Cómo conservo los recuerdos de mi legado?"],
+    ["legacyTree", "Where is my family tree?", "¿Dónde está mi árbol genealógico?"],
+    ["treeAdd", "How do I add a family member to my Legacy Tree?", "¿Cómo agrego un familiar a mi árbol familiar?"],
+    ["treeAdd", "What is a family placeholder?", "¿Qué es un familiar sin cuenta?"],
+    ["treeEdit", "How do I edit dates in the family tree?", "¿Cómo edito las fechas del árbol familiar?"],
+    ["familyConnections", "How do I edit my family connection?", "¿Cómo edito mi conexión familiar?"],
+    ["honoredLife", "How do I create an Honored Life?", "¿Cómo creo un Honored Life?"],
+    ["honoredLife", "How do I create an Honored Life in my family tree?", "¿Cómo creo un Honored Life en mi árbol familiar?"],
+    ["honoredManage", "How do I edit an Honored Life?", "¿Cómo edito un Honored Life?"],
+    ["honoredManage", "How do I add a story to an Honored Life?", "¿Cómo agrego una historia a un Honored Life?"],
+    ["capsuleCreate", "How do I create a time capsule?", "¿Cómo creo una cápsula del tiempo?"],
+    ["capsuleCreate", "How do I select a recipient for a Cannot Open Until Moment?", "¿Cómo elijo destinatario para Cannot Open Until?"],
+    ["capsuleManage", "Where do I find my time capsules?", "¿Dónde encuentro mis cápsulas del tiempo?"],
+    ["capsuleAccess", "How do I receive a time capsule?", "¿Cómo recibo una cápsula del tiempo?"],
+    ["legacyPrivacy", "Who can see my legacy?", "¿Quién puede ver mi legado?"],
+    ["membershipExpiry", "What happens when my membership expires?", "¿Qué pasa cuando termina mi membresía?"],
+  ]) {
+    for (const question of [english, spanish]) assert.equal(academy.findAcademyLesson(question, "/dashboard"), id, question);
+    const lesson = academy.academyLessons[id];
+    for (const language of ["en", "es"]) {
+      for (const field of ["title", "purpose", "requirements", "troubleshooting", "link"]) assert.ok(lesson[language][field], `${id}.${language}.${field}`);
+      assert.ok(lesson[language].steps.length > 0);
+    }
+    assert.ok(fs.existsSync(path.join(root, "app", ...lesson.href.split("#")[0].slice(1).split("/"), "page.tsx")), id);
+  }
+});
+
+test("Lesson 3 preserves real access, release and membership restrictions", () => {
+  assert.match(academy.academyLessons.treeAdd.en.troubleshooting, /does not create a Connected Lives connection/);
+  assert.match(academy.academyLessons.treeEdit.en.troubleshooting, /does not offer a general edit button/);
+  assert.match(academy.academyLessons.honoredLife.en.requirements, /owner or administrator/);
+  assert.match(academy.academyLessons.honoredManage.en.requirements, /Only the contributor can edit/);
+  assert.match(academy.academyLessons.capsuleCreate.en.requirements, /approved accounts/);
+  assert.match(academy.academyLessons.capsuleCreate.en.steps.join(" "), /delay starts when you send/);
+  assert.match(academy.academyLessons.capsuleManage.en.steps.join(" "), /permanently read-only/);
+  assert.match(academy.academyLessons.capsuleAccess.en.steps.join(" "), /confirm your identity/);
+  assert.match(academy.academyLessons.membershipExpiry.en.purpose, /does not automatically delete/);
+  assert.match(academy.academyLessons.membershipExpiry.en.requirements, /permissions/);
+  assert.equal(academy.findAcademyLesson("How do I create a Cannot Open Until video?", "/dashboard"), null);
+  assert.equal(academy.findAcademyLesson("Where is my profile?", "/legacy-tree"), "profile");
+  assert.equal(academy.findAcademyLesson("help", "/legacy-tree"), "legacyTree");
+  assert.equal(academy.findAcademyLesson("ayuda", "/honored-lives"), "honoredManage");
+  assert.equal(academy.findAcademyLesson("help", "/cannot-open-until/inbox"), "capsuleAccess");
+  assert.equal(academy.findAcademyLesson("help", "/cannot-open-until"), "capsuleManage");
+  assert.equal(academy.findAcademyLesson("help", "/create-moment/cannot-open-until"), "capsuleCreate");
+});
+
 test("page context helps only ambiguous questions and never overrides explicit requests", () => {
   for (const [question, route, expected] of [
     ["help here", "/my-profile", "profile"],
@@ -187,6 +236,24 @@ function elements(tree) {
   if (!React.isValidElement(tree)) return [];
   return [tree, ...elements(tree.props.children)];
 }
+
+test("Lesson 3 answers in both languages through the existing lesson panel", () => {
+  for (const [language, question] of [["en", "How do I create a time capsule?"], ["es", "¿Cómo creo una cápsula del tiempo?"]]) {
+    const render = assistantHarness(language, true);
+    const copy = exports.momentTechCopy[language];
+    elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
+    let panel = elements(render());
+    panel.find((element) => element.type === "input").props.onChange({ target: { value: question } });
+    panel = elements(render());
+    panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
+    panel = elements(render());
+    assert.ok(panel.some((element) => element.type === "h2" && element.props.children === academy.academyLessons.capsuleCreate[language].title));
+    assert.ok(panel.some((element) => element.props.href === "/create-moment/cannot-open-until"));
+    assert.ok(!panel.some((element) => element.type === "input" || element.type === "form"));
+    panel.find((element) => element.type === "button" && element.props.children === copy.next).props.onClick();
+    assert.ok(elements(render()).some((element) => element.type === "p" && element.props.children === academy.academyLessons.capsuleCreate[language].steps[1]));
+  }
+});
 
 test("the bilingual panel switches between question and lesson states and resumes after closing", () => {
   for (const language of ["en", "es"]) {
