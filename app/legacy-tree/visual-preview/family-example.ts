@@ -8,6 +8,8 @@ export type ExamplePerson = {
   parents?: string[];
 };
 
+export const generationShade = (generation: number) => Math.abs(generation) * 5;
+
 // These fictional links describe only the relationships explicitly shown.
 export const examplePeople: ExamplePerson[] = [
   { id: "l-great", name: "Rosa Rivera", label: "Great-grandparent", x: -620, generation: 3, side: "left" },

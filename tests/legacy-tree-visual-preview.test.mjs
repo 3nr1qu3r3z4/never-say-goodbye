@@ -25,12 +25,19 @@ test("fictional relationships refer to existing people and do not overlap cards"
     for (const parent of person.parents ?? []) assert.ok(ids.has(parent));
     for (const other of people) {
       if (person.id !== other.id && person.generation === other.generation) {
-        assert.ok(Math.abs(person.x - other.x) >= 160, `${person.name} overlaps ${other.name}`);
+        assert.ok(Math.abs(person.x - other.x) * 0.88 >= 160, `${person.name} overlaps ${other.name}`);
       }
     }
   }
   for (const side of ["left", "right"]) {
     assert.ok(people.some((person) => person.side === side && person.generation === 3));
     assert.ok(people.some((person) => person.side === side && person.label === "Cousin"));
+  }
+});
+
+test("generation shading is symmetric and increases by five percent per generation", () => {
+  for (let generation = 0; generation <= 3; generation++) {
+    assert.equal(exports.generationShade(generation), generation * 5);
+    assert.equal(exports.generationShade(-generation), generation * 5);
   }
 });

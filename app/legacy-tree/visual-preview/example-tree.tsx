@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { examplePeople, type ExamplePerson } from "./family-example";
+import { examplePeople, generationShade, type ExamplePerson } from "./family-example";
 
 const cardWidth = 160;
 const cardHeight = 120;
-const rowHeight = 175;
-const canvasWidth = 2200;
+const rowHeight = 155;
+const canvasWidth = 1960;
 const highestGeneration = Math.max(...examplePeople.map((person) => person.generation));
 const lowestGeneration = Math.min(...examplePeople.map((person) => person.generation));
 const canvasHeight = (highestGeneration - lowestGeneration) * rowHeight + cardHeight + 40;
-const xOf = (person: ExamplePerson) => canvasWidth / 2 + person.x;
+const xOf = (person: ExamplePerson) => canvasWidth / 2 + person.x * 0.88;
 const yOf = (person: ExamplePerson) => 20 + (highestGeneration - person.generation) * rowHeight;
 const controlClass = "min-h-11 rounded-full border border-[color:var(--nsg-accent)]/60 px-4 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]";
 
@@ -52,12 +52,16 @@ export default function ExampleTree() {
           without a connecting line so the grouping does not imply shared parentage.
         </p>
       </div>
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-2" aria-label="Tree controls">
-        <button type="button" className={controlClass} onClick={() => setZoom((value) => Math.max(0.4, +(value - 0.1).toFixed(1)))} disabled={zoom <= 0.4} aria-label="Zoom out">−</button>
-        <span aria-live="polite" className="min-w-14 text-center text-sm text-slate-300">{Math.round(zoom * 100)}%</span>
-        <button type="button" className={controlClass} onClick={() => setZoom((value) => Math.min(1.2, +(value + 0.1).toFixed(1)))} disabled={zoom >= 1.2} aria-label="Zoom in">+</button>
-        <button type="button" className={controlClass} aria-expanded={showLeft} onClick={() => setShowLeft(!showLeft)}>{showLeft ? "Hide" : "Show"} Alex&apos;s family</button>
-        <button type="button" className={controlClass} aria-expanded={showRight} onClick={() => setShowRight(!showRight)}>{showRight ? "Hide" : "Show"} Jordan&apos;s family</button>
+      <div className="mt-5 flex flex-col items-center gap-2" aria-label="Tree controls">
+        <div className="flex items-center justify-center gap-2">
+          <button type="button" className={`${controlClass} w-11`} onClick={() => setZoom((value) => Math.max(0.4, +(value - 0.1).toFixed(1)))} disabled={zoom <= 0.4} aria-label="Zoom out">−</button>
+          <span aria-live="polite" className="min-w-14 text-center text-sm text-slate-300">{Math.round(zoom * 100)}%</span>
+          <button type="button" className={`${controlClass} w-11`} onClick={() => setZoom((value) => Math.min(1.2, +(value + 0.1).toFixed(1)))} disabled={zoom >= 1.2} aria-label="Zoom in">+</button>
+        </div>
+        <div className="grid w-full max-w-[26rem] grid-cols-1 gap-2 min-[440px]:grid-cols-2">
+          <button type="button" className={controlClass} aria-expanded={showLeft} onClick={() => setShowLeft(!showLeft)}>{showLeft ? "Hide" : "Show"} My Family</button>
+          <button type="button" className={controlClass} aria-expanded={showRight} onClick={() => setShowRight(!showRight)}>{showRight ? "Hide" : "Show"} Partner&apos;s Family</button>
+        </div>
       </div>
       <p className="mt-3 text-center text-sm text-slate-400">Scroll or swipe in any direction to explore the tree. Use the arrow keys when the tree is focused.</p>
       <div ref={viewport} tabIndex={0} role="region" aria-label="Fictional family tree, scroll to explore" className="mt-4 max-h-[70vh] overflow-auto rounded-3xl border border-[color:var(--nsg-accent)]/25 bg-slate-950/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
@@ -77,7 +81,7 @@ export default function ExampleTree() {
               <line x1={xOf(examplePeople.find((person) => person.id === "owner")!) + cardWidth / 2} x2={xOf(examplePeople.find((person) => person.id === "partner")!) - cardWidth / 2} y1={yOf(examplePeople.find((person) => person.id === "owner")!) + cardHeight / 2} y2={yOf(examplePeople.find((person) => person.id === "partner")!) + cardHeight / 2} stroke="var(--nsg-accent)" strokeOpacity=".4" />
             </svg>
             {visible.map((person) => (
-              <article key={person.id} style={{ position: "absolute", left: xOf(person) - cardWidth / 2, top: yOf(person), width: cardWidth, height: cardHeight }} className="min-w-0 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-background)] text-center">
+              <article key={person.id} style={{ position: "absolute", left: xOf(person) - cardWidth / 2, top: yOf(person), width: cardWidth, height: cardHeight, backgroundColor: person.generation === 0 ? undefined : `color-mix(in srgb, var(--nsg-background), var(--nsg-footer-text) ${generationShade(person.generation)}%)` }} className="min-w-0 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-background)] text-center">
                 <button type="button" onClick={() => setSelected(person)} aria-label={`View fictional details for ${person.name}`} className="h-full w-full rounded-2xl p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
                   <span className={`${person.side === "center" && person.generation === 0 ? "h-10 w-10 text-sm" : "h-6 w-6 text-xs"} inline-flex items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/30 text-[color:var(--nsg-accent-light)]`}>
                     {person.name.split(" ").map((part) => part[0]).join("")}
