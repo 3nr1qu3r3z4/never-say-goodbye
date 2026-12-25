@@ -20,6 +20,7 @@ export default function ExampleTree() {
   const [showRight, setShowRight] = useState(true);
   const [selected, setSelected] = useState<ExamplePerson | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  const previousZoom = useRef(zoom);
   const visible = examplePeople.filter((person) =>
     person.side === "center" || (person.side === "left" ? showLeft : showRight));
   const visibleById = new Map(visible.map((person) => [person.id, person]));
@@ -30,6 +31,16 @@ export default function ExampleTree() {
       viewport.current.scrollTop = Math.max(0, yOf(examplePeople.find((person) => person.id === "owner")!) * 0.8 - viewport.current.clientHeight / 2);
     }
   }, []);
+
+  useEffect(() => {
+    const element = viewport.current;
+    if (element && previousZoom.current !== zoom) {
+      const ratio = zoom / previousZoom.current;
+      element.scrollLeft = (element.scrollLeft + element.clientWidth / 2) * ratio - element.clientWidth / 2;
+      element.scrollTop = (element.scrollTop + element.clientHeight / 2) * ratio - element.clientHeight / 2;
+    }
+    previousZoom.current = zoom;
+  }, [zoom]);
 
   return (
     <section aria-labelledby="example-heading" className="mx-auto max-w-6xl px-4 pb-20 sm:px-8">
