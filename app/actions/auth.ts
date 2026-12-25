@@ -14,6 +14,7 @@ import { authMessages } from "@/lib/locales/auth";
 import { defaultLegacyTreeName } from "@/lib/locales/legacy-tree";
 import { getConnectedLivesInvitationFromCookie, linkConnectedLivesInvitationToUser } from "@/lib/connected-lives-invitations";
 import { connectedLivesInvitationMessages } from "@/lib/locales/connected-lives-invitation";
+import { loginFailureDetails } from "@/lib/login-diagnostics";
 
 export type AuthFormState = { error?: string };
 
@@ -199,24 +200,30 @@ export async function loginAction(
   }
 
   let startPage: string;
+  let operation = "database-configuration";
   try {
     const sql = getSql();
+    operation = "lookup-user";
     const [user] = (await sql`
       SELECT id, email, password_hash AS "passwordHash"
       FROM users
       WHERE LOWER(email) = ${identifier} OR LOWER(username) = ${identifier}
       LIMIT 1
     `) as { id: string; email: string; passwordHash: string }[];
+    operation = "verify-password";
     if (!user || !(await verifySecret(password, user.passwordHash))) {
       return { error: errors.loginIncorrect };
     }
+    operation = "link-invitation";
     const invitationResult = await linkConnectedLivesInvitationToUser(user.id, user.email);
+    operation = "load-start-page";
     startPage = invitationResult.status === "none"
       ? await getUserStartPage(user.id)
       : "/connected-lives/invitation";
-    await createSession(user.id);
+    operation = "create-session";
+    await createSession(user.id, (sessionOperation) => { operation = sessionOperation; });
   } catch (error) {
-    console.error("[auth] Sign-in failed.", { errorType: error instanceof Error ? error.name : "unknown" });
+    console.error("[auth] Sign-in failed.", { operation, ...loginFailureDetails(error) });
     return { error: errors.loginFailed };
   }
   redirect(startPage);

@@ -38,18 +38,22 @@ export async function clearCurrentSessionCookie() {
   (await cookies()).delete(sessionCookieName);
 }
 
-export async function createSession(userId: string) {
+type SessionOperation = "check-inactivity-schema" | "persist-session" | "set-session-cookie";
+
+export async function createSession(userId: string, onOperation?: (operation: SessionOperation) => void) {
   const sql = getSql();
   const token = randomBytes(32).toString("base64url");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + sessionDurationMs);
 
+  onOperation?.("check-inactivity-schema");
   const [inactivitySchema] = await sql`
     SELECT to_regprocedure('record_inactivity_login(text)') IS NOT NULL AS ready
   ` as { ready: boolean }[];
   if (!inactivitySchema?.ready && process.env.INACTIVITY_RELEASE_ENABLED === "true") {
     throw new Error("Inactivity release schema is not installed.");
   }
+  onOperation?.("persist-session");
   await sql.transaction([
     ...(inactivitySchema?.ready
       ? [sql`SELECT record_inactivity_login(${userId})`]
@@ -59,6 +63,7 @@ export async function createSession(userId: string) {
     sql`UPDATE users SET last_activity_at = GREATEST(last_activity_at, clock_timestamp()) WHERE id = ${userId}`,
   ]);
 
+  onOperation?.("set-session-cookie");
   const cookieStore = await cookies();
   cookieStore.set(sessionCookieName, token, {
     httpOnly: true,
