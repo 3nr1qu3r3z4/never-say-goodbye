@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import FamilyFeed from "@/app/family-feed";
 import MomentActionsMenu from "@/app/moments/moment-actions-menu";
-import { unmuteMomentAuthor } from "@/app/actions/moments-for-us";
+import MutedPeople from "@/app/moments/muted-people";
 import { sortMomentsForUs, type ScrapbookOrder } from "@/lib/moments-for-us-sort";
 import type { ScrapbookMemory } from "@/lib/scrapbook-types";
 import type { Language } from "@/lib/language";
@@ -20,8 +20,6 @@ export default function Scrapbook({ moments, mutedAuthors, viewerId, language }:
 }) {
   const router = useRouter();
   const [order, setOrder] = useState<ScrapbookOrder>("newest");
-  const [pending, setPending] = useState("");
-  const [error, setError] = useState("");
   useEffect(() => {
     function refresh() {
       if (document.visibilityState === "visible") router.refresh();
@@ -38,22 +36,6 @@ export default function Scrapbook({ moments, mutedAuthors, viewerId, language }:
 
   const sorted = sortMomentsForUs(moments, order);
   const messages = scrapbookMessages[language];
-
-  async function unmute(id: string) {
-    if (pending) return;
-    setPending(id);
-    setError("");
-    try {
-      const result = await unmuteMomentAuthor(id);
-      if (result.error) setError(result.error);
-      else router.refresh();
-    } catch (cause) {
-      console.error("Could not unmute this person.", cause);
-      setError(messages.muteFailed);
-    } finally {
-      setPending("");
-    }
-  }
 
   return <main lang={language} className="min-h-screen bg-[color:var(--nsg-background)] px-5 pt-10 pb-28 text-slate-100 sm:px-8">
     <div className="mx-auto max-w-3xl">
@@ -76,18 +58,7 @@ export default function Scrapbook({ moments, mutedAuthors, viewerId, language }:
           </label>)}
         </fieldset>
       </details>
-      {mutedAuthors.length > 0 && <details className="mb-6 text-sm">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center underline">{messages.mutedPeople}</summary>
-        <p className="mb-2 text-slate-400">{messages.muteExplanation}</p>
-        <ul className="space-y-2">
-          {mutedAuthors.map((person) => <li key={person.id} className="flex items-center justify-between gap-4">
-            <span>{person.name}</span>
-            <button type="button" disabled={Boolean(pending)} onClick={() => void unmute(person.id)}
-              className="min-h-11 px-3 underline disabled:opacity-50">{messages.unmute}</button>
-          </li>)}
-        </ul>
-        {error && <p role="alert" className="text-rose-300">{error}</p>}
-      </details>}
+      <MutedPeople authors={mutedAuthors} language={language} />
       {sorted.length ? <ul className="space-y-8">
         {sorted.map((moment) => {
           const href = moment.source === "moment"

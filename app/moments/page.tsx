@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getAccessibleMoments } from "@/lib/moment-access";
+import { getMutedMomentAuthors } from "@/lib/moments-for-us";
 import { cannotOpenUntilEnabled } from "@/lib/cannot-open-until";
 import { sharedMomentMessages } from "@/lib/locales/shared-moments";
 import { getRequestLanguage } from "@/lib/request-language";
 import MomentCard from "./moment-card";
+import MutedPeople from "./muted-people";
 
 export async function generateMetadata(): Promise<Metadata> {
   const messages = sharedMomentMessages[await getRequestLanguage()];
@@ -17,7 +19,12 @@ export const instant = false;
 
 export default async function MomentsPage() {
   const user = await requireUser();
-  const moments = await getAccessibleMoments(user.id);
+  const [accessibleMoments, mutedAuthors] = await Promise.all([
+    getAccessibleMoments(user.id),
+    getMutedMomentAuthors(user.id),
+  ]);
+  const mutedIds = new Set(mutedAuthors.map((author) => author.id));
+  const moments = accessibleMoments.filter((moment) => !moment.authorId || !mutedIds.has(moment.authorId));
   const messages = sharedMomentMessages[user.preferredLanguage];
 
   return (
@@ -31,6 +38,7 @@ export default async function MomentsPage() {
           {messages.intro}
         </p>
         {cannotOpenUntilEnabled(user.id) && <Link href="/cannot-open-until/inbox" className="mt-5 inline-block text-sm font-semibold text-[color:var(--nsg-accent-light)] underline">{messages.received}</Link>}
+        {mutedAuthors.length > 0 && <div className="mt-6"><MutedPeople authors={mutedAuthors} language={user.preferredLanguage} /></div>}
         {moments.length ? (
           <ul className="mt-8 space-y-3">
             {moments.map((moment) => <MomentCard key={moment.id} moment={moment} language={user.preferredLanguage} />)}

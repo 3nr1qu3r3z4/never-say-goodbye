@@ -260,7 +260,7 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
     "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/app/family-feed": { default: () => null },
     "@/app/moments/moment-actions-menu": { default: ({ title }) => React.createElement("span", null, `Actions for ${title}`) },
-    "@/app/actions/moments-for-us": { unmuteMomentAuthor: async () => ({ success: true }) },
+    "@/app/moments/muted-people": { default: () => null },
     "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {}),
     "@/lib/moments-for-us-sort": loadModule("lib/moments-for-us-sort.ts", {
       "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
@@ -351,23 +351,18 @@ test("scrapbook combines original sources and localizes sharing metadata", async
   await assert.rejects(pageModule.default(), /not found/);
 });
 
-test("scrapbook lets a viewer restore muted content without changing relationships", async () => {
+test("muted people control lets a viewer restore content without changing relationships", async () => {
   const calls = [];
   let refreshed = 0;
   const jsx = (type, props) => ({ type, props });
-  const Scrapbook = loadModule("app/moments-for-us/scrapbook.tsx", {
+  const MutedPeople = loadModule("app/moments/muted-people.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
-    react: { useState: (initial) => [initial, () => {}], useEffect: () => {} },
-    "next/image": { default: () => null },
-    "next/link": { default: () => null },
+    react: { useState: (initial) => [initial, () => {}] },
     "next/navigation": { useRouter: () => ({ refresh: () => { refreshed++; } }) },
-    "@/app/family-feed": { default: () => null },
-    "@/app/moments/moment-actions-menu": { default: () => null },
     "@/app/actions/moments-for-us": { unmuteMomentAuthor: async (id) => { calls.push(id); return { success: true }; } },
     "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {}),
-    "@/lib/moments-for-us-sort": { sortMomentsForUs: (moments) => moments },
   }).default;
-  const tree = Scrapbook({ moments: [], mutedAuthors: [{ id: "author", name: "Family" }], viewerId: "viewer", language: "en" });
+  const tree = MutedPeople({ authors: [{ id: "author", name: "Family" }], language: "en" });
   function find(node, predicate) {
     if (!node || typeof node !== "object") return undefined;
     if (predicate(node)) return node;
@@ -376,7 +371,7 @@ test("scrapbook lets a viewer restore muted content without changing relationshi
       if (match) return match;
     }
   }
-  assert.ok(find(tree, (node) => node.props?.children === "Muting only hides their content here. Your relationships stay the same."));
+  assert.ok(find(tree, (node) => node.props?.children === "Muting hides their content in Shared Moments and Moments for Us. Your relationships stay the same."));
   find(tree, (node) => node.type === "button" && node.props.children === "Show content again").props.onClick();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(calls, ["author"]);
@@ -395,7 +390,7 @@ test("scrapbook keeps Family Feed and scroll-to-top controls available for long 
     "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/app/family-feed": { default: FamilyFeed },
     "@/app/moments/moment-actions-menu": { default: () => null },
-    "@/app/actions/moments-for-us": { unmuteMomentAuthor: async () => ({ success: true }) },
+    "@/app/moments/muted-people": { default: () => null },
     "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {}),
     "@/lib/moments-for-us-sort": { sortMomentsForUs: (moments) => moments },
   }, {
@@ -610,6 +605,7 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "@/app/actions/family-tree": { createLegacyTree: async () => {} },
       "@/lib/auth": dependencies["@/lib/auth"],
       "@/lib/request-language": { getGuestLanguage: async () => "en" },
+      "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts", {}),
       "@/lib/db": dependencies["@/lib/db"],
       "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
       "./family-member-form": { default: () => null },

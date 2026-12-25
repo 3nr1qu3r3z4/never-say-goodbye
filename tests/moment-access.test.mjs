@@ -169,8 +169,8 @@ test("activity read failures offer a localized retry", async () => {
 
 test("shared moment cards link their previews and titles without enclosing the actions menu", async () => {
   const rows = [
-    { id: "photo/id", audience: "public", title: "Turning 5", story: "", writtenMessage: null, hasPhoto: true, hasVideo: false, authorName: "Alex", isAuthor: true },
-    { id: "video", audience: "family", title: "Family video", story: "", writtenMessage: null, hasPhoto: false, hasVideo: true, authorName: "Sam", isAuthor: false },
+    { id: "photo/id", audience: "public", title: "Turning 5", story: "", writtenMessage: null, hasPhoto: true, hasVideo: false, authorName: "Alex", authorId: "viewer", isAuthor: true },
+    { id: "video", audience: "family", title: "Family video", story: "", writtenMessage: null, hasPhoto: false, hasVideo: true, authorName: "Sam", authorId: "other", isAuthor: false },
     { id: "text", audience: "private", title: "A story", story: "Today we celebrated together.", writtenMessage: null, hasPhoto: false, hasVideo: false, authorName: "Lee", isAuthor: true },
     { id: "message", audience: "connections", title: "A note", story: " ", writtenMessage: "Thinking of you.", hasPhoto: false, hasVideo: false, authorName: "Lee", isAuthor: true },
     { id: "audio", audience: "public", title: "Family recording", story: "", writtenMessage: null, hasPhoto: false, hasVideo: false, hasAudio: true, authorName: "Sam", isAuthor: false },
@@ -179,7 +179,7 @@ test("shared moment cards link their previews and titles without enclosing the a
     "react/jsx-runtime": jsxRuntime,
     "next/image": { default: ({ src, alt }) => React.createElement("img", { src, alt }) },
     "@/lib/moment-card-style": loadModule("lib/moment-card-style.ts", {}),
-    "./moment-actions-menu": { default: ({ title }) => React.createElement("button", null, `Actions for ${title}`) },
+    "./moment-actions-menu": { default: ({ title, allowMute }) => React.createElement("button", { "data-mute": String(allowMute) }, `Actions for ${title}`) },
     "./video-preview": { default: ({ momentId }) => React.createElement("span", { "data-video": momentId }, "▶") },
   }).default;
   let language = "en";
@@ -189,8 +189,10 @@ test("shared moment cards link their previews and titles without enclosing the a
     "@/lib/auth": { requireUser: async () => ({ id: "viewer", preferredLanguage: language }) },
     "@/lib/request-language": { getRequestLanguage: async () => language },
     "@/lib/moment-access": { getAccessibleMoments: async (id) => { assert.equal(id, "viewer"); return rows; } },
+    "@/lib/moments-for-us": { getMutedMomentAuthors: async () => [] },
     "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
     "./moment-card": { default: card },
+    "./muted-people": { default: () => null },
   });
   const page = momentsPage.default;
   const html = renderToStaticMarkup(await page());
@@ -199,7 +201,8 @@ test("shared moment cards link their previews and titles without enclosing the a
   for (const cardHtml of cards.slice(1, 4)) assert.match(cardHtml, /border-\[#d8a35b\]\/50/);
   assert.match(cards[4], /border-\[color:var\(--nsg-border\)\]\/10/);
   assert.match(html, /🎵 Audio/);
-  assert.match(html, /<button>Actions for Turning 5<\/button><a href="\/moments\/photo%2Fid"[\s\S]*?<img[^>]*src="\/api\/moments\/photo%2Fid\/photo"[\s\S]*?Turning 5[\s\S]*?<\/a>/);
+  assert.match(html, /<button data-mute="false">Actions for Turning 5<\/button><a href="\/moments\/photo%2Fid"[\s\S]*?<img[^>]*src="\/api\/moments\/photo%2Fid\/photo"[\s\S]*?Turning 5[\s\S]*?<\/a>/);
+  assert.match(html, /<button data-mute="true">Actions for Family video<\/button>/);
   assert.match(html, /href="\/moments\/video"[\s\S]*?data-video="video"[\s\S]*?Family video[\s\S]*?Video Moment[\s\S]*?<\/a>/);
   assert.match(html, /href="\/moments\/text"[\s\S]*?Today we celebrated together\.[\s\S]*?<\/a>/);
   assert.match(html, /href="\/moments\/message"[\s\S]*?Thinking of you\.[\s\S]*?<\/a>/);
@@ -259,7 +262,7 @@ test("mute action validation respects the guest or account language", async () =
     "@/lib/auth": { getCurrentUser: async () => user },
     "@/lib/request-language": { getGuestLanguage: async () => "es" },
     "@/lib/db": { getSql: () => async () => [] },
-    "@/lib/moment-access": { getMomentsForUs: async () => [] },
+    "@/lib/moment-access": { getAccessibleMoment: async () => null },
     "@/lib/moments-for-us": { getHonoredMemoriesForUs: async () => [] },
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
   });
@@ -1044,7 +1047,23 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
       feedViewer = viewer;
       return Array.from((await feedPage.default()).props.moments, (moment) => moment.id).sort();
     };
+    const sharedPage = loadModule("app/moments/page.tsx", {
+      "react/jsx-runtime": jsxRuntime,
+      "next/link": { default: ({ children }) => React.createElement("span", null, children) },
+      "@/lib/auth": { requireUser: async () => ({ id: feedViewer, preferredLanguage: "en" }) },
+      "@/lib/moment-access": access,
+      "@/lib/moments-for-us": scrapbook,
+      "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
+      "./moment-card": { default: ({ moment }) => React.createElement("li", { "data-moment": moment.id }) },
+      "./muted-people": { default: () => null },
+    });
+    const sharedFor = async (viewer) => {
+      feedViewer = viewer;
+      const html = renderToStaticMarkup(await sharedPage.default());
+      return Array.from(html.matchAll(/data-moment="([^"]+)"/g), (match) => match[1]).sort();
+    };
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    assert.deepEqual(await sharedFor("accepted"), ["connections"]);
     assert.equal((await access.getMomentsForUs("accepted", "connections"))[0].audioRevision, "connection-audio");
     await db.exec(`
       UPDATE moment_audio SET state = 'deleting', moment_id = NULL WHERE id = 'connection-audio';
@@ -1057,22 +1076,27 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.deepEqual(await discoveryFor("author"), ["connections", "family", "public"]);
     await db.exec("INSERT INTO moments_for_us_mutes (viewer_user_id, author_user_id, expires_at) VALUES ('accepted', 'author', NULL)");
     assert.deepEqual(await discoveryFor("accepted"), []);
+    assert.deepEqual(await sharedFor("accepted"), []);
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM moments_for_us_mutes WHERE viewer_user_id = 'accepted' AND author_user_id = 'author'")).rows[0].count, 1);
     assert.deepEqual(await discoveryFor("relative"), ["family", "public"]);
+    assert.deepEqual(await sharedFor("relative"), ["family"]);
     assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
     await db.exec("UPDATE connected_lives SET status = 'declined' WHERE id = 'accepted'");
     assert.deepEqual(await discoveryFor("accepted"), []);
     await db.exec("UPDATE connected_lives SET status = 'accepted' WHERE id = 'accepted'");
     await db.exec("UPDATE moments_for_us_mutes SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE viewer_user_id = 'accepted'");
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    assert.deepEqual(await sharedFor("accepted"), ["connections"]);
     await db.exec("DELETE FROM moments_for_us_mutes WHERE viewer_user_id = 'accepted'");
     let actingUser = { id: "accepted", preferredLanguage: "en" };
+    const muteRevalidations = [];
+    let momentsForUsEnabled = true;
     const muteActions = loadModule("app/actions/moments-for-us.ts", {
-      "next/cache": { revalidatePath() {} },
+      "next/cache": { revalidatePath: (path) => muteRevalidations.push(path) },
       "@/lib/auth": { getCurrentUser: async () => actingUser },
       "@/lib/db": { getSql: () => sql },
       "@/lib/moment-access": access,
-      "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
+      "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => momentsForUsEnabled },
       "@/lib/moments-for-us": loadModule("lib/moments-for-us.ts", {
         "server-only": {}, "@/lib/db": { getSql: () => sql },
       }),
@@ -1082,6 +1106,8 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     assert.equal((await muteActions.muteMomentAuthor("connections", "week")).success, true);
     assert.equal((await muteActions.muteMomentAuthor("connections", "day")).success, true);
     assert.deepEqual(await discoveryFor("accepted"), []);
+    assert.deepEqual(await sharedFor("accepted"), []);
+    assert.deepEqual(muteRevalidations.slice(-2), ["/moments-for-us", "/moments"]);
     assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
     assert.equal((await db.query("SELECT status FROM connected_lives WHERE id = 'accepted'")).rows[0].status, "accepted");
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM legacy_tree_members WHERE tree_id = 'shared-tree'")).rows[0].count, 2);
@@ -1092,6 +1118,8 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
     actingUser = { id: "accepted", preferredLanguage: "en" };
     assert.equal((await muteActions.unmuteMomentAuthor("author")).success, true);
     assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+    assert.deepEqual(await sharedFor("accepted"), ["connections"]);
+    assert.deepEqual(muteRevalidations.slice(-2), ["/moments-for-us", "/moments"]);
     for (const [duration, seconds] of [["day", 86400], ["week", 604800], ["month", "month"], ["indefinite", null]]) {
       assert.equal((await muteActions.muteMomentAuthor("connections", duration)).success, true);
       const [mute] = (await db.query(`SELECT expires_at,
@@ -1108,11 +1136,21 @@ test("moment audiences are enforced against current relationships in PostgreSQL"
         assert.ok(Number(mute.remaining) > seconds - 10 && Number(mute.remaining) <= seconds + 10, duration);
       }
       assert.deepEqual(await discoveryFor("accepted"), []);
+      assert.deepEqual(await sharedFor("accepted"), []);
       assert.deepEqual(await discoveryFor("relative"), ["family", "public"]);
       assert.deepEqual(await activityFor("accepted"), ["connections", "public"]);
       assert.equal((await muteActions.unmuteMomentAuthor("author")).success, true);
       assert.deepEqual(await discoveryFor("accepted"), ["connections", "public"]);
+      assert.deepEqual(await sharedFor("accepted"), ["connections"]);
     }
+    momentsForUsEnabled = false;
+    assert.ok((await muteActions.muteMomentAuthor("connections", "day", "honored-life")).error);
+    assert.equal((await muteActions.muteMomentAuthor("connections", "day")).success, true);
+    assert.deepEqual(await sharedFor("accepted"), []);
+    assert.equal((await muteActions.unmuteMomentAuthor("author")).success, true);
+    momentsForUsEnabled = true;
+    actingUser = { id: "author", preferredLanguage: "en" };
+    assert.ok((await muteActions.muteMomentAuthor("connections", "day")).error);
     actingUser = null;
     assert.ok((await muteActions.muteMomentAuthor("connections", "day")).error);
     await db.query("UPDATE moments SET created_at = $1 WHERE id = 'connections'",

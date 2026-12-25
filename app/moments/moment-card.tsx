@@ -7,7 +7,7 @@ import MomentActionsMenu from "./moment-actions-menu";
 import VideoPreview from "./video-preview";
 
 type CardMoment = Pick<AccessibleMoment,
-  "id" | "audience" | "title" | "story" | "writtenMessage" | "hasVideo" | "hasAudio" | "hasPhoto" | "authorName" | "isAuthor"
+  "id" | "audience" | "title" | "story" | "writtenMessage" | "hasVideo" | "hasAudio" | "hasPhoto" | "authorName" | "authorId" | "isAuthor"
 >;
 
 export default function MomentCard({ moment, language }: { moment: CardMoment; language: Language }) {
@@ -15,7 +15,7 @@ export default function MomentCard({ moment, language }: { moment: CardMoment; l
   const messages = sharedMomentMessages[language];
   return (
     <li className={`relative rounded-2xl border ${momentBorderClassName("shared", moment.audience)} bg-white/[0.03]`}>
-      <MomentActionsMenu momentId={moment.id} title={moment.title} isAuthor={moment.isAuthor} language={language} />
+      <MomentActionsMenu momentId={moment.id} title={moment.title} isAuthor={moment.isAuthor} allowMute={Boolean(moment.authorId) && !moment.isAuthor} language={language} />
       <a
         href={`/moments/${encodeURIComponent(moment.id)}`}
         className="flex min-h-28 items-start gap-4 rounded-2xl p-4 pr-16 hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)] sm:p-5 sm:pr-16"
