@@ -61,6 +61,9 @@ test("catalog limits and themes are resolved independently of beta access", () =
   assert.equal(service.getThemeAccess(service.resolveEntitlements("free", "not-grandfathered"), "sunset").availableNow, false);
   assert.equal(service.getThemeAccess(service.resolveEntitlements("legacy-plus", "not-grandfathered"), "sunset").eligibleAfterBeta, false);
   assert.equal(service.getThemeAccess(service.resolveEntitlements("family-legacy", "not-grandfathered"), "sunset").eligibleAfterBeta, true);
+  const forever = service.resolveEntitlements("legacy-forever", "unreviewed");
+  assert.equal(forever.betaAccess, "grandfathered");
+  assert.equal(service.getThemeAccess(forever, "sunset").eligibleAfterBeta, true);
 });
 
 test("usage reports distinguish plan, grandfathered, and unreviewed limits without enforcement", () => {

@@ -17,6 +17,12 @@ function loadModule(relativePath, dependencies = {}) {
   vm.runInNewContext(compiled, {
     exports, process: { env: {} },
     require: (name) => {
+      if (name === "@/lib/signup-verification" && !(name in dependencies)) return {
+        newVerificationToken: () => ({ token: "token", hash: "hash" }),
+        sendSignupVerification: async () => {},
+        verificationRateLimit: async () => true,
+      };
+      if (name === "@/lib/locales/signup-verification" && !(name in dependencies)) return loadModule("lib/locales/signup-verification.ts");
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },
@@ -71,8 +77,9 @@ test("signup requires terms and the existing visibility agreement on the server"
   assert.equal(queries, 1);
 });
 
-test("signup carries the visitor language into the new account", async () => {
+test("signup stores visitor language without creating an account or session", async () => {
   const statements = [];
+  let sessionCreated = false;
   const sql = (strings, ...values) => {
     const text = strings.join("?");
     statements.push({ text, values });
@@ -82,7 +89,7 @@ test("signup carries the visitor language into the new account", async () => {
   const actions = loadModule("app/actions/auth.ts", {
     "node:crypto": { randomUUID: () => "id" },
     "next/navigation": { redirect: () => { throw new Error("redirect"); } },
-    "@/lib/auth": { createSession: async () => {}, deleteCurrentSession: async () => {} },
+    "@/lib/auth": { createSession: async () => { sessionCreated = true; }, deleteCurrentSession: async () => {} },
     "@/lib/db": { getSql: () => sql },
     "@/lib/password": { hashSecret: async () => "hash", verifySecret: async () => false },
     "@/lib/site-analytics": { attributeSignup: async () => {} },
@@ -102,19 +109,17 @@ test("signup carries the visitor language into the new account", async () => {
   for (const [key, value] of Object.entries({
     firstName: "Jane", lastName: "Doe", email: "jane@example.test",
     username: "jane_doe", password: "password1", confirmPassword: "password1",
-    displayStyle: "full-name", membership: "free", discoverability: "private",
+    displayStyle: "full-name", membership: "legacy-forever", discoverability: "private",
     visibilityAcknowledgment: "on", terms: "on",
   })) data.set(key, value);
 
-  await assert.rejects(actions.signupAction({}, data), /redirect/);
-  const insert = statements.find((statement) => /INSERT INTO users/.test(statement.text));
-  assert.match(insert.text, /preferred_language/);
-  assert.ok(insert.values.includes("es"));
-  const review = statements.find((statement) => /INSERT INTO beta_access_reviews/.test(statement.text));
-  assert.match(review.text, /'not-grandfathered'/);
-  assert.equal(review.values[0], "id");
-  const treeInsert = statements.find((statement) => /INSERT INTO legacy_trees/.test(statement.text));
-  assert.equal(treeInsert.values[2], "Legacy Tree™ de Jane Doe");
+  assert.equal((await actions.signupAction({}, data)).verificationPending, true);
+  const insert = statements.find((statement) => /INSERT INTO pending_signups/.test(statement.text));
+  const details = JSON.parse(insert.values.find((value) => typeof value === "string" && value.startsWith("{")));
+  assert.equal(details.preferredLanguage, "es");
+  assert.equal(details.treeName, "Legacy Tree™ de Jane Doe");
+  assert.equal(statements.some((statement) => /INSERT INTO users/.test(statement.text)), false);
+  assert.equal(sessionCreated, false);
 });
 
 test("signup and login validation use the visitor's language", async () => {
@@ -141,7 +146,7 @@ test("signup and login validation use the visitor's language", async () => {
   assert.match((await actions.loginAction({}, new FormData())).error, /nombre de usuario o correo/);
 });
 
-test("authentication failures use the selected language and distinguish an already-created account", async () => {
+test("authentication failures use the selected language and report email delivery failures", async () => {
   let failure = "database";
   const sql = (strings) => Promise.resolve(strings.join("?").includes("password_hash") && strings.join("?").includes("SELECT")
     ? [{ id: "id", passwordHash: "hash" }] : []);
@@ -152,6 +157,11 @@ test("authentication failures use the selected language and distinguish an alrea
     "@/lib/auth": { createSession: async () => { throw new Error("session unavailable"); }, deleteCurrentSession: async () => {} },
     "@/lib/db": { getSql: () => { if (failure === "database") throw new Error("database unavailable"); return sql; } },
     "@/lib/password": { hashSecret: async () => "hash", verifySecret: async () => true },
+    "@/lib/signup-verification": {
+      newVerificationToken: () => ({ token: "token", hash: "hash" }),
+      verificationRateLimit: async () => true,
+      sendSignupVerification: async () => { throw new Error("email unavailable"); },
+    },
     "@/lib/site-analytics": { attributeSignup: async () => {} },
     "@/lib/start-page": { getUserStartPage: async () => "/dashboard" },
     "@/lib/request-language": { getGuestLanguage: async () => "es" },
@@ -169,7 +179,7 @@ test("authentication failures use the selected language and distinguish an alrea
   for (const [key, value] of Object.entries({
     firstName: "Jane", lastName: "Doe", email: "jane@example.test", username: "jane_doe",
     password: "password1", confirmPassword: "password1", displayStyle: "full-name",
-    membership: "free", discoverability: "private", visibilityAcknowledgment: "on", terms: "on",
+    membership: "legacy-forever", discoverability: "private", visibilityAcknowledgment: "on", terms: "on",
   })) signup.set(key, value);
   const login = new FormData();
   login.set("identifier", "jane_doe");
@@ -177,6 +187,8 @@ test("authentication failures use the selected language and distinguish an alrea
   assert.match((await actions.signupAction({}, signup)).error, /No pudimos completar tu registro/);
   assert.match((await actions.loginAction({}, login)).error, /No pudimos iniciar tu sesión/);
   failure = "session";
-  assert.match((await actions.signupAction({}, signup)).error, /Tu cuenta se creó.*Inicia sesión/);
+  const pending = await actions.signupAction({}, signup);
+  assert.equal(pending.verificationPending, true);
+  assert.equal(pending.deliveryFailed, true);
   assert.match((await actions.loginAction({}, login)).error, /No pudimos iniciar tu sesión/);
 });

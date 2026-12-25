@@ -13,6 +13,11 @@ if (!process.env.DATABASE_URL) {
   throw new Error("Set DATABASE_URL to the development database before seeding.");
 }
 
+const demoPassword = process.env.DEMO_SEED_PASSWORD;
+if (!demoPassword || demoPassword.length < 8 || demoPassword.length > 128) {
+  throw new Error("Set DEMO_SEED_PASSWORD to a unique password between 8 and 128 characters.");
+}
+
 const databaseUrl = new URL(process.env.DATABASE_URL);
 const isLocalDatabase = ["localhost", "127.0.0.1", "::1"].includes(
   databaseUrl.hostname,
@@ -25,7 +30,6 @@ if (!isLocalDatabase && process.env.DEMO_SEED_ALLOW_REMOTE !== "1") {
 
 const sql = neon(process.env.DATABASE_URL);
 const now = new Date().toISOString();
-const demoPassword = "DemoMomentMaker2026!";
 
 function hashDemoPassword() {
   const salt = randomBytes(16);
@@ -207,6 +211,4 @@ if (johnId) {
   }
 }
 
-console.log(
-  `Demo seed complete. Demo sign-in password for newly created users: ${demoPassword}`,
-);
+console.log("Demo seed complete.");

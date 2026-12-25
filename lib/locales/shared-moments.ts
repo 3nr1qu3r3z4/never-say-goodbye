@@ -4,7 +4,7 @@ type SharedMomentMessages = {
   myLegacy: string; heading: string; intro: string; received: string; empty: string;
   by: (name: string) => string; audio: string; video: string;
   actions: (title: string) => string; view: string; viewHonored: string; edit: string; delete: string;
-  muteDay: string; muteWeek: string; muteIndefinite: string; deleteTitle: string; deleteQuestion: string;
+  muteHeading: string; muteDay: string; muteWeek: string; muteMonth: string; muteIndefinite: string; deleteTitle: string; deleteQuestion: string;
   cancel: string; deleting: string; confirmDelete: string; deleteFailed: string; muteFailed: string;
   signInDelete: string; notFound: string; unavailableDelete: string;
   metadataTitle: string; metadataDescription: string;
@@ -17,8 +17,8 @@ export const sharedMomentMessages: Record<Language, SharedMomentMessages> = {
     received: "Received Cannot Open Until™ Moments", empty: "No Shared Moments are available yet.",
     by: (name) => `By ${name}`, audio: "🎵 Audio", video: "Video Moment",
     actions: (title) => `Actions for ${title}`, view: "View Moment", viewHonored: "View Honored Life",
-    edit: "Edit Moment", delete: "Delete Moment", muteDay: "Mute user for 1 day",
-    muteWeek: "Mute user for 1 week", muteIndefinite: "Mute user indefinitely",
+    edit: "Edit Moment", delete: "Delete Moment", muteHeading: "Mute content from this person",
+    muteDay: "1 day", muteWeek: "1 week", muteMonth: "1 month", muteIndefinite: "Indefinitely",
     deleteTitle: "Delete Moment?", deleteQuestion: "Are you sure you want to permanently delete this moment?",
     cancel: "Cancel", deleting: "Deleting…", confirmDelete: "Delete",
     deleteFailed: "This moment could not be deleted. Please try again.",
@@ -33,8 +33,8 @@ export const sharedMomentMessages: Record<Language, SharedMomentMessages> = {
     received: "Momentos Cannot Open Until™ recibidos", empty: "Aún no hay momentos compartidos disponibles.",
     by: (name) => `Por ${name}`, audio: "🎵 Audio", video: "Momento en video",
     actions: (title) => `Acciones para ${title}`, view: "Ver momento", viewHonored: "Ver Honored Lives",
-    edit: "Editar momento", delete: "Eliminar momento", muteDay: "Silenciar a esta persona por 1 día",
-    muteWeek: "Silenciar a esta persona por 1 semana", muteIndefinite: "Silenciar a esta persona indefinidamente",
+    edit: "Editar momento", delete: "Eliminar momento", muteHeading: "Silenciar contenido de esta persona",
+    muteDay: "1 día", muteWeek: "1 semana", muteMonth: "1 mes", muteIndefinite: "Indefinidamente",
     deleteTitle: "¿Eliminar momento?", deleteQuestion: "¿Seguro que deseas eliminar este momento permanentemente?",
     cancel: "Cancelar", deleting: "Eliminando…", confirmDelete: "Eliminar",
     deleteFailed: "No se pudo eliminar este momento. Inténtalo de nuevo.",

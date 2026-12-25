@@ -158,7 +158,7 @@ function AccountManagement({ user: selected, onClose }: { user: AdminUserDirecto
             ))}
             <label className="flex items-center gap-2 text-sm md:col-span-2"><input type="checkbox" name="notify" /> Notify member</label>
             <label className="flex items-center gap-2 text-sm md:col-span-2"><input type="checkbox" name="confirm" required /> I confirm this administrative action.</label>
-            <button disabled={pending} className="justify-self-start rounded-full bg-[color:var(--nsg-accent)] px-6 py-3 font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">
+            <button type="submit" disabled={pending} className="justify-self-start rounded-full bg-[color:var(--nsg-accent)] px-6 py-3 font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">
               {pending ? "Processing…" : "Apply action"}
             </button>
           </form>

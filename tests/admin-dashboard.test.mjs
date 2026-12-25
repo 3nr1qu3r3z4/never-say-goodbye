@@ -29,6 +29,34 @@ function loadModule(relativePath, dependencies = {}, globals = {}) {
   return exports;
 }
 
+test("admin deletion honors the safety flags and reports shared-rights review", async () => {
+  const env = {};
+  let requests = 0;
+  const sql = async (strings) => {
+    if (strings.join("").includes("SELECT id, username")) {
+      return [{ id: "member", username: "member", membership: "legacy-forever", accountStatus: "active" }];
+    }
+    requests++;
+    throw Object.assign(new Error("Review required"), { code: "NSG01" });
+  };
+  const actions = loadModule("app/actions/admin-users.ts", {
+    "next/cache": { revalidatePath() {} },
+    "@/lib/admin": { requireFounder: async () => ({ id: "founder" }), isFounder: () => false },
+    "@/lib/db": { getSql: () => sql },
+    "@/lib/account-deletion-worker": { processAccountDeletions: async () => { throw new Error("unexpected worker"); } },
+  }, { process: { env } });
+  const form = new FormData();
+  form.set("id", "member");
+  form.set("action", "delete");
+  form.set("confirm", "on");
+  assert.match((await actions.adminUserAction({}, form)).error, /unavailable/);
+  assert.equal(requests, 0);
+  env.ACCOUNT_DELETION_ENABLED = "true";
+  env.ACCOUNT_REMOVAL_RETENTION_ENABLED = "true";
+  assert.match((await actions.adminUserAction({}, form)).error, /review of shared Honored Lives/);
+  assert.equal(requests, 1);
+});
+
 test("founder authorization fails closed and guards data access", async () => {
   const env = {};
   let user = { id: "ordinary" };
@@ -220,6 +248,42 @@ test("user management opens under the chosen account and pages, searches, and so
   html = renderToStaticMarkup(render());
   assert.ok(html.indexOf("<strong>Member 1</strong>") < html.indexOf("<strong>Member 2</strong>"));
   assert.doesNotMatch(html, /<strong>Member 125<\/strong>/);
+});
+
+test("Forever reconciliation updates every incomplete account without changing timestamps", {
+  skip: process.env.ADMIN_TEST_PGLITE ? false : "Set ADMIN_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.ADMIN_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE schema_migrations (version TEXT PRIMARY KEY);
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY, membership TEXT NOT NULL,
+        theme_access_grandfathered BOOLEAN NOT NULL DEFAULT FALSE, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE lifetime_memberships (current_owner_user_id TEXT REFERENCES users(id));
+      CREATE TABLE beta_access_reviews (
+        user_id TEXT PRIMARY KEY REFERENCES users(id), status TEXT NOT NULL,
+        reviewed_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+      );
+      INSERT INTO users VALUES
+        ('free', 'free', FALSE, 'unchanged'),
+        ('partial', 'legacy-forever', FALSE, 'unchanged'),
+        ('forever', 'legacy-forever', TRUE, 'unchanged');
+    `);
+    const migration = fs.readFileSync(path.join(root, "db", "migrations", "079_admin_users_and_forever_reconciliation.sql"), "utf8");
+    await db.exec(migration);
+    assert.deepEqual((await db.query("SELECT id, membership, theme_access_grandfathered, updated_at FROM users ORDER BY id")).rows, [
+      { id: "forever", membership: "legacy-forever", theme_access_grandfathered: true, updated_at: "unchanged" },
+      { id: "free", membership: "legacy-forever", theme_access_grandfathered: true, updated_at: "unchanged" },
+      { id: "partial", membership: "legacy-forever", theme_access_grandfathered: true, updated_at: "unchanged" },
+    ]);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM lifetime_memberships")).rows[0].count, 3);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM beta_access_reviews WHERE status = 'grandfathered'")).rows[0].count, 3);
+  } finally {
+    await db.close();
+  }
 });
 
 test("signup aggregates start at migration and survive deletion without counting failed transactions", {

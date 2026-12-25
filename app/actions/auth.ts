@@ -6,7 +6,6 @@ import { createSession, deleteCurrentSession } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { hashSecret, verifySecret } from "@/lib/password";
 import { emailPattern, usernamePattern } from "@/lib/account-validation";
-import { attributeSignup } from "@/lib/site-analytics";
 import { getUserStartPage } from "@/lib/start-page";
 import { validCalendarDate } from "@/lib/family-calendar";
 import { getGuestLanguage } from "@/lib/request-language";
@@ -14,8 +13,10 @@ import { authMessages } from "@/lib/locales/auth";
 import { defaultLegacyTreeName } from "@/lib/locales/legacy-tree";
 import { getConnectedLivesInvitationFromCookie, linkConnectedLivesInvitationToUser } from "@/lib/connected-lives-invitations";
 import { connectedLivesInvitationMessages } from "@/lib/locales/connected-lives-invitation";
+import { newVerificationToken, sendSignupVerification, verificationRateLimit } from "@/lib/signup-verification";
+import { signupVerificationMessages } from "@/lib/locales/signup-verification";
 
-export type AuthFormState = { error?: string };
+export type AuthFormState = { error?: string; verificationPending?: boolean; deliveryFailed?: boolean };
 
 const memberships = ["legacy-forever"] as const;
 const displayStyles = ["full-name", "first-last", "custom"] as const;
@@ -118,9 +119,7 @@ export async function signupAction(
   }
 
   const userId = randomUUID();
-  const treeId = randomUUID();
-  const now = new Date().toISOString();
-
+  let token: string;
   try {
     const sql = getSql();
     const existingUsers =
@@ -128,34 +127,24 @@ export async function signupAction(
     if (existingUsers.length > 0) {
       return { error: errors.existingEmail };
     }
+    const existingUsername = await sql`SELECT id FROM users WHERE LOWER(username) = ${username} LIMIT 1`;
+    if (existingUsername.length > 0) return { error: errors.duplicate };
+    if (!await verificationRateLimit("ip") || !await verificationRateLimit("email", email)) {
+      return { error: signupVerificationMessages[preferredLanguage].throttled };
+    }
     const passwordHash = await hashSecret(password);
-    const statements = [
-      sql`
-        INSERT INTO users (
-          id, email, username, password_hash, first_name, middle_name, last_name,
-          display_name, display_style, membership, discoverability, featured,
-          birth_date, share_birthday, preferred_language, created_at, updated_at
-        ) VALUES (
-          ${userId}, ${email}, ${username}, ${passwordHash}, ${firstName}, ${middleName || null},
-          ${lastName}, ${displayName}, ${selectedStyle}, ${membership},
-          ${discoverability}, ${formData.get("featured") === "on"}, ${birthDate || null}::date, ${Boolean(birthDate)}, ${preferredLanguage},
-          ${now}, ${now}
-        )
-      `,
-      sql`
-        INSERT INTO beta_access_reviews (user_id, status)
-        VALUES (${userId}, 'grandfathered')
-      `,
-      sql`
-        INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
-        VALUES (${treeId}, ${userId}, ${defaultLegacyTreeName(displayName, preferredLanguage)}, ${now}, ${now})
-      `,
-      sql`
-        INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at)
-        VALUES (${treeId}, ${userId}, 'owner', ${now})
-      `,
-    ];
-    await sql.transaction(statements);
+    const verification = newVerificationToken();
+    token = verification.token;
+    const details = JSON.stringify({
+      firstName, middleName, lastName, displayName, displayStyle: selectedStyle,
+      discoverability, featured: formData.get("featured") === "on", birthDate,
+      preferredLanguage, treeName: defaultLegacyTreeName(displayName, preferredLanguage),
+    });
+    await sql`
+      INSERT INTO pending_signups (id, email, username, password_hash, details, token_hash, token_expires_at)
+      VALUES (${userId}, ${email}, ${username}, ${passwordHash}, ${details}::jsonb,
+        ${verification.hash}, clock_timestamp() + interval '24 hours')
+    `;
   } catch (error) {
     if (
       error &&
@@ -170,16 +159,12 @@ export async function signupAction(
   }
 
   try {
-    if (invitation) {
-      await linkConnectedLivesInvitationToUser(userId, email);
-    }
-    await attributeSignup();
-    await createSession(userId);
+    await sendSignupVerification(email, preferredLanguage, token);
+    return { verificationPending: true };
   } catch (error) {
-    console.error("[auth] Registration session failed.", { errorType: error instanceof Error ? error.name : "unknown" });
-    return { error: errors.signupSessionFailed };
+    console.error("[auth] Verification email failed.", { errorType: error instanceof Error ? error.name : "unknown" });
+    return { verificationPending: true, deliveryFailed: true };
   }
-  redirect(invitation ? "/connected-lives/invitation" : "/dashboard?welcome=1");
 }
 
 export async function loginAction(

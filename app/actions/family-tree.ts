@@ -96,12 +96,12 @@ export async function addFamilyMember(
 
   const sql = getSql();
   const [tree] = (await sql`
-    SELECT lt.id
+    SELECT lt.id, lt.owner_user_id AS "ownerId", lt.positioning_anchor_user_id AS "anchorId"
     FROM legacy_trees AS lt
     JOIN legacy_tree_members AS ltm ON ltm.tree_id = lt.id
     WHERE lt.id = ${treeId} AND ltm.user_id = ${user.id}
     LIMIT 1
-  `) as { id: string }[];
+  `) as { id: string; ownerId: string; anchorId: string | null }[];
   if (!tree) return { error: "You can only add members to a tree you belong to." };
 
   const relationshipTo = formData.get("relationshipTo") ?? formData.get("linePartner");
@@ -133,6 +133,10 @@ export async function addFamilyMember(
     }
   } else if (relationshipTo !== null && typeof relationshipTo !== "string") {
     return { error: "Choose a valid person for Relationship To." };
+  }
+  if (!referenceType && tree.ownerId && tree.anchorId !== tree.ownerId) {
+    referenceType = "member";
+    referenceId = tree.ownerId;
   }
 
   const now = new Date().toISOString();

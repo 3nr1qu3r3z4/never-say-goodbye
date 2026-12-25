@@ -6,6 +6,7 @@ import { loginAction } from "@/app/actions/auth";
 import PasswordInput from "@/app/password-input";
 import type { Language } from "@/lib/language";
 import { authMessages } from "@/lib/locales/auth";
+import { signupVerificationMessages } from "@/lib/locales/signup-verification";
 
 const inputClassName =
   "min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20";
@@ -99,6 +100,9 @@ export default function LoginForm({ language }: { language: Language }) {
             </Link>
             <Link href="/forgot-password" className="text-[color:var(--nsg-accent-light)] underline decoration-[color:var(--nsg-accent)]/40 underline-offset-4 hover:text-white">
               {messages.forgotPassword}
+            </Link>
+            <Link href="/verify-email" className="text-[color:var(--nsg-accent-light)] underline decoration-[color:var(--nsg-accent)]/40 underline-offset-4 hover:text-white">
+              {signupVerificationMessages[language].resend}
             </Link>
           </div>
 

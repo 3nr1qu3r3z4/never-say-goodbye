@@ -26,7 +26,7 @@ export default function ConfirmEmailForm({ language }: { language: Language }) {
       {token && <form action={action} className="mt-5 space-y-4">
         <input type="hidden" name="token" value={token} />
         {state.error && <p role="alert" className="text-rose-300">{state.error}</p>}
-        <button disabled={pending} className="min-h-12 rounded-full bg-[color:var(--nsg-accent)] px-6 font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">{pending ? m.confirming : m.confirm}</button>
+        <button type="submit" disabled={pending} className="min-h-12 rounded-full bg-[color:var(--nsg-accent)] px-6 font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">{pending ? m.confirming : m.confirm}</button>
       </form>}</>}
   </main>;
 }

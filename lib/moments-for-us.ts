@@ -3,6 +3,18 @@ import "server-only";
 import { getSql } from "@/lib/db";
 import type { HonoredMemory } from "@/lib/scrapbook-types";
 
+export async function getMutedMomentAuthors(viewerId: string) {
+  const sql = getSql();
+  return await sql`
+    SELECT u.id, COALESCE(NULLIF(BTRIM(u.display_name), ''), 'Moment Maker') AS name
+    FROM moments_for_us_mutes mute
+    JOIN users u ON u.id = mute.author_user_id
+    WHERE mute.viewer_user_id = ${viewerId}
+      AND (mute.expires_at IS NULL OR mute.expires_at > CURRENT_TIMESTAMP)
+    ORDER BY name, u.id
+  ` as { id: string; name: string }[];
+}
+
 export async function getHonoredMemoriesForUs(viewerId: string, id: string | null = null) {
   const sql = getSql();
   return await sql`
@@ -33,7 +45,9 @@ export async function getHonoredLifePhoto(viewerId: string, id: string) {
     LEFT JOIN family_placeholders p ON p.id = h.family_placeholder_id
     WHERE h.id = ${id}
       AND (h.contributor_user_id = ${viewerId} OR EXISTS (SELECT 1 FROM legacy_tree_members member
-        WHERE member.tree_id = p.legacy_tree_id AND member.user_id = ${viewerId}))
+        WHERE member.tree_id = p.legacy_tree_id AND member.user_id = ${viewerId}) OR EXISTS (
+          SELECT 1 FROM honored_life_grants g WHERE g.honored_life_id = h.id
+            AND g.recipient_user_id = ${viewerId} AND g.status = 'active'))
   ` as { photoData: string | null }[];
   return row?.photoData ?? null;
 }

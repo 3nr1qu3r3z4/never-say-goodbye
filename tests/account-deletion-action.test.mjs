@@ -20,6 +20,7 @@ function setup() {
   const sql = async (strings) => {
     if (strings.join("").includes("SELECT password_hash")) return [{ passwordHash: "hash" }];
     requests += 1;
+    if (failure === "review") throw Object.assign(new Error("Review required"), { code: "NSG01" });
     if (failure) throw new Error("Database unavailable");
     return [{ id: "request" }];
   };
@@ -95,4 +96,12 @@ test("deletion cannot be requested when the workflow is disabled", async () => {
   subject.env.ACCOUNT_DELETION_ENABLED = "false";
   assert.equal((await subject.action({}, subject.form())).status, "unavailable");
   assert.equal(subject.requests, 0);
+});
+
+test("deletion reports shared Honored Lives review without clearing the session", async () => {
+  const subject = setup();
+  subject.setFailure("review");
+  assert.equal((await subject.action({}, subject.form())).status, "requiresReview");
+  assert.equal(subject.cleared, false);
+  assert.equal(subject.scheduled.length, 0);
 });

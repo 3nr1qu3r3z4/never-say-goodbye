@@ -3,6 +3,22 @@
 Never Say Goodbye is a Moment Maker platform for preserving stories, moments,
 and family connections.
 
+Demo seeding requires `NODE_ENV=development`, `SEED_DEMO_DATA=1`, a development
+`DATABASE_URL`, and a unique `DEMO_SEED_PASSWORD` of 8 to 128 characters.
+Remote databases also require `DEMO_SEED_ALLOW_REMOTE=1`. Do not reuse a real
+account password or use this script against production. Existing demo accounts
+are not updated; rotate their passwords or remove them separately.
+
+## Sr. Moment Tech development guide
+
+Set `SR_MOMENT_TECH_ENABLED=true` in a local or isolated Preview environment
+to show the signed-in guide. It is disabled by default and is not rendered in
+Vercel Production. The initial Cannot Open Until guide uses locally matched
+questions and does not use an AI provider, read member content, or transmit
+questions. Video delivery guidance is shown only when the existing Cannot Open
+Until entitlement is enabled. A future AI integration requires a separate
+provider, privacy, and cost decision.
+
 ## Removing a Connected Life
 
 Apply `055_remove_connected_life.sql` before deploying this feature. Either
@@ -27,7 +43,8 @@ isolated Preview database before any separately approved Production rollout.
 
 ## Honored Lives management
 
-Apply migrations through `054_independent_honored_lives.sql` before deploying
+Apply migrations through `054_independent_honored_lives.sql` and the reviewed
+`085_honored_life_explicit_grants.sql` before deploying
 this version. The migration preserves existing memorial IDs and detaches
 memorial details automatically if their placeholder or tree is removed.
 Memorial identity and biographical details are owned by the memorial and do
@@ -37,9 +54,19 @@ Detached memorials remain in their creator's dashboard and can be edited.
 Reattaching a detached memorial to a tree is a future enhancement and is not
 required for the first release.
 Honored Lives lists records contributed by the signed-in user even if they no
-longer belong to the associated tree. Tree members can also view each record;
-only its contributor can edit it. A contributor who no longer belongs to the
-tree can still manage the memorial and its visibility, but cannot view or
+longer belong to the associated tree. Tree members can also view each record.
+The contributor can grant a named member view-only or memorial-content editing
+rights, and can revoke them while the contributor's account exists. These grants
+do not confer ownership, family notes, tree management, or permission to grant
+rights. A grant is never inferred from a relationship or tree membership.
+When the contributor is deleted, active grants and creator attribution survive
+and the memorial is detached from the tree; revoked grant records retain their
+status and original memorial identifier. Grant records retain the original
+grantor and recipient account identifiers and display-name snapshots after
+account deletion for this rights history. Tree entries created in another
+person's tree remain there without a creator account when their creator is
+deleted. A contributor who no longer belongs to the tree can still manage the
+memorial and its visibility, but cannot view or
 change its tree position, family notes, or other tree members. Tree notes are
 preserved when a placeholder is removed, but remain private unless the
 memorial contributor also created the placeholder. Older records with unknown
@@ -86,6 +113,33 @@ comma-separated list of approved sender account IDs for founder testing.
 `PERSONAL_MOMENT_SENDING_ENABLED=true` enables sending for all accounts; do not
 enable it until rollout is approved. Recipients can view delivered Moments
 without being on the sender allowlist, including if sending is later disabled.
+
+Migration `087_personal_moment_access_reconciliation` is a guarded, local
+forward repair for the reviewed obsolete access function. It requires 084,
+rejects remaining 084-eligible recipient-owned legacy records and unexpected
+function definitions or execution privileges, and installs the canonical 055
+function without replaying historical migrations. A marker alone is not proof
+that reconciliation succeeded. Before any separately approved deployment,
+recheck the target, migration identity, function metadata and legacy data;
+capture the definition and review recovery and locking. Do not automatically
+restore the obsolete function after a committed repair. The canonical 055
+function does not filter inactive senders; review its interaction with account
+deactivation and deletion before deployment, including newly supported media.
+
+Migration 084 converts eligible legacy records into retained deliveries; those
+deliveries are visible only when `ACCOUNT_REMOVAL_RETENTION_ENABLED=true`.
+Verify the rollout and recipient impact before applying 084 or 087; 087 does
+not enable the flag or grant ownership.
+
+Migration `088_time_capsule_validator_reconciliation` separately restores the
+reviewed 033 validator, guarding its source and execution properties, assignment
+triggers and 068 retention safeguards. It maps only unambiguous, unreleased
+legacy current-recipient assignments using the original 033 mapping. Released
+or self-owned legacy assignments, inconsistent retained deliveries and other
+incompatible records abort the entire migration for individual review; no
+triggers are disabled and no ownership or retention flags are changed. Its
+number and target inventory must be independently rechecked before any
+separately approved deployment. The marker alone does not prove correctness.
 
 **PRODUCTION VERIFIED**: As of November 29, 2026, Phase 1 is deployed with
 sending limited to the founder account. The founder accepted the Connected Lives
@@ -175,8 +229,10 @@ photos visible to members of their tree. Shared Moment audio plays through the
 existing authorized media endpoint. The page reads original records; no content
 or media is copied. Placeholder, research, administrative, and tree-management
 notes are not scrapbook memories. The page refreshes periodically while visible and on focus.
-Existing audience and profile settings still apply. Saved mute preferences are
-retained but are not applied in the scrapbook MVP. New Honored Lives record
+Existing audience and profile settings still apply. Members can hide a person's
+content from Moments for Us for one day, one week, one calendar month, or
+indefinitely, and can restore it from Muted people. Muting does not change
+relationships, ownership, or access outside the feed. New Honored Lives record
 their actual contributor; older entries with unknown contributors are labeled
 Honored Lives. Content management remains at the original source.
 
@@ -229,7 +285,7 @@ be reviewed before any restrictions are considered. Legacy `tier-2` and
 `tier-3` memberships require explicit review rather than an assumed mapping.
 Future Moment Maker creation and restoration use an owner-locked quota check;
 non-archived owned records, including claimed records, count toward the limit.
-New accounts start on Free and can purchase paid plans after signup.
+The current signup flow creates Legacy Forever accounts after email verification.
 Reminder notifications are not yet implemented.
 
 ### Membership enforcement alignment
@@ -254,8 +310,8 @@ plan; the existing audience choices remain available during beta.
 
 Status key: ✅ enforced and verified; ⚠️ staged and verified or access-restricted;
 ❌ missing.
-These statuses describe current behavior, not a future rollout. Paid plans are
-purchased after free signup, and the staged checks are not active by default.
+These statuses describe current behavior, not a future rollout. The staged
+checks are not active by default.
 
 | Feature | Free | Plus | Family | Forever |
 | --- | --- | --- | --- | --- |
@@ -294,15 +350,13 @@ Current enforcement status:
   previously published or restored content.
 - Theme selection follows plan access for standard accounts. Grandfathered,
   historical unreviewed, legacy tier, and theme-grandfathered accounts retain
-  their protected theme access. New public signups are recorded as
-  `not-grandfathered`; existing unreviewed accounts are not automatically
-  reviewed or mapped. Quota and audience enforcement still use their respective
+  their protected theme access. Verified signups currently receive Legacy
+  Forever and a grandfathered review. Quota and audience enforcement still use their respective
   flags. Cannot Open Until additionally requires its existing account allowlist.
 - Legacy Forever successor assignment requires a Lifetime ownership record.
   The founder-only manual workflow and atomic grant are staged behind
   `MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED=true`, disabled by default; see
-  **Founder Lifetime provisioning** below. Paid plans are purchased after free
-  signup through Stripe Checkout.
+  **Founder Lifetime provisioning** below.
 - Family-only sharing applies to Shared Moments, not directed Cannot Open Until
   deliveries. The existing recipient model and access to delivered content
   remain unchanged, including recipients without a family-tree relationship.
@@ -475,12 +529,11 @@ and must not be bypassed or treated as proof of purchase.
 
 ## Stripe payments
 
-Before enabling production payments, verify that the founder-approved beta
-accounts hold Legacy Forever and retain their grandfathered reviews and lifetime
-ownership. Confirm the `060_approved_beta_legacy_forever` marker and all ten
-approved accounts; do not infer the roster from account names or review status.
-The one-time grant is separate from billing schema migrations and must not be
-repeated as part of this rollout.
+Before enabling production payments, verify that every account covered by the
+founder's existing-account directive holds Legacy Forever, a grandfathered
+review, and lifetime ownership. Migration 082 performs a one-time reconciliation;
+verify its marker and the actual account state rather than relying on the older
+ten-account migration 060. Do not repeat the grant as part of a billing rollout.
 
 Apply `db/migrations/058_stripe_billing.sql` after migrations 001–057 and
 confirm `058_stripe_billing` appears in `schema_migrations`. The migration
@@ -666,7 +719,24 @@ theme-enforcement policy.
 ### Account deletion
 
 The Delete Account control is in the Danger Zone on Membership & Usage.
-Apply migrations 068 through 074 in order before deploying this version. Set
+Migrations 068 through 074 and 083 through 086 are required before deploying this version.
+Migration 085 retains explicit active memorial grants when the contributor is
+deleted. A tree entry left behind when a granted memorial is detached cannot be
+selected as a Cannot Open Until recipient.
+
+Migration 086 prevents deletion of a tree with other members, even when it has
+no Honored Lives. Before deleting their account, the owner can request an
+ownership transfer on Legacy Tree™ to a current member. Ownership changes
+immediately only if that member explicitly accepts; either party can cancel a
+pending request. The transfer records both authenticated confirmations and
+account identifiers. It does not transfer private Moments or Honored Life
+rights. When a deleted member is needed to preserve tree positioning, an
+anonymous tree placeholder retains those references without retaining their
+profile or becoming a Cannot Open Until recipient. Explicit memorial grants
+remain governed by migration 085. Future Moment Makers in a retained tree keep
+their identifiers and existing recipient bindings without assigning their
+original owner's private content or account privileges to the new tree owner.
+Set
 `ACCOUNT_REMOVAL_RETENTION_ENABLED=true` and `ACCOUNT_DELETION_ENABLED=true`
 only after the migrations are installed. Keep the retention flag enabled after
 the first deletion, including when disabling new deletion requests. Checkout
@@ -1208,12 +1278,82 @@ and rate limiting before public deployment. The `account_recovery_attempts`
 table stores keyed address hashes and timestamps; arrange periodic deletion of
 old entries according to the deployment's retention policy.
 
-Create an account at `/signup`, sign in at `/login`, and use the authenticated
-dashboard at `/dashboard`. Passwords are stored as scrypt hashes; sessions use
+New registrations at `/signup` require the emailed verification link and the
+password chosen during signup before activation. Links expire after 24 hours
+or at the end of the seven-day pending-registration window, whichever is
+earlier. A pending registrant can request another link at `/verify-email`;
+if many registrations share an address, the form may ask them to continue the
+search after the one-minute resend cooldown.
+Expired pending registrations are released immediately and removed by the
+hourly `/api/cron/pending-signups` job. Existing accounts retain access without
+being marked verified. Configure `RESEND_API_KEY`, `EMAIL_FROM` (or
+`RECOVERY_FROM_EMAIL`), `APP_URL`, and `CRON_SECRET` in each deployment before
+enabling this flow.
+
+Migration 078 is the historical signup-verification migration. Migration 079
+is restored from the previously applied admin release for historical
+continuity; do not replay its blanket account updates on an existing database.
+The previously reviewed, target-specific Preview repair can be generated with
+`node scripts/build-preview-schema-repair.mjs`. It verifies the hashes of its
+source migrations and emits the same guarded 081 transaction; it is not an
+ordinary migration and must not be run automatically. It refuses the wrong
+Neon project, branch, database, or incompatible schema, and requires explicit
+session opt-in. Independently verify the connection, backup, privileges,
+preconditions, feature flags, and rollout order before any separately
+authorized application. It installs the required 079-era admin schema without
+claiming that historical 079 ran. Apply 082 through 088 only after reviewing
+their guards and compatibility with the actual target; do not replay 079.
+For the same reviewed Preview baseline, `node scripts/build-preview-schema-repair.mjs --complete`
+generates the guarded 081 repair and migrations 082 through 088 as one
+transaction. It checks every source hash, retains the Preview identity guards,
+and rolls back the full chain on error. Do not separately reapply 082 through
+088 after the bundle. This is a local preparation tool, not authorization to
+change a remote database.
+Migration 082 reconciles existing accounts to the founder-directed Legacy
+Forever status once, preserves existing transfer records, and makes verified
+signup create a matching Lifetime ownership record. Migration 084 converts
+the previously supported written-only recipient-owned Personal Moment format
+to the existing retained-delivery format; retained access requires
+`ACCOUNT_REMOVAL_RETENTION_ENABLED=true`. Migration 029 already provides the
+legacy successor retention behavior proposed by provisional migration 065.
+The provisional 064 billing foundation is not part of this history: it disables
+the current Stripe webhook path and requires a separate, incomplete billing
+coordinator. Do not apply it to this application.
+Review each target's
+actual schema and migration history before any separately authorized
+application; these files have not been applied by this integration.
+
+### Controlled integration checklist
+
+1. Recheck the authoritative GitHub `main` and the integration commit, the
+   existing Vercel project's Preview database binding, and the intended Neon
+   project, branch, and database. Do not rely on secret names or migration
+   markers alone. Obtain approval before pushing or changing remote settings.
+2. Before an approved Preview repair, verify a recoverable backup, all bundle
+   preconditions, retained-delivery flag availability, and compatibility for
+   every consumer of the shared Preview database. Quiesce affected writes,
+   including signup and both self-service and admin deletion, until schema,
+   application, and flags are coordinated. A failed guard requires review,
+   not a bypass or historical migration replay.
+3. After separately authorized Preview application and deployment, verify
+   Forever membership, lifetime ownership and themes, signup, retained
+   recipient access, Honored Lives grants, and accepted tree transfers. Keep
+   retained access enabled where deliveries depend on it.
+4. Production requires its own current schema and data preflight, backup,
+   tested recovery plan, and explicit approval. Review 078 and 082–088 against
+   that database; do not replay 079 or assume Preview's repair applies.
+   Coordinate signup, account deletion, membership changes and workers during
+   the migration-to-deployment window: 078 temporarily installs the historical
+   free-signup function until 082 replaces it, and older deployments may not
+   enforce the new deletion safeguards. Do not merge or deploy until the
+   required approvals and rollout checks are complete.
+
+Sign in at `/login` and use the authenticated dashboard at `/dashboard`.
+Passwords are stored as scrypt hashes; sessions use
 opaque HTTP-only cookies and are persisted in PostgreSQL. Moments, drafts,
 Legacy Trees, Connected Lives, Future Moment Makers, and Legacy Frame interest
 are stored in PostgreSQL.
 
-Email verification, additional abuse/rate limiting, backups, and the
+Additional abuse/rate limiting, backups, and the
 platform's privacy and data-retention policies should be completed before
 public production launch.

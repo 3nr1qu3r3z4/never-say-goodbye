@@ -43,6 +43,53 @@ function loadAccessModule(db, file) {
   return exports;
 }
 
+test("legacy written-only recipient-owned deliveries retain attribution without author privileges", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    await db.exec(`
+      DELETE FROM schema_migrations WHERE version = '084_legacy_personal_deliveries';
+      ALTER TABLE personal_moment_recipients ADD COLUMN sender_display_name TEXT;
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      SELECT id, id || '@example.test', 'hash', id, 'Test', id, 'full-name', 'free', '2026', '2026'
+      FROM unnest(ARRAY['recipient', 'other']) id;
+      INSERT INTO moments (id, user_id, kind, title, story, audience, content_json, details_json, created_at, updated_at)
+      VALUES ('legacy', 'recipient', 'personal', 'Letter', 'Story', 'private', '["written"]', '{}', '2026', '2026'),
+        ('photo', 'recipient', 'personal', 'Photo', '', 'private', '["photo"]', '{"photoData":"data"}', '2026', '2026'),
+        ('no-sender', 'recipient', 'personal', 'Unknown', '', 'private', '["written"]', '{}', '2026', '2026');
+      INSERT INTO personal_moment_recipients (moment_id, recipient_user_id, relationship_kind, sender_display_name)
+      VALUES ('legacy', 'recipient', 'connection', 'Sender'),
+        ('photo', 'recipient', 'connection', 'Sender'), ('no-sender', 'recipient', 'connection', NULL);
+    `);
+    const migration = fs.readFileSync(path.join(root, "db", "migrations", "084_legacy_personal_deliveries.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+    assert.deepEqual((await db.query("SELECT id, user_id FROM moments ORDER BY id")).rows,
+      [{ id: "legacy", user_id: null }, { id: "no-sender", user_id: "recipient" }, { id: "photo", user_id: "recipient" }]);
+    const access = loadAccessModule(db, "personal-moments.ts");
+    const delivered = await access.getAccessiblePersonalMoment("recipient", "legacy");
+    assert.equal(delivered.authorName, "Sender");
+    assert.equal(delivered.isAuthor, false);
+    assert.equal(await access.getAccessiblePersonalMoment("other", "legacy"), null);
+  } finally {
+    await db.close();
+  }
+});
+
+test("legacy delivery reconciliation is safe when the old attribution column is absent", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    await db.exec("DELETE FROM schema_migrations WHERE version = '084_legacy_personal_deliveries'");
+    const migration = fs.readFileSync(path.join(root, "db", "migrations", "084_legacy_personal_deliveries.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM schema_migrations WHERE version = '084_legacy_personal_deliveries'")).rows[0].n, 1);
+  } finally {
+    await db.close();
+  }
+});
+
 for (const mode of ["bootstrap", "migration"]) test(`preservation retains delivered Moments and media after ${mode}`, async () => {
   const db = new PGlite();
   try {

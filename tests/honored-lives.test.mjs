@@ -168,7 +168,7 @@ test("Honored Life management exposes editing and tree visibility to the contrib
     birthDate: null, birthYear: null, deathYear: null, passingDate: null, memorialDate: null, notes: "",
     story: "Memory", photo: "data:image/png;base64,abc", linePartnerType: null, linePartnerId: null,
     showOnTree: true, createdAt: "2026-01-01", contributorName: "Contributor", canEdit: true,
-    canManagePosition: true, hasTreeEntry: true, canEditNotes: true };
+    canManagePosition: true, hasTreeEntry: true, canEditNotes: true, isContributor: true, canEditAsGrantee: false };
   const html = renderToStaticMarkup(React.createElement(Editor, { life, options: [], language: "en" }));
   for (const label of ["Relationship to", "Birth Year", "Passing Date", "Memorial Date", "Short Story", "Family Notes", "Adjust photo", "Show this person on the Legacy Tree", "Save changes"]) assert.ok(html.includes(label), label);
   const readOnly = renderToStaticMarkup(React.createElement(Editor, { life: { ...life, canEdit: false }, options: [], language: "en" }));
@@ -188,17 +188,17 @@ test("Honored Life detail localizes editing, read-only states and private metada
     birthDate: null, birthYear: null, deathYear: null, passingDate: null, memorialDate: null, notes: "",
     story: "Personal story", photo: "data:image/png;base64,abc", linePartnerType: null, linePartnerId: null,
     showOnTree: true, createdAt: "2026-01-01", contributorName: null, canEdit: true,
-    canManagePosition: true, hasTreeEntry: true, canEditNotes: true };
+    canManagePosition: true, hasTreeEntry: true, canEditNotes: true, isContributor: true, canEditAsGrantee: false };
   const html = renderToStaticMarkup(React.createElement(Editor, { life, options: [], language: "es" }));
   for (const value of ["Aunt Jane", "Personal story", "Relación con", "Año de nacimiento", "Fecha conmemorativa", "Notas familiares", "Ajustar foto", "Guardar cambios", "Compartido por Honored Lives™"]) assert.ok(html.includes(value), value);
   assert.match(html, /alt="Foto de Aunt Jane"/);
   const readOnly = renderToStaticMarkup(React.createElement(Editor, { life: { ...life, canEdit: false, canManagePosition: false, hasTreeEntry: false }, options: [], language: "es" }));
-  assert.match(readOnly, /Solo su colaborador puede hacer cambios/);
+  assert.match(readOnly, /es de solo lectura para ti/);
   assert.match(readOnly, /Tu homenaje permanece conservado/);
   assert.doesNotMatch(readOnly, /Guardar cambios/);
   const page = loadModule("app/honored-lives/[id]/page.tsx", {
     "react/jsx-runtime": jsxRuntime, "next/link": { default: () => null }, "next/navigation": {},
-    "@/lib/auth": {}, "@/lib/db": {}, "./honored-life-editor": { default: () => null },
+    "@/lib/auth": {}, "@/lib/db": {}, "./honored-life-editor": { default: () => null }, "./honored-life-grants": { default: () => null },
     "@/lib/request-language": { getRequestLanguage: async () => "es" },
     "@/lib/locales/honored-life-detail": detailLocale,
   });
@@ -259,6 +259,8 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
     "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
     "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/app/family-feed": { default: () => null },
+    "@/app/moments/moment-actions-menu": { default: ({ title }) => React.createElement("span", null, `Actions for ${title}`) },
+    "@/app/actions/moments-for-us": { unmuteMomentAuthor: async () => ({ success: true }) },
     "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {}),
     "@/lib/moments-for-us-sort": loadModule("lib/moments-for-us-sort.ts", {
       "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
@@ -267,7 +269,7 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
   const common = { source: "honored-life", treeId: "tree", story: "Memory", hasPhoto: true, photoRevision: "revision",
     createdAt: "2026-01-01", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null };
   const html = renderToStaticMarkup(React.createElement(Scrapbook, {
-    language: "en",
+    language: "en", mutedAuthors: [], viewerId: "viewer",
     moments: [
       { ...common, id: "known", title: "Known", authorId: "admin", authorName: "Contributor" },
       { ...common, id: "legacy", title: "Legacy", authorId: null, authorName: null },
@@ -279,7 +281,8 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
         createdAt: "2026-01-01", tags: "", dateTaken: null, photoUploadedAt: null, videoUploadedAt: null },
     ],
   }));
-  assert.doesNotMatch(html, /Actions for|Edit Moment|Delete Moment|Mute user|Muted users/);
+  assert.match(html, /Actions for Known/);
+  assert.doesNotMatch(html, /Actions for Legacy|Actions for Own memory|Edit Moment|Delete Moment/);
   assert.match(html, /By Contributor/);
   assert.match(html, /Honored Lives™/);
   assert.match(html, /href="\/honored-lives\/legacy"/);
@@ -292,7 +295,7 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
     assert.ok(html.includes(label), label);
   }
   const spanish = renderToStaticMarkup(React.createElement(Scrapbook, {
-    language: "es",
+    language: "es", mutedAuthors: [], viewerId: "viewer",
     moments: [
       { ...common, id: "known", title: "Family day", story: "My memory", authorId: "admin", authorName: "Contributor" },
       { ...common, id: "legacy", title: "Legacy", authorId: null, authorName: null },
@@ -307,7 +310,7 @@ test("scrapbook shows Honored Lives without inventing legacy contributors", () =
   for (const text of ["Moments for Us.", "Ordenar por", "Más recientes primero", "Family day", "My memory", "Por Contributor", "Honored Lives™", "Foto de Family day", "Volver arriba"]) {
     assert.ok(spanish.includes(text), text);
   }
-  assert.doesNotMatch(spanish, /Actions for|Mute user|Muted users/);
+  assert.doesNotMatch(spanish, /Actions for Legacy|Mute user|Muted users/);
   assert.match(spanish, /aria-label="Audio de A voice"/);
   assert.match(spanish, /aria-label="Video de Family film"/);
 });
@@ -318,9 +321,16 @@ test("scrapbook combines original sources and localizes sharing metadata", async
     "react/jsx-runtime": jsxRuntime,
     "next/navigation": { notFound: () => { throw new Error("not found"); } },
     "@/lib/auth": { requireUser: async () => ({ id: "viewer" }) },
-    "@/lib/moment-access": { getMomentsForUs: async () => [{ id: "shared", createdAt: "2026-02-01T00:00:00Z" }] },
+    "@/lib/moment-access": { getMomentsForUs: async () => [
+      { id: "shared", authorId: "visible", createdAt: "2026-02-01T00:00:00Z" },
+      { id: "hidden", authorId: "muted", createdAt: "2026-04-01T00:00:00Z" },
+    ] },
     "@/lib/moments-for-us": {
-      getHonoredMemoriesForUs: async () => [{ id: "honored", source: "honored-life", createdAt: "2026-03-01T00:00:00Z" }],
+      getHonoredMemoriesForUs: async () => [
+        { id: "honored", source: "honored-life", authorId: null, createdAt: "2026-03-01T00:00:00Z" },
+        { id: "hidden-honored", source: "honored-life", authorId: "muted", createdAt: "2026-05-01T00:00:00Z" },
+      ],
+      getMutedMomentAuthors: async () => [{ id: "muted", name: "Person" }],
     },
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => enabled },
     "@/lib/request-language": { getRequestLanguage: async () => "es" },
@@ -331,12 +341,46 @@ test("scrapbook combines original sources and localizes sharing metadata", async
   assert.deepEqual(Array.from(element.props.moments, (item) => `${item.source}:${item.id}`), [
     "honored-life:honored", "moment:shared",
   ]);
+  assert.equal(element.props.mutedAuthors[0].name, "Person");
+  assert.equal(element.props.viewerId, "viewer");
   const metadata = await pageModule.generateMetadata();
   assert.match(metadata.description, /recuerdos compartidos/);
   assert.equal(metadata.openGraph.description, metadata.description);
   assert.equal(metadata.twitter.description, metadata.description);
   enabled = false;
   await assert.rejects(pageModule.default(), /not found/);
+});
+
+test("scrapbook lets a viewer restore muted content without changing relationships", async () => {
+  const calls = [];
+  let refreshed = 0;
+  const jsx = (type, props) => ({ type, props });
+  const Scrapbook = loadModule("app/moments-for-us/scrapbook.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    react: { useState: (initial) => [initial, () => {}], useEffect: () => {} },
+    "next/image": { default: () => null },
+    "next/link": { default: () => null },
+    "next/navigation": { useRouter: () => ({ refresh: () => { refreshed++; } }) },
+    "@/app/family-feed": { default: () => null },
+    "@/app/moments/moment-actions-menu": { default: () => null },
+    "@/app/actions/moments-for-us": { unmuteMomentAuthor: async (id) => { calls.push(id); return { success: true }; } },
+    "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {}),
+    "@/lib/moments-for-us-sort": { sortMomentsForUs: (moments) => moments },
+  }).default;
+  const tree = Scrapbook({ moments: [], mutedAuthors: [{ id: "author", name: "Family" }], viewerId: "viewer", language: "en" });
+  function find(node, predicate) {
+    if (!node || typeof node !== "object") return undefined;
+    if (predicate(node)) return node;
+    for (const child of [node.props?.children].flat(Infinity)) {
+      const match = find(child, predicate);
+      if (match) return match;
+    }
+  }
+  assert.ok(find(tree, (node) => node.props?.children === "Muting only hides their content here. Your relationships stay the same."));
+  find(tree, (node) => node.type === "button" && node.props.children === "Show content again").props.onClick();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, ["author"]);
+  assert.equal(refreshed, 1);
 });
 
 test("scrapbook keeps Family Feed and scroll-to-top controls available for long timelines", () => {
@@ -350,6 +394,8 @@ test("scrapbook keeps Family Feed and scroll-to-top controls available for long 
     "next/link": { default: () => null },
     "next/navigation": { useRouter: () => ({ refresh() {} }) },
     "@/app/family-feed": { default: FamilyFeed },
+    "@/app/moments/moment-actions-menu": { default: () => null },
+    "@/app/actions/moments-for-us": { unmuteMomentAuthor: async () => ({ success: true }) },
     "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {}),
     "@/lib/moments-for-us-sort": { sortMomentsForUs: (moments) => moments },
   }, {
@@ -361,7 +407,7 @@ test("scrapbook keeps Family Feed and scroll-to-top controls available for long 
       scrollTo: (options) => calls.push(options),
     },
   }).default;
-  const content = Scrapbook({ moments: [], language: "en" }).props.children;
+  const content = Scrapbook({ moments: [], mutedAuthors: [], viewerId: "viewer", language: "en" }).props.children;
   const nav = content.props.children.find((child) => child?.type === "nav");
   assert.match(nav.props.className, /\bfixed\b/);
   const [feed, button] = nav.props.children;
@@ -546,6 +592,7 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "next/navigation": { notFound: () => { throw new Error("not found"); } },
       "@/lib/auth": auth, "@/lib/db": dependencies["@/lib/db"],
       "./honored-life-editor": { default: ({ life }) => React.createElement("p", null, life.canEdit ? "editable" : "read-only") },
+      "./honored-life-grants": { default: () => null },
       "@/lib/request-language": { getRequestLanguage: async () => "en" },
       "@/lib/locales/honored-life-detail": detailLocale,
     }).default;
@@ -566,9 +613,12 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "@/lib/request-language": { getGuestLanguage: async () => "en" },
       "@/lib/db": dependencies["@/lib/db"],
       "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
+      "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts"),
+      "@/lib/locales/tree-transfer": loadModule("lib/locales/tree-transfer.ts", {}),
       "./family-member-form": { default: () => null },
       "./family-date-link": { default: () => null },
       "./tree-milestones-panel": { default: () => null },
+      "./tree-transfer": { default: () => null },
       "./print-tree-button": { default: () => null },
     }).default;
     async function renderTree() {
@@ -813,11 +863,12 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
     `);
     await db.exec("DELETE FROM users WHERE id = 'placeholder-owner'");
     const afterPlaceholderOwner = (await db.query("SELECT family_placeholder_id, name, short_story FROM honored_lives WHERE id = 'owner-entry'")).rows[0];
-    assert.equal(afterPlaceholderOwner.family_placeholder_id, null);
+    assert.equal(afterPlaceholderOwner.family_placeholder_id, "owner-entry");
     assert.equal(afterPlaceholderOwner.name, "Survives either owner");
     assert.equal(afterPlaceholderOwner.short_story, "Still theirs");
     await db.exec("DELETE FROM users WHERE id = 'tree-owner'");
-    assert.equal((await db.query("SELECT name FROM honored_lives WHERE id = 'owner-entry'")).rows[0].name, "Survives either owner");
+    assert.deepEqual((await db.query("SELECT name, family_placeholder_id FROM honored_lives WHERE id = 'owner-entry'")).rows[0],
+      { name: "Survives either owner", family_placeholder_id: null });
     await db.exec("DELETE FROM legacy_tree_members WHERE tree_id = 'tree' AND user_id = 'member'");
     assert.equal((await scrapbook.getHonoredMemoriesForUs("member")).length, 0);
     assert.equal(await scrapbook.getHonoredLifePhoto("member", "existing"), null);

@@ -156,10 +156,11 @@ export async function getFamilyPlaceholders() {
     JOIN legacy_tree_members AS ltm ON ltm.tree_id = fp.legacy_tree_id
     JOIN legacy_trees tree ON tree.id = fp.legacy_tree_id
     JOIN users owner ON owner.id = tree.owner_user_id
-    JOIN users creator ON creator.id = fp.created_by_user_id
+    LEFT JOIN users creator ON creator.id = fp.created_by_user_id
     WHERE ltm.user_id = ${user.id}
       AND owner.account_status <> 'inactive'
-      AND creator.account_status <> 'inactive'
+      AND (fp.created_by_user_id IS NULL OR creator.account_status <> 'inactive')
+      AND NOT fp.anonymized_tree_member
     ORDER BY fp.name
   `) as { id: string; name: string; relationship: string }[];
 }
@@ -176,9 +177,9 @@ export async function getTimeCapsuleRecipients() {
         AND u.account_status <> 'inactive'
       ORDER BY name, u.id`,
     sql`SELECT DISTINCT f.id, f.name, f.relationship FROM future_moment_makers f
-      JOIN users owner ON owner.id = f.owner_user_id
+      LEFT JOIN users owner ON owner.id = f.owner_user_id
       WHERE f.archived_at IS NULL AND f.status <> 'archived' AND
-        owner.account_status <> 'inactive' AND
+        (f.owner_user_id IS NULL OR owner.account_status <> 'inactive') AND
         (f.owner_user_id = ${user.id} OR EXISTS (
           SELECT 1 FROM legacy_tree_members t WHERE t.tree_id = f.legacy_tree_id AND t.user_id = ${user.id}))
       ORDER BY f.name, f.id`,
@@ -186,10 +187,10 @@ export async function getTimeCapsuleRecipients() {
       JOIN legacy_tree_members t ON t.tree_id = f.legacy_tree_id
       JOIN legacy_trees tree ON tree.id = f.legacy_tree_id
       JOIN users owner ON owner.id = tree.owner_user_id
-      JOIN users creator ON creator.id = f.created_by_user_id
+      LEFT JOIN users creator ON creator.id = f.created_by_user_id
       WHERE t.user_id = ${user.id} AND owner.account_status <> 'inactive'
-        AND creator.account_status <> 'inactive'
-        AND f.death_year IS NULL AND NOT EXISTS (
+        AND (f.created_by_user_id IS NULL OR creator.account_status <> 'inactive')
+        AND f.death_year IS NULL AND NOT f.detached_honored_life AND NOT f.anonymized_tree_member AND NOT EXISTS (
         SELECT 1 FROM honored_lives h WHERE h.family_placeholder_id = f.id)
       ORDER BY f.name, f.id`,
   ]);

@@ -4,7 +4,8 @@ export const spanishGuides = [
     questions: [
       { question: "¿Cómo creo una cuenta?", steps: [
         "Elige Crea tu legado, introduce los datos de tu cuenta y elige un nombre de perfil.",
-        "Elige la visibilidad de tu perfil, selecciona Free Legacy, acepta los acuerdos requeridos y crea tu cuenta.",
+        "Elige la visibilidad de tu perfil, selecciona Free Legacy, acepta los acuerdos requeridos y envía tu registro.",
+        "Abre el correo de verificación y confirma el enlace con la contraseña que elegiste al registrarte antes de iniciar sesión. Puedes solicitar otro enlace si lo necesitas.",
       ] },
       { question: "¿Cómo completo mi perfil y elijo su visibilidad?", steps: [
         "Desde My Legacy, abre Mi perfil y elige Ver perfil. Actualiza tus datos en Mi perfil y elige Guardar perfil.",

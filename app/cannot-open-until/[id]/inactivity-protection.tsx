@@ -33,7 +33,7 @@ export default function InactivityProtection({ momentId, email, language, enable
     {enabled && !released && <form action={action} className="mt-4">
       <input type="hidden" name="momentId" value={momentId} />
       <input type="hidden" name="duration" value="off" />
-      <button disabled={pending} className="rounded-full border border-[color:var(--nsg-accent)]/50 px-5 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] disabled:opacity-50">{text.disable}</button>
+      <button type="submit" disabled={pending} className="rounded-full border border-[color:var(--nsg-accent)]/50 px-5 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] disabled:opacity-50">{text.disable}</button>
     </form>}
     {state.error && <p role="alert" className="mt-3 text-sm text-red-300">{state.error}</p>}
     {state.success && <p role="status" className="mt-3 text-sm text-slate-300">{text.saved}</p>}
@@ -50,7 +50,7 @@ export default function InactivityProtection({ momentId, email, language, enable
         <input type="hidden" name="momentId" value={momentId} />
         <input type="hidden" name="duration" value={selected} />
         <button type="button" onClick={() => dialog.current?.close()} className="rounded-full border border-white/30 px-5 py-3 text-sm">{text.cancel}</button>
-        <button disabled={pending || !selected} className="rounded-full bg-[color:var(--nsg-accent)] px-5 py-3 text-sm font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">{text.enable}</button>
+        <button type="submit" disabled={pending || !selected} className="rounded-full bg-[color:var(--nsg-accent)] px-5 py-3 text-sm font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">{text.enable}</button>
       </form>
     </dialog>
   </section>;

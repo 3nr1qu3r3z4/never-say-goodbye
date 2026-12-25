@@ -43,7 +43,10 @@ export default async function HonoredLivesPage() {
       LEFT JOIN family_placeholders p ON p.id = h.family_placeholder_id
       LEFT JOIN legacy_trees t ON t.id = p.legacy_tree_id
       LEFT JOIN legacy_tree_members member ON member.tree_id = t.id AND member.user_id = ${user.id}
-      WHERE h.contributor_user_id = ${user.id}
+      WHERE h.contributor_user_id = ${user.id} OR EXISTS (
+        SELECT 1 FROM honored_life_grants g WHERE g.honored_life_id = h.id
+          AND g.recipient_user_id = ${user.id} AND g.status = 'active'
+      )
       ORDER BY h.name, h.id
     `,
   ]);

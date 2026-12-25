@@ -3352,3 +3352,766 @@ END;
 $$;
 
 COMMIT;
+
+BEGIN;
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS pending_signups (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  username TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  details JSONB NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  token_expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (clock_timestamp() + INTERVAL '7 days')
+);
+CREATE INDEX IF NOT EXISTS pending_signups_email_idx ON pending_signups (email, created_at DESC);
+CREATE INDEX IF NOT EXISTS pending_signups_expiry_idx ON pending_signups (expires_at);
+
+CREATE TABLE IF NOT EXISTS signup_verification_limits (
+  key_hash TEXT PRIMARY KEY,
+  window_started_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  last_attempt_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  attempt_count INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE OR REPLACE FUNCTION activate_pending_signup(p_token_hash TEXT, p_password_hash TEXT, p_tree_id TEXT)
+RETURNS TABLE(user_id TEXT, user_email TEXT) LANGUAGE plpgsql AS $$
+DECLARE pending pending_signups%ROWTYPE; verified_at TIMESTAMPTZ; created_text TEXT;
+BEGIN
+  SELECT * INTO pending FROM pending_signups
+    WHERE token_hash = p_token_hash AND password_hash = p_password_hash FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  verified_at := clock_timestamp();
+  IF pending.token_expires_at <= verified_at OR pending.expires_at <= verified_at THEN RETURN; END IF;
+  created_text := to_char(verified_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+
+  INSERT INTO users (
+    id, email, username, password_hash, first_name, middle_name, last_name,
+    display_name, display_style, membership, discoverability, featured,
+    birth_date, share_birthday, preferred_language, email_verified_at, created_at, updated_at
+  ) VALUES (
+    pending.id, pending.email, pending.username, pending.password_hash,
+    pending.details->>'firstName', NULLIF(pending.details->>'middleName', ''),
+    pending.details->>'lastName', pending.details->>'displayName',
+    pending.details->>'displayStyle', 'legacy-forever', pending.details->>'discoverability',
+    (pending.details->>'featured')::boolean, NULLIF(pending.details->>'birthDate', '')::date,
+    COALESCE(NULLIF(pending.details->>'birthDate', '') IS NOT NULL, FALSE),
+    pending.details->>'preferredLanguage', verified_at, created_text, created_text
+  );
+  INSERT INTO beta_access_reviews (user_id, status) VALUES (pending.id, 'grandfathered');
+  INSERT INTO lifetime_memberships (current_owner_user_id) VALUES (pending.id);
+  INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+    VALUES (p_tree_id, pending.id, pending.details->>'treeName', created_text, created_text);
+  INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at)
+    VALUES (p_tree_id, pending.id, 'owner', created_text);
+  DELETE FROM pending_signups WHERE id = pending.id;
+  RETURN QUERY SELECT pending.id, pending.email;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION confirm_account_email_change(p_user TEXT, p_token_hash TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql AS $$
+DECLARE account_row users%ROWTYPE; request_row account_email_change_requests%ROWTYPE;
+BEGIN
+  SELECT * INTO account_row FROM users WHERE id = p_user FOR UPDATE;
+  IF NOT FOUND THEN RETURN FALSE; END IF;
+  SELECT * INTO request_row FROM account_email_change_requests
+    WHERE user_id = p_user AND token_hash = p_token_hash AND expires_at > clock_timestamp() FOR UPDATE;
+  IF NOT FOUND OR account_row.account_status <> 'active' OR account_row.email IS DISTINCT FROM request_row.old_email
+      OR account_row.password_hash IS DISTINCT FROM request_row.password_hash THEN RETURN FALSE; END IF;
+  UPDATE users SET email = request_row.new_email, email_verified_at = clock_timestamp(),
+    updated_at = clock_timestamp() WHERE id = p_user;
+  DELETE FROM account_email_change_requests WHERE user_id = p_user;
+  DELETE FROM password_reset_tokens WHERE user_id = p_user;
+  DELETE FROM sessions WHERE user_id = p_user;
+  RETURN TRUE;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('078_signup_email_verification')
+ON CONFLICT (version) DO NOTHING;
+
+COMMIT;
+
+INSERT INTO schema_migrations (version) VALUES ('079_admin_users_and_forever_reconciliation')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version) VALUES ('082_verified_signup_forever')
+ON CONFLICT (version) DO NOTHING;
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION prepare_account_deletion_cleanup(p_request UUID)
+RETURNS INTEGER LANGUAGE plpgsql AS $$
+DECLARE
+  request account_deletion_requests%ROWTYPE;
+  job_count INTEGER;
+BEGIN
+  SELECT * INTO request FROM account_deletion_requests WHERE id = p_request FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Account deletion request not found'; END IF;
+  IF request.local_cleanup_at IS NOT NULL THEN
+    SELECT count(*) INTO job_count FROM account_deletion_media_jobs WHERE request_id = p_request;
+    RETURN job_count;
+  END IF;
+  PERFORM 1 FROM users WHERE id = request.user_id AND account_status = 'inactive' FOR UPDATE;
+  IF NOT FOUND OR request.preservation_completed_at IS NULL
+    OR EXISTS (SELECT 1 FROM sessions WHERE user_id = request.user_id) THEN
+    RAISE EXCEPTION 'Account deletion cleanup prerequisites are unavailable';
+  END IF;
+  LOCK TABLE honored_lives, family_placeholders, legacy_trees, legacy_tree_members
+    IN SHARE ROW EXCLUSIVE MODE;
+  IF EXISTS (
+    SELECT 1
+    FROM honored_lives h
+    JOIN family_placeholders p ON p.id = h.family_placeholder_id
+    JOIN legacy_trees t ON t.id = p.legacy_tree_id
+    WHERE (h.contributor_user_id = request.user_id OR p.created_by_user_id = request.user_id
+      OR t.owner_user_id = request.user_id)
+      AND (t.owner_user_id <> request.user_id OR EXISTS (
+        SELECT 1 FROM legacy_tree_members m
+        WHERE m.tree_id = t.id AND m.user_id <> request.user_id
+      ))
+  ) THEN
+    RAISE EXCEPTION 'Account deletion requires review of shared Honored Lives' USING ERRCODE = 'NSG01';
+  END IF;
+
+  PERFORM set_config('nsg.account_deletion_user', request.user_id, TRUE);
+
+  INSERT INTO account_deletion_media_jobs (request_id, media_kind, media_id, pathname, state)
+  WITH media AS (
+    SELECT 'audio'::TEXT AS kind, id, user_id, moment_id, pathname FROM moment_audio
+    UNION ALL
+    SELECT 'video'::TEXT, id, user_id, moment_id, pathname FROM moment_videos
+  ), candidates AS (
+    SELECT * FROM media x WHERE
+      account_deletion_owns_moment(request.user_id, x.moment_id)
+      OR x.user_id = request.user_id
+  )
+  SELECT request.id, c.kind, c.id, c.pathname, CASE WHEN EXISTS (
+    SELECT 1 FROM media other WHERE other.pathname = c.pathname
+      AND (other.kind, other.id) <> (c.kind, c.id)
+      AND NOT account_deletion_owns_moment(request.user_id, other.moment_id)
+      AND other.user_id IS DISTINCT FROM request.user_id
+  ) THEN 'shared_reference' ELSE 'pending' END
+  FROM candidates c;
+  GET DIAGNOSTICS job_count = ROW_COUNT;
+
+  INSERT INTO account_deletion_upload_tombstones (pathname)
+  SELECT pathname FROM moment_audio WHERE state = 'pending'
+    AND (user_id = request.user_id OR account_deletion_owns_moment(request.user_id, moment_id))
+  UNION
+  SELECT pathname FROM moment_videos WHERE state = 'pending'
+    AND (user_id = request.user_id OR account_deletion_owns_moment(request.user_id, moment_id))
+  ON CONFLICT (pathname) DO NOTHING;
+
+  DELETE FROM cannot_open_until_settings s
+    WHERE account_deletion_owns_moment(request.user_id, s.moment_id);
+  DELETE FROM moment_audio a USING account_deletion_media_jobs j
+    WHERE j.request_id = request.id AND j.media_kind = 'audio' AND j.media_id = a.id;
+  DELETE FROM moment_videos v USING account_deletion_media_jobs j
+    WHERE j.request_id = request.id AND j.media_kind = 'video' AND j.media_id = v.id;
+  UPDATE moment_audio SET user_id = NULL WHERE user_id = request.user_id;
+  UPDATE moment_videos SET user_id = NULL WHERE user_id = request.user_id;
+  DELETE FROM moments m WHERE account_deletion_owns_moment(request.user_id, m.id);
+  DELETE FROM connected_lives_invitations
+    WHERE inviter_user_id = request.user_id OR recipient_user_id = request.user_id;
+  DELETE FROM connected_lives
+    WHERE owner_user_id = request.user_id OR connected_user_id = request.user_id
+      OR relationship_subject_user_id = request.user_id;
+  DELETE FROM honored_lives WHERE contributor_user_id = request.user_id;
+  DELETE FROM family_calendar_events WHERE creator_user_id = request.user_id;
+  DELETE FROM legacy_trees WHERE owner_user_id = request.user_id;
+  DELETE FROM legacy_tree_members WHERE user_id = request.user_id;
+  DELETE FROM drafts WHERE user_id = request.user_id;
+  DELETE FROM notifications WHERE recipient_user_id = request.user_id OR actor_user_id = request.user_id;
+  DELETE FROM password_reset_tokens WHERE user_id = request.user_id;
+  DELETE FROM account_email_change_requests WHERE user_id = request.user_id;
+  UPDATE users SET email = 'deleted+' || request.id::TEXT || '@example.invalid',
+    username = 'deleted_' || replace(request.id::TEXT, '-', ''),
+    password_hash = 'disabled:' || request.id::TEXT,
+    first_name = 'Deleted', middle_name = NULL, last_name = 'Account', display_name = 'Deleted Account',
+    profile_photo_data = NULL, bio = '', descriptor_one = '', descriptor_two = '', descriptor_three = '',
+    birthplace = NULL, location = NULL, personal_motto = NULL, birth_date = NULL, birth_year = NULL,
+    memorial_date = NULL, share_birthday = FALSE, share_birthday_year = FALSE,
+    share_anniversary = FALSE, share_memorial_date = FALSE, share_relationship_milestones = FALSE,
+    public_profile_photo = FALSE, public_profile_bio = FALSE, public_birthplace = FALSE,
+    public_location = FALSE, public_shared_moments = FALSE, public_connected_lives = FALSE,
+    public_legacy_tree = FALSE, public_future_moment_makers = FALSE, public_personal_moments = FALSE
+  WHERE id = request.user_id;
+
+  UPDATE account_deletion_requests SET local_cleanup_at = clock_timestamp() WHERE id = request.id;
+  RETURN job_count;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION request_admin_account_deletion(p_user TEXT)
+RETURNS UUID LANGUAGE plpgsql AS $$
+DECLARE
+  request_id UUID;
+BEGIN
+  PERFORM 1 FROM users WHERE id = p_user FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Account is unavailable'; END IF;
+  SELECT id INTO request_id FROM account_deletion_requests WHERE user_id = p_user;
+  IF FOUND THEN RETURN request_id; END IF;
+
+  INSERT INTO account_deletion_requests (user_id) VALUES (p_user) RETURNING id INTO request_id;
+  PERFORM set_config('nsg.account_deletion_user', p_user, TRUE);
+  UPDATE users SET account_status = 'inactive', discoverability = 'private', featured = FALSE
+    WHERE id = p_user;
+  DELETE FROM sessions WHERE user_id = p_user;
+  PERFORM preserve_account_deletion_deliveries(request_id);
+  PERFORM prepare_account_deletion_cleanup(request_id);
+  RETURN request_id;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('083_account_deletion_honored_guard')
+ON CONFLICT (version) DO NOTHING;
+
+COMMIT;
+
+INSERT INTO schema_migrations (version) VALUES ('084_legacy_personal_deliveries')
+ON CONFLICT (version) DO NOTHING;
+
+BEGIN;
+
+ALTER TABLE honored_lives ADD COLUMN IF NOT EXISTS contributor_display_name_snapshot TEXT;
+ALTER TABLE family_placeholders ADD COLUMN IF NOT EXISTS detached_honored_life BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE family_placeholders ALTER COLUMN created_by_user_id DROP NOT NULL;
+DO $$
+DECLARE
+  creator_column SMALLINT;
+  constraint_name TEXT;
+BEGIN
+  SELECT attnum INTO STRICT creator_column FROM pg_attribute
+    WHERE attrelid = 'family_placeholders'::regclass AND attname = 'created_by_user_id' AND NOT attisdropped;
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conrelid = 'family_placeholders'::regclass AND contype = 'f'
+      AND conkey @> ARRAY[creator_column] AND (confrelid <> 'users'::regclass OR cardinality(conkey) <> 1)
+  ) THEN
+    RAISE EXCEPTION 'Unexpected family placeholder creator foreign key';
+  END IF;
+  FOR constraint_name IN
+    SELECT conname FROM pg_constraint WHERE conrelid = 'family_placeholders'::regclass AND contype = 'f'
+      AND confrelid = 'users'::regclass AND conkey = ARRAY[creator_column]
+  LOOP
+    EXECUTE format('ALTER TABLE family_placeholders DROP CONSTRAINT %I', constraint_name);
+  END LOOP;
+END;
+$$;
+ALTER TABLE family_placeholders ADD CONSTRAINT family_placeholders_created_by_user_id_fkey
+  FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL;
+
+CREATE OR REPLACE FUNCTION preserve_honored_life_before_placeholder_delete()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM honored_lives WHERE family_placeholder_id = OLD.id)
+    AND EXISTS (SELECT 1 FROM legacy_trees WHERE id = OLD.legacy_tree_id)
+    AND (OLD.created_by_user_id IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = OLD.created_by_user_id))
+    AND EXISTS (
+    SELECT 1 FROM legacy_tree_members WHERE tree_id = OLD.legacy_tree_id AND line_partner_type = 'placeholder' AND line_partner_id = OLD.id
+    UNION ALL
+    SELECT 1 FROM family_placeholders WHERE legacy_tree_id = OLD.legacy_tree_id AND id <> OLD.id AND line_partner_type = 'placeholder' AND line_partner_id = OLD.id
+    UNION ALL
+    SELECT 1 FROM future_moment_makers WHERE legacy_tree_id = OLD.legacy_tree_id AND line_partner_type = 'placeholder' AND line_partner_id = OLD.id
+  ) THEN
+    RAISE EXCEPTION 'Cannot remove a tree entry while others are positioned relative to it';
+  END IF;
+  UPDATE honored_lives SET
+    name = COALESCE(name, OLD.name), relationship = COALESCE(relationship, OLD.relationship),
+    birth_date = CASE WHEN name IS NULL THEN OLD.birth_date ELSE birth_date END,
+    birth_year = CASE WHEN name IS NULL THEN OLD.birth_year ELSE birth_year END,
+    death_year = CASE WHEN name IS NULL THEN OLD.death_year ELSE death_year END,
+    memorial_date = CASE WHEN name IS NULL THEN OLD.memorial_date ELSE memorial_date END,
+    detached_notes = OLD.notes, detached_notes_visible = COALESCE(contributor_user_id = OLD.created_by_user_id, FALSE),
+    show_on_tree = FALSE
+  WHERE family_placeholder_id = OLD.id;
+  RETURN OLD;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION prevent_detached_honored_life_recipient()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+  unavailable BOOLEAN;
+BEGIN
+  IF NEW.recipient_kind = 'placeholder' AND NEW.status = 'active' THEN
+    SELECT detached_honored_life INTO unavailable FROM family_placeholders
+      WHERE id = NEW.placeholder_recipient_id FOR SHARE;
+    IF unavailable THEN RAISE EXCEPTION 'Recipient is unavailable'; END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS prevent_detached_honored_life_recipient ON cannot_open_until_settings;
+CREATE TRIGGER prevent_detached_honored_life_recipient
+  BEFORE INSERT OR UPDATE OF recipient_kind, placeholder_recipient_id, status ON cannot_open_until_settings
+  FOR EACH ROW EXECUTE FUNCTION prevent_detached_honored_life_recipient();
+
+CREATE TABLE IF NOT EXISTS honored_life_grants (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  honored_life_id TEXT NOT NULL,
+  live_honored_life_id TEXT REFERENCES honored_lives(id) ON DELETE SET NULL,
+  grantor_account_id TEXT NOT NULL,
+  recipient_account_id TEXT NOT NULL,
+  grantor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  recipient_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  grantor_display_name TEXT NOT NULL,
+  recipient_display_name TEXT NOT NULL,
+  permission TEXT NOT NULL CHECK (permission IN ('view', 'edit_content')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
+  granted_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  revoked_at TIMESTAMPTZ,
+  CHECK ((status = 'revoked') = (revoked_at IS NOT NULL)),
+  CHECK (live_honored_life_id IS NULL OR live_honored_life_id = honored_life_id),
+  CHECK (grantor_user_id IS NULL OR grantor_user_id = grantor_account_id),
+  CHECK (recipient_user_id IS NULL OR recipient_user_id = recipient_account_id),
+  CHECK (status <> 'active' OR live_honored_life_id IS NOT NULL)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS honored_life_grants_active_recipient_idx
+  ON honored_life_grants (honored_life_id, recipient_user_id)
+  WHERE status = 'active' AND recipient_user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS honored_life_grants_recipient_idx ON honored_life_grants (recipient_user_id)
+  WHERE status = 'active';
+
+CREATE OR REPLACE FUNCTION grant_honored_life_access(p_life TEXT, p_grantor TEXT, p_username TEXT, p_permission TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql AS $$
+DECLARE
+  recipient TEXT;
+  grantor_name TEXT;
+  recipient_name TEXT;
+  existing_permission TEXT;
+BEGIN
+  IF p_permission NOT IN ('view', 'edit_content') THEN
+    RAISE EXCEPTION 'Unsupported Honored Life permission';
+  END IF;
+  SELECT id INTO recipient FROM users
+    WHERE lower(username) = lower(p_username) AND account_status = 'active';
+  IF recipient IS NULL OR recipient = p_grantor THEN RETURN FALSE; END IF;
+
+  PERFORM 1 FROM users WHERE id IN (p_grantor, recipient) ORDER BY id FOR SHARE;
+  SELECT display_name INTO grantor_name FROM users WHERE id = p_grantor AND account_status = 'active';
+  SELECT display_name INTO recipient_name FROM users WHERE id = recipient AND account_status = 'active';
+  IF grantor_name IS NULL OR recipient_name IS NULL OR EXISTS (
+    SELECT 1 FROM account_deletion_requests WHERE user_id IN (p_grantor, recipient)
+  ) THEN RETURN FALSE; END IF;
+  PERFORM 1 FROM honored_lives WHERE id = p_life AND contributor_user_id = p_grantor FOR UPDATE;
+  IF NOT FOUND THEN RETURN FALSE; END IF;
+
+  SELECT permission INTO existing_permission FROM honored_life_grants
+    WHERE honored_life_id = p_life AND recipient_user_id = recipient AND status = 'active'
+    FOR UPDATE;
+  IF existing_permission = p_permission THEN RETURN TRUE; END IF;
+  UPDATE honored_life_grants SET status = 'revoked', revoked_at = clock_timestamp()
+    WHERE honored_life_id = p_life AND recipient_user_id = recipient AND status = 'active';
+  INSERT INTO honored_life_grants
+    (honored_life_id, live_honored_life_id, grantor_account_id, recipient_account_id,
+      grantor_user_id, recipient_user_id, grantor_display_name, recipient_display_name, permission)
+    VALUES (p_life, p_life, p_grantor, recipient, p_grantor, recipient, grantor_name, recipient_name, p_permission);
+  RETURN TRUE;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION revoke_honored_life_access(p_grant UUID, p_grantor TEXT, p_life TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql AS $$
+DECLARE
+  life_id TEXT;
+BEGIN
+  PERFORM 1 FROM users WHERE id = p_grantor AND account_status = 'active' FOR SHARE;
+  IF NOT FOUND OR EXISTS (SELECT 1 FROM account_deletion_requests WHERE user_id = p_grantor) THEN RETURN FALSE; END IF;
+  SELECT honored_life_id INTO life_id FROM honored_life_grants WHERE id = p_grant AND honored_life_id = p_life;
+  PERFORM 1 FROM honored_lives WHERE id = life_id AND contributor_user_id = p_grantor FOR UPDATE;
+  IF NOT FOUND THEN RETURN FALSE; END IF;
+  UPDATE honored_life_grants SET status = 'revoked', revoked_at = clock_timestamp()
+    WHERE id = p_grant AND grantor_user_id = p_grantor AND status = 'active';
+  RETURN FOUND;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION prepare_account_deletion_cleanup(p_request UUID)
+RETURNS INTEGER LANGUAGE plpgsql AS $$
+DECLARE
+  request account_deletion_requests%ROWTYPE;
+  job_count INTEGER;
+BEGIN
+  SELECT * INTO request FROM account_deletion_requests WHERE id = p_request FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Account deletion request not found'; END IF;
+  IF request.local_cleanup_at IS NOT NULL THEN
+    SELECT count(*) INTO job_count FROM account_deletion_media_jobs WHERE request_id = p_request;
+    RETURN job_count;
+  END IF;
+  PERFORM 1 FROM users WHERE id = request.user_id AND account_status = 'inactive' FOR UPDATE;
+  IF NOT FOUND OR request.preservation_completed_at IS NULL
+    OR EXISTS (SELECT 1 FROM sessions WHERE user_id = request.user_id) THEN
+    RAISE EXCEPTION 'Account deletion cleanup prerequisites are unavailable';
+  END IF;
+  LOCK TABLE honored_lives, family_placeholders, legacy_trees, legacy_tree_members, honored_life_grants
+    IN SHARE ROW EXCLUSIVE MODE;
+  IF EXISTS (
+    SELECT 1
+    FROM honored_lives h
+    JOIN family_placeholders p ON p.id = h.family_placeholder_id
+    JOIN legacy_trees t ON t.id = p.legacy_tree_id
+    WHERE (h.contributor_user_id = request.user_id OR p.created_by_user_id = request.user_id
+      OR t.owner_user_id = request.user_id)
+      AND (t.owner_user_id <> request.user_id OR EXISTS (
+        SELECT 1 FROM legacy_tree_members m
+        WHERE m.tree_id = t.id AND m.user_id <> request.user_id
+      ))
+      AND NOT (h.contributor_user_id IS NOT DISTINCT FROM request.user_id
+        AND EXISTS (SELECT 1 FROM honored_life_grants g WHERE g.honored_life_id = h.id
+          AND g.status = 'active' AND g.recipient_user_id IS NOT NULL)
+        AND ((t.owner_user_id <> request.user_id)
+          OR (t.owner_user_id = request.user_id AND NOT EXISTS (
+            SELECT 1 FROM legacy_tree_members m WHERE m.tree_id = t.id AND m.user_id <> request.user_id
+          ))))
+  ) THEN
+    RAISE EXCEPTION 'Account deletion requires review of shared Honored Lives' USING ERRCODE = 'NSG01';
+  END IF;
+
+  PERFORM set_config('nsg.account_deletion_user', request.user_id, TRUE);
+
+  INSERT INTO account_deletion_media_jobs (request_id, media_kind, media_id, pathname, state)
+  WITH media AS (
+    SELECT 'audio'::TEXT AS kind, id, user_id, moment_id, pathname FROM moment_audio
+    UNION ALL
+    SELECT 'video'::TEXT, id, user_id, moment_id, pathname FROM moment_videos
+  ), candidates AS (
+    SELECT * FROM media x WHERE
+      account_deletion_owns_moment(request.user_id, x.moment_id)
+      OR x.user_id = request.user_id
+  )
+  SELECT request.id, c.kind, c.id, c.pathname, CASE WHEN EXISTS (
+    SELECT 1 FROM media other WHERE other.pathname = c.pathname
+      AND (other.kind, other.id) <> (c.kind, c.id)
+      AND NOT account_deletion_owns_moment(request.user_id, other.moment_id)
+      AND other.user_id IS DISTINCT FROM request.user_id
+  ) THEN 'shared_reference' ELSE 'pending' END
+  FROM candidates c;
+  GET DIAGNOSTICS job_count = ROW_COUNT;
+
+  INSERT INTO account_deletion_upload_tombstones (pathname)
+  SELECT pathname FROM moment_audio WHERE state = 'pending'
+    AND (user_id = request.user_id OR account_deletion_owns_moment(request.user_id, moment_id))
+  UNION
+  SELECT pathname FROM moment_videos WHERE state = 'pending'
+    AND (user_id = request.user_id OR account_deletion_owns_moment(request.user_id, moment_id))
+  ON CONFLICT (pathname) DO NOTHING;
+
+  DELETE FROM cannot_open_until_settings s
+    WHERE account_deletion_owns_moment(request.user_id, s.moment_id);
+  DELETE FROM moment_audio a USING account_deletion_media_jobs j
+    WHERE j.request_id = request.id AND j.media_kind = 'audio' AND j.media_id = a.id;
+  DELETE FROM moment_videos v USING account_deletion_media_jobs j
+    WHERE j.request_id = request.id AND j.media_kind = 'video' AND j.media_id = v.id;
+  UPDATE moment_audio SET user_id = NULL WHERE user_id = request.user_id;
+  UPDATE moment_videos SET user_id = NULL WHERE user_id = request.user_id;
+  DELETE FROM moments m WHERE account_deletion_owns_moment(request.user_id, m.id);
+  DELETE FROM connected_lives_invitations
+    WHERE inviter_user_id = request.user_id OR recipient_user_id = request.user_id;
+  DELETE FROM connected_lives
+    WHERE owner_user_id = request.user_id OR connected_user_id = request.user_id
+      OR relationship_subject_user_id = request.user_id;
+  UPDATE honored_life_grants SET status = 'revoked', revoked_at = clock_timestamp()
+    WHERE recipient_user_id = request.user_id AND status = 'active';
+  UPDATE family_placeholders p SET detached_honored_life = TRUE
+    FROM honored_lives h, legacy_trees t
+    WHERE h.family_placeholder_id = p.id AND t.id = p.legacy_tree_id
+      AND t.owner_user_id <> request.user_id AND h.contributor_user_id = request.user_id
+      AND EXISTS (SELECT 1 FROM honored_life_grants g
+        WHERE g.honored_life_id = h.id AND g.status = 'active' AND g.recipient_user_id IS NOT NULL);
+  UPDATE honored_lives h SET
+    contributor_display_name_snapshot = u.display_name, contributor_user_id = NULL,
+    family_placeholder_id = NULL, show_on_tree = FALSE,
+    detached_notes = NULL, detached_notes_visible = FALSE
+  FROM users u WHERE u.id = request.user_id AND h.contributor_user_id = request.user_id
+    AND EXISTS (SELECT 1 FROM honored_life_grants g
+      WHERE g.honored_life_id = h.id AND g.status = 'active' AND g.recipient_user_id IS NOT NULL);
+  DELETE FROM honored_lives WHERE contributor_user_id = request.user_id;
+  UPDATE family_placeholders p SET created_by_user_id = NULL
+    FROM legacy_trees t WHERE t.id = p.legacy_tree_id
+      AND t.owner_user_id <> request.user_id AND p.created_by_user_id = request.user_id;
+  DELETE FROM family_calendar_events WHERE creator_user_id = request.user_id;
+  DELETE FROM legacy_trees WHERE owner_user_id = request.user_id;
+  DELETE FROM legacy_tree_members WHERE user_id = request.user_id;
+  DELETE FROM drafts WHERE user_id = request.user_id;
+  DELETE FROM notifications WHERE recipient_user_id = request.user_id OR actor_user_id = request.user_id;
+  DELETE FROM password_reset_tokens WHERE user_id = request.user_id;
+  DELETE FROM account_email_change_requests WHERE user_id = request.user_id;
+  UPDATE users SET email = 'deleted+' || request.id::TEXT || '@example.invalid',
+    username = 'deleted_' || replace(request.id::TEXT, '-', ''),
+    password_hash = 'disabled:' || request.id::TEXT,
+    first_name = 'Deleted', middle_name = NULL, last_name = 'Account', display_name = 'Deleted Account',
+    profile_photo_data = NULL, bio = '', descriptor_one = '', descriptor_two = '', descriptor_three = '',
+    birthplace = NULL, location = NULL, personal_motto = NULL, birth_date = NULL, birth_year = NULL,
+    memorial_date = NULL, share_birthday = FALSE, share_birthday_year = FALSE,
+    share_anniversary = FALSE, share_memorial_date = FALSE, share_relationship_milestones = FALSE,
+    public_profile_photo = FALSE, public_profile_bio = FALSE, public_birthplace = FALSE,
+    public_location = FALSE, public_shared_moments = FALSE, public_connected_lives = FALSE,
+    public_legacy_tree = FALSE, public_future_moment_makers = FALSE, public_personal_moments = FALSE
+  WHERE id = request.user_id;
+
+  UPDATE account_deletion_requests SET local_cleanup_at = clock_timestamp() WHERE id = request.id;
+  RETURN job_count;
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('085_honored_life_explicit_grants')
+ON CONFLICT (version) DO NOTHING;
+COMMIT;
+
+BEGIN;
+
+ALTER TABLE legacy_trees ADD COLUMN IF NOT EXISTS positioning_anchor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE legacy_trees ADD COLUMN IF NOT EXISTS positioning_anchor_placeholder_id TEXT REFERENCES family_placeholders(id) ON DELETE SET NULL;
+ALTER TABLE family_placeholders ADD COLUMN IF NOT EXISTS anonymized_tree_member BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE future_moment_makers ALTER COLUMN owner_user_id DROP NOT NULL;
+UPDATE legacy_trees SET positioning_anchor_user_id = owner_user_id
+  WHERE positioning_anchor_user_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '086_family_tree_ownership_transfers');
+
+CREATE OR REPLACE FUNCTION initialize_legacy_tree_anchor()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.positioning_anchor_user_id := NEW.owner_user_id;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS initialize_legacy_tree_anchor ON legacy_trees;
+CREATE TRIGGER initialize_legacy_tree_anchor BEFORE INSERT ON legacy_trees
+  FOR EACH ROW EXECUTE FUNCTION initialize_legacy_tree_anchor();
+
+CREATE OR REPLACE FUNCTION prevent_detached_honored_life_recipient()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+  unavailable BOOLEAN;
+BEGIN
+  IF NEW.recipient_kind = 'placeholder' AND NEW.status = 'active' THEN
+    SELECT detached_honored_life OR anonymized_tree_member INTO unavailable FROM family_placeholders
+      WHERE id = NEW.placeholder_recipient_id FOR SHARE;
+    IF unavailable THEN RAISE EXCEPTION 'Recipient is unavailable'; END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TABLE IF NOT EXISTS legacy_tree_ownership_transfers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tree_id TEXT NOT NULL,
+  live_tree_id TEXT REFERENCES legacy_trees(id) ON DELETE SET NULL,
+  original_owner_account_id TEXT NOT NULL,
+  new_owner_account_id TEXT NOT NULL,
+  original_owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  new_owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  original_owner_name TEXT NOT NULL,
+  new_owner_name TEXT NOT NULL,
+  authorization_method TEXT NOT NULL DEFAULT 'authenticated_confirmation'
+    CHECK (authorization_method = 'authenticated_confirmation'),
+  authorized_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  accepted_at TIMESTAMPTZ,
+  cancelled_at TIMESTAMPTZ,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'cancelled')),
+  CHECK (original_owner_account_id <> new_owner_account_id),
+  CHECK (live_tree_id IS NULL OR live_tree_id = tree_id),
+  CHECK (original_owner_user_id IS NULL OR original_owner_user_id = original_owner_account_id),
+  CHECK (new_owner_user_id IS NULL OR new_owner_user_id = new_owner_account_id),
+  CHECK ((status = 'accepted') = (accepted_at IS NOT NULL)),
+  CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL)),
+  CHECK (status <> 'pending' OR (live_tree_id IS NOT NULL AND original_owner_user_id IS NOT NULL AND new_owner_user_id IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS legacy_tree_one_pending_transfer_idx
+  ON legacy_tree_ownership_transfers (tree_id) WHERE status = 'pending';
+
+CREATE OR REPLACE FUNCTION propose_legacy_tree_transfer(p_tree TEXT, p_owner TEXT, p_recipient TEXT)
+RETURNS UUID LANGUAGE plpgsql AS $$
+DECLARE
+  owner_name TEXT;
+  recipient_name TEXT;
+  result UUID;
+BEGIN
+  IF p_owner = p_recipient THEN RETURN NULL; END IF;
+  PERFORM 1 FROM users WHERE id IN (p_owner, p_recipient) ORDER BY id FOR SHARE;
+  SELECT display_name INTO owner_name FROM users WHERE id = p_owner AND account_status = 'active';
+  SELECT display_name INTO recipient_name FROM users WHERE id = p_recipient AND account_status = 'active';
+  IF owner_name IS NULL OR recipient_name IS NULL OR EXISTS (
+    SELECT 1 FROM account_deletion_requests WHERE user_id IN (p_owner, p_recipient)
+  ) THEN RETURN NULL; END IF;
+  PERFORM 1 FROM legacy_trees WHERE id = p_tree AND owner_user_id = p_owner FOR UPDATE;
+  IF NOT FOUND OR NOT EXISTS (
+    SELECT 1 FROM legacy_tree_members WHERE tree_id = p_tree AND user_id = p_recipient
+  ) OR EXISTS (
+    SELECT 1 FROM legacy_tree_ownership_transfers WHERE tree_id = p_tree AND status = 'pending'
+  ) THEN RETURN NULL; END IF;
+  INSERT INTO legacy_tree_ownership_transfers
+    (tree_id, live_tree_id, original_owner_account_id, new_owner_account_id,
+     original_owner_user_id, new_owner_user_id, original_owner_name, new_owner_name)
+  VALUES (p_tree, p_tree, p_owner, p_recipient, p_owner, p_recipient, owner_name, recipient_name)
+  RETURNING id INTO result;
+  RETURN result;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION accept_legacy_tree_transfer(p_transfer UUID, p_recipient TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql AS $$
+DECLARE
+  offer legacy_tree_ownership_transfers%ROWTYPE;
+BEGIN
+  SELECT * INTO offer FROM legacy_tree_ownership_transfers WHERE id = p_transfer AND new_owner_user_id = p_recipient;
+  IF NOT FOUND OR offer.status <> 'pending' THEN RETURN FALSE; END IF;
+  PERFORM 1 FROM users WHERE id IN (offer.original_owner_user_id, p_recipient) ORDER BY id FOR SHARE;
+  IF (SELECT count(*) FROM users WHERE id IN (offer.original_owner_user_id, p_recipient) AND account_status = 'active') <> 2
+    OR EXISTS (SELECT 1 FROM account_deletion_requests WHERE user_id IN (offer.original_owner_user_id, p_recipient))
+  THEN RETURN FALSE; END IF;
+  PERFORM 1 FROM legacy_trees WHERE id = offer.tree_id AND owner_user_id = offer.original_owner_user_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN FALSE; END IF;
+  SELECT * INTO offer FROM legacy_tree_ownership_transfers
+    WHERE id = p_transfer AND new_owner_user_id = p_recipient AND status = 'pending' FOR UPDATE;
+  IF NOT FOUND OR NOT EXISTS (
+    SELECT 1 FROM legacy_tree_members WHERE tree_id = offer.tree_id AND user_id = p_recipient
+  ) THEN RETURN FALSE; END IF;
+  UPDATE legacy_tree_members SET role = 'member'
+    WHERE tree_id = offer.tree_id AND user_id = offer.original_owner_user_id;
+  UPDATE legacy_tree_members SET role = 'owner' WHERE tree_id = offer.tree_id AND user_id = p_recipient;
+  UPDATE legacy_trees SET owner_user_id = p_recipient, updated_at = clock_timestamp()::TEXT WHERE id = offer.tree_id;
+  UPDATE legacy_tree_ownership_transfers SET status = 'accepted', accepted_at = clock_timestamp() WHERE id = p_transfer;
+  RETURN TRUE;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION cancel_legacy_tree_transfer(p_transfer UUID, p_user TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE legacy_tree_ownership_transfers SET status = 'cancelled', cancelled_at = clock_timestamp()
+    WHERE id = p_transfer AND status = 'pending' AND p_user IN (original_owner_user_id, new_owner_user_id);
+  RETURN FOUND;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION prevent_legacy_tree_anchor_removal()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM legacy_trees WHERE id = OLD.legacy_tree_id AND positioning_anchor_placeholder_id = OLD.id) THEN
+    RAISE EXCEPTION 'The tree positioning reference cannot be removed';
+  END IF;
+  RETURN OLD;
+END;
+$$;
+DROP TRIGGER IF EXISTS prevent_legacy_tree_anchor_removal ON family_placeholders;
+CREATE TRIGGER prevent_legacy_tree_anchor_removal BEFORE DELETE ON family_placeholders
+  FOR EACH ROW EXECUTE FUNCTION prevent_legacy_tree_anchor_removal();
+
+CREATE OR REPLACE FUNCTION prevent_shared_legacy_tree_deletion()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM legacy_tree_members WHERE tree_id = OLD.id AND user_id <> OLD.owner_user_id) THEN
+    RAISE EXCEPTION 'Transfer ownership of the shared Legacy Tree before deleting the account' USING ERRCODE = 'NSG02';
+  END IF;
+  RETURN OLD;
+END;
+$$;
+DROP TRIGGER IF EXISTS prevent_shared_legacy_tree_deletion ON legacy_trees;
+CREATE TRIGGER prevent_shared_legacy_tree_deletion BEFORE DELETE ON legacy_trees
+  FOR EACH ROW EXECUTE FUNCTION prevent_shared_legacy_tree_deletion();
+
+DO $$
+BEGIN
+  IF to_regprocedure('prepare_account_deletion_cleanup_before_tree_transfer(uuid)') IS NULL THEN
+    ALTER FUNCTION prepare_account_deletion_cleanup(UUID) RENAME TO prepare_account_deletion_cleanup_before_tree_transfer;
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION prepare_account_deletion_cleanup(p_request UUID)
+RETURNS INTEGER LANGUAGE plpgsql AS $$
+DECLARE
+  request account_deletion_requests%ROWTYPE;
+  tree_record RECORD;
+  anonymous_id TEXT;
+BEGIN
+  SELECT * INTO request FROM account_deletion_requests WHERE id = p_request FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Account deletion request not found'; END IF;
+  IF request.local_cleanup_at IS NOT NULL THEN
+    RETURN prepare_account_deletion_cleanup_before_tree_transfer(p_request);
+  END IF;
+  PERFORM 1 FROM users WHERE id = request.user_id AND account_status = 'inactive' FOR UPDATE;
+  IF NOT FOUND OR request.preservation_completed_at IS NULL
+    OR EXISTS (SELECT 1 FROM sessions WHERE user_id = request.user_id) THEN
+    RAISE EXCEPTION 'Account deletion cleanup prerequisites are unavailable';
+  END IF;
+  LOCK TABLE honored_lives, family_placeholders, legacy_trees, legacy_tree_members, honored_life_grants
+    IN SHARE ROW EXCLUSIVE MODE;
+  LOCK TABLE future_moment_makers IN SHARE ROW EXCLUSIVE MODE;
+  IF EXISTS (
+    SELECT 1 FROM legacy_trees t JOIN legacy_tree_members m ON m.tree_id = t.id
+    WHERE t.owner_user_id = request.user_id AND m.user_id <> request.user_id
+  ) THEN
+    RAISE EXCEPTION 'Transfer ownership of the shared Legacy Tree before deleting the account' USING ERRCODE = 'NSG02';
+  END IF;
+  UPDATE legacy_tree_ownership_transfers SET status = 'cancelled', cancelled_at = clock_timestamp()
+    WHERE status = 'pending' AND request.user_id IN (original_owner_user_id, new_owner_user_id);
+  UPDATE future_moment_makers f SET owner_user_id = NULL FROM legacy_trees t
+    WHERE f.legacy_tree_id = t.id AND t.owner_user_id <> request.user_id AND f.owner_user_id = request.user_id;
+  FOR tree_record IN
+    SELECT t.id, t.positioning_anchor_user_id FROM legacy_trees t
+    WHERE t.owner_user_id <> request.user_id AND (
+      t.positioning_anchor_user_id = request.user_id OR EXISTS (
+        SELECT 1 FROM legacy_tree_members m WHERE m.tree_id = t.id AND m.line_partner_type = 'member' AND m.line_partner_id = request.user_id
+        UNION ALL
+        SELECT 1 FROM family_placeholders p WHERE p.legacy_tree_id = t.id AND p.line_partner_type = 'member' AND p.line_partner_id = request.user_id
+        UNION ALL
+        SELECT 1 FROM future_moment_makers f WHERE f.legacy_tree_id = t.id AND f.line_partner_type = 'member' AND f.line_partner_id = request.user_id
+      )
+    )
+  LOOP
+    anonymous_id := gen_random_uuid()::TEXT;
+    INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, anonymized_tree_member, created_at, updated_at)
+      VALUES (anonymous_id, tree_record.id, NULL, 'Former family member', 'Family Member', TRUE, clock_timestamp()::TEXT, clock_timestamp()::TEXT);
+    UPDATE legacy_tree_members SET line_partner_type = 'placeholder', line_partner_id = anonymous_id
+      WHERE tree_id = tree_record.id AND line_partner_type = 'member' AND line_partner_id = request.user_id;
+    UPDATE family_placeholders SET line_partner_type = 'placeholder', line_partner_id = anonymous_id
+      WHERE legacy_tree_id = tree_record.id AND line_partner_type = 'member' AND line_partner_id = request.user_id;
+    UPDATE future_moment_makers SET line_partner_type = 'placeholder', line_partner_id = anonymous_id
+      WHERE legacy_tree_id = tree_record.id AND line_partner_type = 'member' AND line_partner_id = request.user_id;
+    IF tree_record.positioning_anchor_user_id = request.user_id THEN
+      UPDATE legacy_trees SET positioning_anchor_user_id = NULL, positioning_anchor_placeholder_id = anonymous_id
+        WHERE id = tree_record.id;
+    END IF;
+  END LOOP;
+  UPDATE family_placeholders p SET detached_honored_life = TRUE
+    FROM honored_lives h, legacy_trees t
+    WHERE h.family_placeholder_id = p.id AND t.id = p.legacy_tree_id
+      AND t.owner_user_id <> request.user_id AND h.contributor_user_id = request.user_id
+      AND EXISTS (SELECT 1 FROM honored_life_grants g
+        WHERE g.honored_life_id = h.id AND g.status = 'active' AND g.recipient_user_id IS NOT NULL);
+  UPDATE honored_lives h SET contributor_display_name_snapshot = u.display_name,
+    contributor_user_id = NULL, family_placeholder_id = NULL, show_on_tree = FALSE,
+    detached_notes = NULL, detached_notes_visible = FALSE
+    FROM family_placeholders p, legacy_trees t, users u
+    WHERE p.id = h.family_placeholder_id AND t.id = p.legacy_tree_id
+      AND t.owner_user_id <> request.user_id AND u.id = request.user_id
+      AND h.contributor_user_id = request.user_id AND EXISTS (
+        SELECT 1 FROM honored_life_grants g WHERE g.honored_life_id = h.id
+          AND g.status = 'active' AND g.recipient_user_id IS NOT NULL
+      );
+  DELETE FROM honored_lives h USING family_placeholders p, legacy_trees t
+    WHERE p.id = h.family_placeholder_id AND t.id = p.legacy_tree_id
+      AND t.owner_user_id <> request.user_id AND h.contributor_user_id = request.user_id;
+  UPDATE family_placeholders p SET created_by_user_id = NULL FROM legacy_trees t
+    WHERE t.id = p.legacy_tree_id AND t.owner_user_id <> request.user_id AND p.created_by_user_id = request.user_id;
+  RETURN prepare_account_deletion_cleanup_before_tree_transfer(p_request);
+END;
+$$;
+
+INSERT INTO schema_migrations (version) VALUES ('086_family_tree_ownership_transfers')
+ON CONFLICT (version) DO NOTHING;
+COMMIT;
+
+INSERT INTO schema_migrations (version) VALUES ('087_personal_moment_access_reconciliation')
+ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO schema_migrations (version) VALUES ('088_time_capsule_validator_reconciliation')
+ON CONFLICT (version) DO NOTHING;

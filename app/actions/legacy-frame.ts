@@ -1,6 +1,7 @@
 "use server";
 
 import { getSql } from "@/lib/db";
+import { emailPattern } from "@/lib/account-validation";
 import { getRequestLanguage } from "@/lib/request-language";
 import { frameMessages } from "@/lib/locales/legacy-frame";
 
@@ -19,7 +20,7 @@ export async function submitLegacyFrameInterest(
 
   if (
     email.length > 254 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    !emailPattern.test(email)
   ) {
     return { error: messages.invalid };
   }

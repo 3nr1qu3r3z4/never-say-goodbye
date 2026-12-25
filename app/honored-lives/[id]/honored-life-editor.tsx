@@ -16,7 +16,7 @@ export type HonoredLifeDetails = {
   memorialDate: string | null; notes: string | null; story: string; photo: string | null;
   linePartnerType: string | null; linePartnerId: string | null; showOnTree: boolean;
   createdAt: string; contributorName: string | null; canEdit: boolean; canManagePosition: boolean;
-  hasTreeEntry: boolean; canEditNotes: boolean;
+  hasTreeEntry: boolean; canEditNotes: boolean; isContributor: boolean; canEditAsGrantee: boolean;
 };
 export type RelationshipOption = { value: string; label: string };
 const fieldClass = "mt-2 min-h-12 w-full rounded-xl border border-[color:var(--nsg-border)]/10 bg-slate-950/50 px-4 text-sm text-white outline-none focus:border-[color:var(--nsg-accent)]/70 focus:ring-2 focus:ring-[color:var(--nsg-accent)]/20 disabled:opacity-70";
@@ -122,6 +122,7 @@ export default function HonoredLifeEditor({ life, options, language }: { life: H
   return <form action={action} onReset={(event) => event.preventDefault()} className="mt-8 space-y-5 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 sm:p-7">
     {!life.canEdit && <p className="text-sm leading-6 text-slate-400">{text.shared}</p>}
     <input type="hidden" name="id" value={life.id} />
+    {life.canEditAsGrantee && !life.isContributor && <input type="hidden" name="grantEdit" value="on" />}
     <fieldset disabled={!life.canEdit || pending} className="space-y-5">
       <label className="block text-sm font-medium">{common.name}<input name="name" value={values.name} onChange={(event) => { event.currentTarget.setCustomValidity(""); setValue("name", event.target.value); }} onInvalid={(event) => event.currentTarget.setCustomValidity(common.requiredName)} required maxLength={120} className={fieldClass} /></label>
       <label className="block text-sm font-medium">{common.relationship}<input name="relationship" value={values.relationship} onChange={(event) => { event.currentTarget.setCustomValidity(""); setValue("relationship", event.target.value); }} onInvalid={(event) => event.currentTarget.setCustomValidity(common.requiredRelationship)} required maxLength={80} className={fieldClass} /></label>
@@ -161,7 +162,7 @@ export default function HonoredLifeEditor({ life, options, language }: { life: H
         </>}
         <input type="hidden" name="photoData" value={photo} />
       </div>
-      {life.hasTreeEntry && <><label className="flex items-start gap-3 text-sm"><input name="showOnTree" type="checkbox" checked={values.showOnTree} onChange={(event) => setValue("showOnTree", event.target.checked)} className="mt-1" />{text.show}</label>
+      {life.hasTreeEntry && life.isContributor && <><label className="flex items-start gap-3 text-sm"><input name="showOnTree" type="checkbox" checked={values.showOnTree} onChange={(event) => setValue("showOnTree", event.target.checked)} className="mt-1" />{text.show}</label>
       <p className="text-sm text-slate-400">{text.hideExplanation}</p></>}
     </fieldset>
     <p className="text-sm text-slate-400">{text.contributed(life.contributorName ?? "Honored Lives™", life.createdAt.slice(0, 10))}</p>
