@@ -22,7 +22,8 @@ test("questions match supported guidance in English and Spanish without guessing
     ["Can I write a message?", 2], ["¿Cómo escribo un mensaje?", 2],
     ["When does it open?", 3], ["¿Cuál es la fecha de apertura?", 3],
     ["How do I save a draft?", 4], ["¿Cómo guardo el borrador?", 4],
-    ["How do I change my password?", null], ["What is Cannot Open Until?", null], ["", null],
+    ["How do I change my password?", null], ["How do I upload a photo?", null], ["When is my calendar event?", null],
+    ["¿Cómo subo una foto?", null], ["What is Cannot Open Until?", null], ["", null],
   ]) assert.equal(exports.findMomentTechStep(question), expected, question);
 });
 
@@ -37,7 +38,97 @@ test("video and review guidance reflect the existing editor and immediate upload
   assert.match(steps[4].text, /recipient in the form/i);
 });
 
-test("the assistant is limited to signed-in users in enabled non-production environments", async () => {
+function assistantHarness(language, canSend) {
+  const states = [];
+  let index = 0;
+  const componentSource = fs.readFileSync(path.join(root, "app", "sr-moment-tech.tsx"), "utf8");
+  const componentCode = ts.transpileModule(componentSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const component = {};
+  const dependencies = {
+    "react/jsx-runtime": jsxRuntime,
+    react: {
+      useState: (initial) => {
+        const position = index++;
+        if (!(position in states)) states[position] = initial;
+        return [states[position], (value) => { states[position] = value; }];
+      },
+      useRef: () => ({ current: null }),
+    },
+    "next/link": { default: () => null },
+    "next/image": { default: () => null },
+    "@/lib/sr-moment-tech": exports,
+  };
+  vm.runInNewContext(componentCode, {
+    exports: component,
+    requestAnimationFrame: () => {},
+    require: (name) => {
+      if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
+      return dependencies[name];
+    },
+  });
+  return () => {
+    index = 0;
+    return component.default({ language, canSend });
+  };
+}
+
+function elements(tree) {
+  if (Array.isArray(tree)) return tree.flatMap(elements);
+  if (!React.isValidElement(tree)) return [];
+  return [tree, ...elements(tree.props.children)];
+}
+
+test("the bilingual panel answers submitted phrases and hides navigation for unknown topics", () => {
+  for (const language of ["en", "es"]) {
+    const render = assistantHarness(language, true);
+    const copy = exports.momentTechCopy[language];
+    elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
+    let panel = elements(render());
+    assert.ok(panel.some((element) => element.type === "p" && element.props.children === copy.greeting));
+    assert.ok(panel.some((element) => element.type === "p" && element.props.children === copy.tagline));
+    assert.ok(panel.some((element) => element.type === "label" && element.props.children === copy.question));
+    assert.equal(panel.filter((element) => element.type === "input").length, 1);
+    assert.ok(!panel.some((element) => element.props.href));
+
+    panel.find((element) => element.type === "input").props.onChange({ target: { value: language === "en" ? "upload a video" : "subir un video" } });
+    panel = elements(render());
+    panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
+    panel = elements(render());
+    assert.ok(panel.some((element) => element.type === "h3" && element.props.children === copy.steps[1].title));
+    assert.ok(panel.some((element) => element.props.href === "/create-moment/cannot-open-until"));
+    panel.find((element) => element.type === "button" && element.props.children === copy.next).props.onClick();
+    panel = elements(render());
+    assert.ok(panel.some((element) => element.type === "h3" && element.props.children === copy.steps[2].title));
+    panel.find((element) => element.type === "button" && element.props.children === copy.restart).props.onClick();
+    panel = elements(render());
+    assert.ok(panel.some((element) => element.type === "h3" && element.props.children === copy.steps[0].title));
+
+    panel.find((element) => element.type === "input").props.onChange({ target: { value: "password" } });
+    panel = elements(render());
+    panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
+    panel = elements(render());
+    assert.ok(panel.some((element) => element.type === "p" && element.props.children === copy.noMatch));
+    assert.ok(!panel.some((element) => element.props.href));
+    assert.ok(!panel.some((element) => element.type === "h3"));
+  }
+});
+
+test("the input remains available without exposing gated guidance or navigation", () => {
+  const render = assistantHarness("en", false);
+  const copy = exports.momentTechCopy.en;
+  elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
+  let panel = elements(render());
+  panel.find((element) => element.type === "input").props.onChange({ target: { value: "upload a video" } });
+  panel = elements(render());
+  panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
+  panel = elements(render());
+  assert.ok(panel.some((element) => element.type === "p" && element.props.children === copy.unavailable));
+  assert.ok(!panel.some((element) => element.type === "h3" || element.props.href));
+});
+
+test("the assistant is limited to signed-in users in enabled environments", async () => {
   let user = { id: "member", preferredLanguage: "en", timeZone: "UTC" };
   let allowed = true;
   const env = {};
@@ -78,5 +169,7 @@ test("the assistant is limited to signed-in users in enabled non-production envi
   assert.doesNotMatch(await render(), /data-assistant/);
   user = { id: "member", preferredLanguage: "en", timeZone: "UTC" };
   env.VERCEL_ENV = "production";
+  assert.match(await render(), /data-assistant="false"/);
+  env.SR_MOMENT_TECH_ENABLED = "false";
   assert.doesNotMatch(await render(), /data-assistant/);
 });

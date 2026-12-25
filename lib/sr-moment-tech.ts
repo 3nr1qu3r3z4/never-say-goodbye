@@ -2,16 +2,14 @@ import type { Language } from "@/lib/language";
 
 export const momentTechCopy = {
   en: {
-    subtitle: "Your expert in making moments happen.",
-    greeting: "Hi there! What can I help you create today?",
+    greeting: "Let's create a special moment to share!",
+    tagline: "You bring the memories, I'll bring the hammer!",
     open: "Open Sr. Moment Tech help",
     close: "Close Sr. Moment Tech help",
-    start: "Create a Cannot Open Until video",
-    unavailable: "Video delivery for Cannot Open Until is currently limited to approved accounts. You can still visit the editor to see what is available to you.",
-    privacy: "Please don't enter personal details or memories here. This guide stays in your browser and does not access your content.",
-    question: "Ask about Cannot Open Until",
+    unavailable: "Cannot Open Until video delivery is currently limited to approved accounts.",
+    question: "Type in a phrase you need help with",
     placeholder: "For example: How do I add a video?",
-    ask: "Find help",
+    ask: "Send",
     noMatch: "I don't have guidance for that question yet. Try asking about a recipient, video, message, opening date, or saving.",
     steps: [
       { title: "Choose who it is for", text: "In Who is this for?, select a recipient. Then add a Moment Title under Your Story." },
@@ -27,16 +25,14 @@ export const momentTechCopy = {
     restart: "Start over",
   },
   es: {
-    subtitle: "Tu experto en hacer que los momentos sucedan.",
-    greeting: "¡Hola! ¿Qué te gustaría crear hoy?",
+    greeting: "¡Creemos un momento especial para compartir!",
+    tagline: "¡Tú traes los recuerdos, yo traigo el martillo!",
     open: "Abrir la ayuda de Sr. Moment Tech",
     close: "Cerrar la ayuda de Sr. Moment Tech",
-    start: "Crear un video Cannot Open Until",
-    unavailable: "El envío de videos de Cannot Open Until está limitado actualmente a cuentas aprobadas. Aun así, puedes visitar el editor para ver lo que tienes disponible.",
-    privacy: "No escribas datos personales ni recuerdos aquí. Esta guía permanece en tu navegador y no accede a tu contenido.",
-    question: "Pregunta sobre Cannot Open Until",
+    unavailable: "El envío de videos de Cannot Open Until está limitado actualmente a cuentas aprobadas.",
+    question: "Escribe una frase sobre la que necesites ayuda",
     placeholder: "Por ejemplo: ¿Cómo agrego un video?",
-    ask: "Buscar ayuda",
+    ask: "Enviar",
     noMatch: "Todavía no tengo una guía para esa pregunta. Prueba preguntar sobre destinatarios, video, mensaje, fecha de apertura o cómo guardar.",
     steps: [
       { title: "Elige para quién es", text: "En ¿Para quién es?, selecciona un destinatario. Después agrega un título en Tu historia." },
@@ -52,8 +48,8 @@ export const momentTechCopy = {
     restart: "Empezar de nuevo",
   },
 } satisfies Record<Language, {
-  subtitle: string; greeting: string; open: string; close: string; start: string;
-  unavailable: string; privacy: string; question: string; placeholder: string; ask: string;
+  greeting: string; tagline: string; open: string; close: string;
+  unavailable: string; question: string; placeholder: string; ask: string;
   noMatch: string; steps: { title: string; text: string }[];
   step: (current: number, total: number) => string;
   previous: string; next: string; editor: string; restart: string;
@@ -61,6 +57,7 @@ export const momentTechCopy = {
 
 export function findMomentTechStep(question: string): number | null {
   const normalized = question.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/\b(photo\w*|picture\w*|image\w*|foto\w*|imagen\w*|calendar\w*|calendario\w*|family tree|arbol genealogico|password\w*|contrasena\w*|honored lives|time capsule\w*)\b/.test(normalized)) return null;
   if (/\b(create|make|start|crear|hacer|empezar|comenzar)\b/.test(normalized) &&
       /\b(video|moment|momento|cannot open until)\b/.test(normalized)) return 0;
   const text = normalized.replace(/\bcannot open until\b/g, "");

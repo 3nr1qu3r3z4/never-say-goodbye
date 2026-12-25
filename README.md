@@ -5,9 +5,8 @@ and family connections.
 
 ## Sr. Moment Tech development guide
 
-Set `SR_MOMENT_TECH_ENABLED=true` in a local or isolated Preview environment
-to show the signed-in guide. It is disabled by default and is not rendered in
-Vercel Production. The initial Cannot Open Until guide uses locally matched
+Set `SR_MOMENT_TECH_ENABLED=true` to show the signed-in guide. It is disabled
+by default in every environment. The initial Cannot Open Until guide uses locally matched
 questions and does not use an AI provider, read member content, or transmit
 questions. Video delivery guidance is shown only when the existing Cannot Open
 Until entitlement is enabled. A future AI integration requires a separate

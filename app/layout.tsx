@@ -45,7 +45,7 @@ async function InitializeAccountTimeZone() {
 }
 
 async function AuthenticatedMomentTech() {
-  if (process.env.SR_MOMENT_TECH_ENABLED !== "true" || process.env.VERCEL_ENV === "production") return null;
+  if (process.env.SR_MOMENT_TECH_ENABLED !== "true") return null;
   const user = await getCurrentUser();
   return user ? <SrMomentTech language={user.preferredLanguage} canSend={cannotOpenUntilEnabled(user.id)} /> : null;
 }
