@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useRef, useState, type FormEvent } from "react";
 import { findMomentTechStep, momentTechCopy } from "@/lib/sr-moment-tech";
 import type { Language } from "@/lib/language";
@@ -30,10 +31,10 @@ export default function SrMomentTech({ language, canSend }: { language: Language
   const control = "min-h-11 rounded-full border border-[color:var(--nsg-accent)]/60 px-4 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)] disabled:opacity-40";
 
   return (
-    <aside lang={language} aria-label="Sr. Moment Tech" className="fixed right-5 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+3.75rem)] z-40">
+    <aside lang={language} aria-label="Sr. Moment Tech" className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-5 z-40">
       {open && <section id="moment-tech-panel" aria-labelledby="moment-tech-heading" onKeyDown={(event) => {
         if (event.key === "Escape") { event.stopPropagation(); closePanel(); }
-      }} className="absolute right-0 bottom-14 mb-2 max-h-[min(34rem,45vh)] w-[min(22rem,calc(100vw-2.5rem))] overflow-y-auto overscroll-contain rounded-2xl border border-[color:var(--nsg-accent)]/40 bg-[color:var(--nsg-surface)] p-4 text-slate-100 shadow-2xl motion-safe:animate-[moment-tech-appear_150ms_ease-out]">
+      }} className="absolute bottom-14 left-0 mb-2 max-h-[min(34rem,45vh)] w-[min(22rem,calc(100vw-2.5rem))] overflow-y-auto overscroll-contain rounded-2xl border border-[color:var(--nsg-accent)]/40 bg-[color:var(--nsg-surface)] p-4 text-slate-100 shadow-2xl motion-safe:animate-[moment-tech-appear_150ms_ease-out]">
         <header className="flex items-start justify-between gap-3">
           <div>
             <h2 id="moment-tech-heading" className="font-serif text-xl text-white">Sr. Moment Tech</h2>
@@ -73,8 +74,8 @@ export default function SrMomentTech({ language, canSend }: { language: Language
         if (open) { closePanel(); return; }
         setOpen(true);
         requestAnimationFrame(() => closeRef.current?.focus());
-      }} className="flex h-12 w-12 items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/70 bg-[color:var(--nsg-surface)] text-2xl shadow-xl hover:bg-[color:var(--nsg-background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
-        <span aria-hidden="true">😊</span>
+      }} className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-[color:var(--nsg-accent)]/70 bg-[color:var(--nsg-surface)] shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+        <Image src="/images/sr-moment-tech.png" alt="" width={48} height={48} className="h-full w-full object-cover" />
       </button>
     </aside>
   );
