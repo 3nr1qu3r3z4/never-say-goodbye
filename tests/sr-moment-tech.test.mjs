@@ -50,6 +50,45 @@ test("Lesson 1 matches representative questions in both languages", () => {
   }
 });
 
+test("Lesson 2 matches bilingual questions and links to real workflows", () => {
+  for (const [id, english, spanish] of [
+    ["photo", "How do I add a photo?", "¿Cómo agrego una foto?"],
+    ["video", "How do I upload a video?", "¿Cómo subo un video?"],
+    ["audio", "How do I add an audio recording?", "¿Cómo agrego una grabación de audio?"],
+    ["story", "How do I write a caption?", "¿Cómo escribo una descripción?"],
+    ["drafts", "How do I save a draft?", "¿Cómo guardo un borrador?"],
+    ["editMoment", "How do I edit a Shared Moment?", "¿Cómo edito un Momento compartido?"],
+    ["editPersonalMoment", "How do I edit a Personal Moment?", "¿Cómo edito un Momento personal?"],
+    ["deleteMoment", "How do I delete a Shared Moment?", "¿Cómo elimino un Momento compartido?"],
+    ["deleteOwnMoment", "How do I delete my Personal Moment?", "¿Cómo elimino mi Momento personal?"],
+    ["connectedSharing", "How do I share with Connected Lives?", "¿Cómo comparto con una conexión?"],
+    ["connectedSharing", "How do I send a Personal Moment to family?", "¿Cómo envío un momento personal a mi familia?"],
+    ["audience", "How do I share a moment with family?", "¿Cómo comparto un momento con mi familia?"],
+    ["audience", "How do I select the audience?", "¿Cómo elijo la audiencia?"],
+    ["createSharedMoment", "How do I create a Shared Moment?", "¿Cómo creo un Momento compartido?"],
+    ["sharedMoments", "What are Shared Moments?", "¿Qué son los Momentos compartidos?"],
+    ["momentsForUs", "What is Moments for Us?", "¿Qué es Moments for Us?"],
+    ["muteContributor", "How do I mute a contributor?", "¿Cómo silencio a una persona?"],
+    ["unmuteContributor", "How do I unmute someone?", "¿Cómo dejo de silenciar a alguien?"],
+    ["moments", "Where are my Personal Moments?", "¿Dónde están mis momentos personales?"],
+    ["moments", "Where do I find previously created Moments?", "¿Dónde encuentro mis momentos anteriores?"],
+  ]) {
+    for (const question of [english, spanish]) assert.equal(academy.findAcademyLesson(question, "/dashboard"), id, question);
+    const lesson = academy.academyLessons[id];
+    for (const language of ["en", "es"]) {
+      for (const field of ["title", "purpose", "requirements", "troubleshooting", "link"]) assert.ok(lesson[language][field], `${id}.${language}.${field}`);
+      assert.ok(lesson[language].steps.length > 0);
+    }
+    assert.ok(fs.existsSync(path.join(root, "app", ...lesson.href.split("#")[0].slice(1).split("/"), "page.tsx")), id);
+  }
+  assert.equal(academy.findAcademyLesson("How do I add my profile photo?", "/dashboard"), "profile");
+  assert.equal(academy.findAcademyLesson("How do I upload a Cannot Open Until video?", "/dashboard"), null);
+  assert.equal(academy.findAcademyLesson("What is a video game?", "/dashboard"), null);
+  assert.match(academy.academyLessons.audience.en.requirements, /only to Family Only/);
+  assert.match(academy.academyLessons.story.en.troubleshooting, /does not offer a separate media-caption/);
+  assert.match(academy.academyLessons.audio.en.troubleshooting, /does not record audio/);
+});
+
 test("page context helps only ambiguous questions and never overrides explicit requests", () => {
   for (const [question, route, expected] of [
     ["help here", "/my-profile", "profile"],
@@ -58,6 +97,10 @@ test("page context helps only ambiguous questions and never overrides explicit r
     ["help", "/create-moment/personal", "personal"],
     ["help", "/personal-moments/123", "moments"],
     ["help", "/dashboard", "dashboard"],
+    ["help", "/moments", "sharedMoments"],
+    ["help", "/moments-for-us", "momentsForUs"],
+    ["help", "/create-moment/shared", "createSharedMoment"],
+    ["help", "/drafts", "drafts"],
     ["help", "/family-calendar", null],
     ["Where is my profile?", "/my-profile/membership", "profile"],
     ["How do I sign in with my password?", "/dashboard", "signIn"],
@@ -145,7 +188,7 @@ function elements(tree) {
   return [tree, ...elements(tree.props.children)];
 }
 
-test("the bilingual panel answers submitted phrases and hides navigation for unknown topics", () => {
+test("the bilingual panel switches between question and lesson states and resumes after closing", () => {
   for (const language of ["en", "es"]) {
     const render = assistantHarness(language, true);
     const copy = exports.momentTechCopy[language];
@@ -157,45 +200,58 @@ test("the bilingual panel answers submitted phrases and hides navigation for unk
     assert.equal(panel.filter((element) => element.type === "input").length, 1);
     assert.ok(!panel.some((element) => element.props.href));
 
-    panel.find((element) => element.type === "input").props.onChange({ target: { value: language === "en" ? "upload a video" : "subir un video" } });
+    panel.find((element) => element.type === "input").props.onChange({ target: { value: language === "en" ? "Cannot Open Until video" : "video Cannot Open Until" } });
     panel = elements(render());
     panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
     panel = elements(render());
     assert.ok(panel.some((element) => element.type === "h3" && element.props.children === copy.steps[1].title));
+    assert.ok(!panel.some((element) => element.type === "input" || element.type === "form"));
+    assert.ok(!panel.some((element) => element.type === "p" && [copy.greeting, copy.tagline].includes(element.props.children)));
+    assert.ok(!panel.some((element) => element.type === "h2" && element.props.children === "Sr. Moment Tech"));
     assert.ok(panel.some((element) => element.props.href === "/create-moment/cannot-open-until"));
     panel.find((element) => element.type === "button" && element.props.children === copy.next).props.onClick();
     panel = elements(render());
     assert.ok(panel.some((element) => element.type === "h3" && element.props.children === copy.steps[2].title));
+    panel.find((element) => element.props["aria-label"] === copy.close && element.type === "button").props.onClick();
+    panel = elements(render());
+    panel.find((element) => element.props["aria-label"] === copy.open).props.onClick();
+    panel = elements(render());
+    assert.ok(panel.some((element) => element.type === "h3" && element.props.children === copy.steps[2].title));
     panel.find((element) => element.type === "button" && element.props.children === copy.restart).props.onClick();
     panel = elements(render());
-    assert.ok(panel.some((element) => element.type === "h3" && element.props.children === copy.steps[0].title));
+    assert.ok(panel.some((element) => element.type === "input"));
+    assert.ok(panel.some((element) => element.type === "h2" && element.props.children === "Sr. Moment Tech"));
 
-    panel.find((element) => element.type === "input").props.onChange({ target: { value: "How do I draw a landscape?" } });
+    panel.find((element) => element.type === "input").props.onChange({ target: { value: "What is a video game?" } });
     panel = elements(render());
     panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
     panel = elements(render());
     assert.ok(panel.some((element) => element.type === "p" && element.props.children === copy.noMatch));
+    assert.ok(panel.some((element) => element.type === "button" && element.props.children === copy.restart));
+    assert.ok(!panel.some((element) => element.type === "input"));
     assert.ok(!panel.some((element) => element.props.href));
     assert.ok(!panel.some((element) => element.type === "h3"));
   }
 });
 
-test("the input remains available without exposing gated guidance or navigation", () => {
+test("gated video guidance stays hidden and Start Over returns to the question screen", () => {
   const render = assistantHarness("en", false);
   const copy = exports.momentTechCopy.en;
   elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
   let panel = elements(render());
-  panel.find((element) => element.type === "input").props.onChange({ target: { value: "upload a video" } });
+  panel.find((element) => element.type === "input").props.onChange({ target: { value: "upload a Cannot Open Until video" } });
   panel = elements(render());
   panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
   panel = elements(render());
   assert.ok(panel.some((element) => element.type === "p" && element.props.children === copy.unavailable));
   assert.ok(!panel.some((element) => element.type === "h3" || element.props.href));
+  panel.find((element) => element.type === "button" && element.props.children === copy.restart).props.onClick();
+  panel = elements(render());
   panel.find((element) => element.type === "input").props.onChange({ target: { value: "Where is my profile?" } });
   panel = elements(render());
   panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
   panel = elements(render());
-  assert.ok(panel.some((element) => element.type === "h3" && element.props.children === academy.academyLessons.profile.en.title));
+  assert.ok(panel.some((element) => element.type === "h2" && element.props.children === academy.academyLessons.profile.en.title));
   assert.ok(panel.some((element) => element.props.href === "/my-profile"));
   assert.ok(!panel.some((element) => element.props.href === "/create-moment/cannot-open-until"));
   panel.find((element) => element.type === "button" && element.props.children === copy.next).props.onClick();
@@ -212,8 +268,48 @@ test("Spanish contextual help remains available without video access", () => {
   panel = elements(render());
   panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
   panel = elements(render());
-  assert.ok(panel.some((element) => element.type === "h3" && element.props.children === academy.academyLessons.profileSetup.es.title));
+  assert.ok(panel.some((element) => element.type === "h2" && element.props.children === academy.academyLessons.profileSetup.es.title));
   assert.ok(panel.some((element) => element.props.href === "/my-profile/setup"));
+});
+
+test("the existing Cannot Open Until video lesson remains available in its editor", () => {
+  const render = assistantHarness("en", true, "/create-moment/cannot-open-until");
+  const copy = exports.momentTechCopy.en;
+  elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
+  let panel = elements(render());
+  panel.find((element) => element.type === "input").props.onChange({ target: { value: "How do I upload a video?" } });
+  panel = elements(render());
+  panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
+  panel = elements(render());
+  assert.ok(panel.some((element) => element.type === "h3" && element.props.children === copy.steps[1].title));
+  assert.ok(panel.some((element) => element.props.href === "/create-moment/cannot-open-until"));
+});
+
+test("Lesson 2 answers in both languages with navigation and step controls", () => {
+  for (const language of ["en", "es"]) {
+    const render = assistantHarness(language, false);
+    const copy = exports.momentTechCopy[language];
+    elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
+    let panel = elements(render());
+    panel.find((element) => element.type === "input").props.onChange({
+      target: { value: language === "en" ? "How do I add a photo?" : "¿Cómo agrego una foto?" },
+    });
+    panel = elements(render());
+    panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
+    panel = elements(render());
+    const lesson = academy.academyLessons.photo[language];
+    assert.ok(panel.some((element) => element.type === "h2" && element.props.children === lesson.title));
+    assert.ok(panel.some((element) => element.type === "p" && element.props.children === lesson.steps[0]));
+    assert.ok(panel.some((element) => element.props.href === "/create-moment"));
+    assert.ok(!panel.some((element) => element.type === "input"));
+    assert.ok(panel.find((element) => element.type === "button" && element.props.children === copy.previous).props.disabled);
+    panel.find((element) => element.type === "button" && element.props.children === copy.next).props.onClick();
+    panel = elements(render());
+    assert.ok(panel.some((element) => element.type === "p" && element.props.children === lesson.steps[1]));
+    panel.find((element) => element.type === "button" && element.props.children === copy.previous).props.onClick();
+    panel = elements(render());
+    assert.ok(panel.some((element) => element.type === "p" && element.props.children === lesson.steps[0]));
+  }
 });
 
 test("the assistant is limited to signed-in users in enabled environments", async () => {

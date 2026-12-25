@@ -10,7 +10,8 @@ export const momentTechCopy = {
     question: "Type in a phrase you need help with",
     placeholder: "For example: How do I add a video?",
     ask: "Send",
-    noMatch: "I don't have guidance for that yet. Try asking about getting started, your profile, membership, or a Cannot Open Until video.",
+    videoTitle: "Cannot Open Until video",
+    noMatch: "I don't have guidance for that yet. Try asking about getting started, creating a Moment, your profile, or membership.",
     steps: [
       { title: "Choose who it is for", text: "In Who is this for?, select a recipient. Then add a Moment Title under Your Story." },
       { title: "Add your video", text: "Under Bring This Moment To Life, select Video and choose an MP4, MOV, or M4V file, up to 100 MiB. The upload begins when you choose the file. You can record on your device first; the editor has no recorder." },
@@ -33,7 +34,8 @@ export const momentTechCopy = {
     question: "Escribe una frase sobre la que necesites ayuda",
     placeholder: "Por ejemplo: ¿Cómo agrego un video?",
     ask: "Enviar",
-    noMatch: "Todavía no tengo una guía para eso. Prueba preguntar sobre primeros pasos, tu perfil, membresía o un video Cannot Open Until.",
+    videoTitle: "Video Cannot Open Until",
+    noMatch: "Todavía no tengo una guía para eso. Prueba preguntar sobre primeros pasos, crear un momento, tu perfil o membresía.",
     steps: [
       { title: "Elige para quién es", text: "En ¿Para quién es?, selecciona un destinatario. Después agrega un título en Tu historia." },
       { title: "Agrega tu video", text: "En Dale vida a este momento, selecciona Video y elige un archivo MP4, MOV o M4V de hasta 100 MiB. La carga comienza al elegir el archivo. Puedes grabarlo primero en tu dispositivo; el editor no tiene grabadora propia." },
@@ -50,7 +52,7 @@ export const momentTechCopy = {
 } satisfies Record<Language, {
   greeting: string; tagline: string; open: string; close: string;
   unavailable: string; question: string; placeholder: string; ask: string;
-  noMatch: string; steps: { title: string; text: string }[];
+  noMatch: string; videoTitle: string; steps: { title: string; text: string }[];
   step: (current: number, total: number) => string;
   previous: string; next: string; editor: string; restart: string;
 }>;
