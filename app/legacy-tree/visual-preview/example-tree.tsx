@@ -15,7 +15,7 @@ const yOf = (person: ExamplePerson) => 20 + (highestGeneration - person.generati
 const controlClass = "min-h-11 rounded-full border border-[color:var(--nsg-accent)]/60 px-4 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]";
 
 export default function ExampleTree() {
-  const [zoom, setZoom] = useState(0.7);
+  const [zoom, setZoom] = useState(0.8);
   const [showLeft, setShowLeft] = useState(true);
   const [showRight, setShowRight] = useState(true);
   const [selected, setSelected] = useState<ExamplePerson | null>(null);
@@ -27,7 +27,7 @@ export default function ExampleTree() {
   useEffect(() => {
     if (viewport.current) {
       viewport.current.scrollLeft = (viewport.current.scrollWidth - viewport.current.clientWidth) / 2;
-      viewport.current.scrollTop = Math.max(0, yOf(examplePeople.find((person) => person.id === "owner")!) * 0.7 - viewport.current.clientHeight / 2);
+      viewport.current.scrollTop = Math.max(0, yOf(examplePeople.find((person) => person.id === "owner")!) * 0.8 - viewport.current.clientHeight / 2);
     }
   }, []);
 
@@ -66,12 +66,14 @@ export default function ExampleTree() {
               <line x1={xOf(examplePeople.find((person) => person.id === "owner")!) + cardWidth / 2} x2={xOf(examplePeople.find((person) => person.id === "partner")!) - cardWidth / 2} y1={yOf(examplePeople.find((person) => person.id === "owner")!) + cardHeight / 2} y2={yOf(examplePeople.find((person) => person.id === "partner")!) + cardHeight / 2} stroke="var(--nsg-accent)" strokeOpacity=".4" />
             </svg>
             {visible.map((person) => (
-              <article key={person.id} style={{ position: "absolute", left: xOf(person) - cardWidth / 2, top: yOf(person), width: cardWidth, height: cardHeight }} className="min-w-0 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-background)] p-3 text-center">
-                <button type="button" onClick={() => setSelected(person)} aria-label={`View fictional details for ${person.name}`} className={`${person.side === "center" && person.generation === 0 ? "h-10 w-10 text-sm" : "h-6 w-6 text-xs"} inline-flex items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/30 text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]`}>
-                  {person.name.split(" ").map((part) => part[0]).join("")}
+              <article key={person.id} style={{ position: "absolute", left: xOf(person) - cardWidth / 2, top: yOf(person), width: cardWidth, height: cardHeight }} className="min-w-0 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-background)] text-center">
+                <button type="button" onClick={() => setSelected(person)} aria-label={`View fictional details for ${person.name}`} className="h-full w-full rounded-2xl p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+                  <span className={`${person.side === "center" && person.generation === 0 ? "h-10 w-10 text-sm" : "h-6 w-6 text-xs"} inline-flex items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/30 text-[color:var(--nsg-accent-light)]`}>
+                    {person.name.split(" ").map((part) => part[0]).join("")}
+                  </span>
+                  <span className="mt-1 block break-words font-serif text-base text-white">{person.name}</span>
+                  <span className="mt-1 block text-sm text-slate-400">{person.label}</span>
                 </button>
-                <p className="mt-1 break-words font-serif text-base text-white">{person.name}</p>
-                <p className="mt-1 text-sm text-slate-400">{person.label}</p>
               </article>
             ))}
           </div>

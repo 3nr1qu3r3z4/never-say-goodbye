@@ -2,8 +2,7 @@
   "git": {
     "deploymentEnabled": {
       "inactivity-baseline-prep": false,
-      "inactivity-release-review": false,
-      "feature/legacy-tree-visual-preview": false
+      "inactivity-release-review": false
     }
   },
   "crons": [
