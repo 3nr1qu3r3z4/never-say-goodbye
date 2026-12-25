@@ -1,5 +1,5 @@
+import Link from "next/link";
 import type { createUsageReport, QuotaStatus } from "@/lib/entitlements";
-import MoreMomentsOptions from "@/app/more-moments-options";
 import { CancelMembershipButton } from "@/app/billing/billing-buttons";
 import type { Language } from "@/lib/language";
 import { membershipMessages } from "@/lib/locales/membership";
@@ -60,16 +60,17 @@ function UsageCard({ label, quota, grandfathered, language }: {
   );
 }
 
-export default function MembershipUsage({ report, planName, themes, subscription, checkoutEnabled, language }: {
+export default function MembershipUsage({ report, planName, themes, subscription, language }: {
   report: UsageReport;
   planName: string;
   themes: readonly string[];
   subscription?: Subscription;
-  checkoutEnabled: boolean;
   language: Language;
 }) {
   const grandfathered = report.betaAccess === "grandfathered";
   const messages = membershipMessages[language];
+  const canUpgrade = report.betaAccess === "not-grandfathered" &&
+    (report.plan === "free" || report.plan === "legacy-plus" || report.plan === "family-legacy");
   return (
     <>
       <header className="mt-10 sm:mt-14">
@@ -88,9 +89,21 @@ export default function MembershipUsage({ report, planName, themes, subscription
           </div>
           <div>
             <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{messages.themes}</dt>
-            <dd className="mt-2 text-sm leading-6 text-slate-200">{themes.join(" · ")}</dd>
+            <dd className="mt-2 text-sm leading-6 text-slate-200">{canUpgrade && report.plan === "free" && themes.length === 1 ? messages.freeThemes : themes.join(" · ")}</dd>
           </div>
         </dl>
+        {canUpgrade ? (
+          <div>
+            <Link href="/pricing" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-[color:var(--nsg-accent)] px-5 text-center text-sm font-semibold text-[color:var(--nsg-background)] hover:bg-[color:var(--nsg-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
+              {messages.upgradeMembership}
+            </Link>
+            <p className="mt-2 text-sm text-slate-300">{messages.upgradeDescription}</p>
+          </div>
+        ) : (
+          <Link href="/pricing" className="mt-6 inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--nsg-accent-light)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
+            {messages.viewPricing}
+          </Link>
+        )}
         {subscription && (
           <div className="mt-6 border-t border-[color:var(--nsg-border)]/10 pt-5">
             <h3 className="text-sm font-semibold text-white">{messages.billing}</h3>
@@ -133,13 +146,6 @@ export default function MembershipUsage({ report, planName, themes, subscription
           <UsageCard label={messages.future} quota={report.futureMomentMakers} grandfathered={grandfathered} language={language} />
           <UsageCard label={messages.cannotOpen} quota={report.cannotOpenUntil} grandfathered={grandfathered} language={language} />
         </div>
-        {(report.plan === "free" || report.plan === "legacy-plus" ||
-          (report.plan === "family-legacy" && report.videos.kind === "total" && report.videos.total.wouldExceedOnAdd)) && (
-          <section aria-labelledby="video-options-heading" className="mt-6 rounded-2xl border border-[color:var(--nsg-accent)]/25 bg-white/[0.03] p-5 text-sm leading-6 text-slate-300">
-            <h3 id="video-options-heading" className="mb-3 font-serif text-xl text-white">{report.plan === "family-legacy" ? messages.videoOptions : "More Moments™"}</h3>
-            <MoreMomentsOptions plan={report.plan} checkoutEnabled={checkoutEnabled} language={language} />
-          </section>
-        )}
       </section>
     </>
   );

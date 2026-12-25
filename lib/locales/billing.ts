@@ -38,6 +38,7 @@ export const spanishBillingErrors = {
   checkoutStartFailed: "No se pudo iniciar el pago. Inténtalo de nuevo.",
   checkoutDisabled: "El pago no está disponible temporalmente. Inténtalo de nuevo más tarde.",
   membershipReview: "Tu membresía actual necesita una revisión de la cuenta antes de poder cambiarla.",
+  accountPurchaseUnavailable: "Tu cuenta no cumple los requisitos para esta compra.",
   otherCheckout: "Ya hay otro pago en curso para esta cuenta.",
   cancelBeforeForever: "Cancela tu membresía activa y espera a que termine el período de facturación actual antes de comprar Legacy Forever.",
   cancelBeforePlan: "Ya tienes una membresía de pago activa. Cancélala y espera a que termine el período de facturación actual antes de elegir otro plan.",

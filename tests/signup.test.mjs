@@ -50,7 +50,7 @@ test("signup requires terms and the existing visibility agreement on the server"
   for (const [key, value] of Object.entries({
     firstName: "Jane", lastName: "Doe", email: "jane@example.test",
     username: "jane_doe", password: "password1", confirmPassword: "password1",
-    displayStyle: "full-name", membership: "free", discoverability: "private",
+    displayStyle: "full-name", membership: "legacy-forever", discoverability: "private",
     visibilityAcknowledgment: "on",
   })) data.set(key, value);
 
@@ -61,12 +61,12 @@ test("signup requires terms and the existing visibility agreement on the server"
   assert.match((await actions.signupAction({}, data)).error, /accept both agreements/);
   assert.equal(queries, 0);
   data.set("visibilityAcknowledgment", "on");
-  for (const membership of ["legacy-plus", "family-legacy", "legacy-forever", "tier-2", "tier-3"]) {
+  for (const membership of ["legacy-plus", "family-legacy", "tier-2", "tier-3"]) {
     data.set("membership", membership);
-    assert.match((await actions.signupAction({}, data)).error, /Only Free Legacy membership/);
+    assert.match((await actions.signupAction({}, data)).error, /Choose Legacy Forever membership/);
     assert.equal(queries, 0);
   }
-  data.set("membership", "free");
+  data.set("membership", "legacy-forever");
   assert.match((await actions.signupAction({}, data)).error, /already exists/);
   assert.equal(queries, 1);
 });
@@ -110,6 +110,9 @@ test("signup carries the visitor language into the new account", async () => {
   const insert = statements.find((statement) => /INSERT INTO users/.test(statement.text));
   assert.match(insert.text, /preferred_language/);
   assert.ok(insert.values.includes("es"));
+  const review = statements.find((statement) => /INSERT INTO beta_access_reviews/.test(statement.text));
+  assert.match(review.text, /'not-grandfathered'/);
+  assert.equal(review.values[0], "id");
   const treeInsert = statements.find((statement) => /INSERT INTO legacy_trees/.test(statement.text));
   assert.equal(treeInsert.values[2], "Legacy Tree™ de Jane Doe");
 });

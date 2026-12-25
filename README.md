@@ -3,6 +3,15 @@
 Never Say Goodbye is a Moment Maker platform for preserving stories, moments,
 and family connections.
 
+## Sr. Moment Tech development guide
+
+Set `SR_MOMENT_TECH_ENABLED=true` to show the signed-in guide. It is disabled
+by default in every environment. The initial Cannot Open Until guide uses locally matched
+questions and does not use an AI provider, read member content, or transmit
+questions. Video delivery guidance is shown only when the existing Cannot Open
+Until entitlement is enabled. A future AI integration requires a separate
+provider, privacy, and cost decision.
+
 ## Removing a Connected Life
 
 Apply `055_remove_connected_life.sql` before deploying this feature. Either
@@ -198,6 +207,11 @@ use Stripe-hosted Checkout. Existing grandfathered beta access is preserved;
 plan quota and theme enforcement remain disabled by default, and existing
 per-file upload limits still apply.
 
+The footer links to pricing for guests and signed-in users. Membership & Usage
+links eligible members to pricing with an upgrade action and provides a neutral
+pricing link for protected or unreviewed accounts. Purchase prompts remain
+suppressed for protected and unreviewed accounts.
+
 The pricing, membership usage, and quota checks use the same approved photo,
 story, audio, video, and Future Moment Maker policy limits. Quota enforcement
 remains controlled by its rollout flag; grandfathered, unreviewed, and legacy
@@ -289,12 +303,12 @@ Current enforcement status:
   on the owner. Drafts and uploads remain unrestricted. Existing content is
   not hidden. Family-only validation applies to new Shared Moments, not
   previously published or restored content.
-- Theme selection is staged behind `MEMBERSHIP_THEME_ENFORCEMENT_ENABLED=true`.
-  Grandfathered, unreviewed, and legacy tier accounts retain their current
-  quota, audience, and theme access. New accounts created while any of these
-  flags is enabled are enrolled in plan enforcement; existing accounts are not
-  automatically reviewed or mapped. Cannot Open Until additionally requires
-  its existing account allowlist.
+- Theme selection follows plan access for standard accounts. Grandfathered,
+  historical unreviewed, legacy tier, and theme-grandfathered accounts retain
+  their protected theme access. New public signups are recorded as
+  `not-grandfathered`; existing unreviewed accounts are not automatically
+  reviewed or mapped. Quota and audience enforcement still use their respective
+  flags. Cannot Open Until additionally requires its existing account allowlist.
 - Legacy Forever successor assignment requires a Lifetime ownership record.
   The founder-only manual workflow and atomic grant are staged behind
   `MEMBERSHIP_LIFETIME_PROVISIONING_ENABLED=true`, disabled by default; see
@@ -501,7 +515,10 @@ Configure these server-only variables separately for Preview and Production:
 
 Checkout is disabled unless `STRIPE_CHECKOUT_ENABLED=true`. To stop new
 checkouts, set it to `false` and deploy that configuration. Purchase controls
-and availability messaging follow the same setting. Then verify every
+and availability messaging follow the same setting. For visual review only,
+`MEMBERSHIP_PURCHASE_UI_PREVIEW=true` shows eligible purchase controls when
+`VERCEL_ENV=preview`, labeled as unavailable; it does not enable checkout.
+Then verify every
 serving deployment rejects checkout. This does not disable webhook processing
 or cancellation. It does not expire Checkout sessions already issued by Stripe:
 inventory and expire open sessions separately, account for in-flight payments,

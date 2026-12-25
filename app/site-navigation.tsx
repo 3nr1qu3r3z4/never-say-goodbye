@@ -8,6 +8,7 @@ import { getRequestLanguage } from "@/lib/request-language";
 import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 import { canManageSuccessor } from "@/lib/successor";
 import { getTranslations } from "@/lib/translations";
+import LanguageNavigation from "./language-navigation";
 import MobileNavigationMenu from "./mobile-navigation-menu";
 
 const linkClassName = "inline-flex min-h-11 items-center px-3 text-sm text-slate-200 transition hover:text-[color:var(--nsg-accent-light)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]";
@@ -23,7 +24,10 @@ function Brand() {
 async function NavigationActions() {
   const user = await getCurrentUser();
   const messages = getTranslations(await getRequestLanguage()).navigation;
-  if (!user) return <Link href="/login" className={linkClassName}>{messages.signIn}</Link>;
+  if (!user) return <div className="ml-auto flex items-center">
+    <Link href="/pricing" className={`${linkClassName} px-2 text-xs sm:px-3 sm:text-sm`}>{messages.pricing}</Link>
+    <Link href="/login" className={linkClassName}>{messages.signIn}</Link>
+  </div>;
 
   const successorEligible = await canManageSuccessor(user.id);
   const links = [
@@ -41,7 +45,7 @@ async function NavigationActions() {
     ...(isFounder(user) ? [["/admin-dashboard", messages.adminDashboard]] : []),
   ];
 
-  return <div className="flex items-center">
+  return <div className="ml-auto flex items-center">
     <MobileNavigationMenu label={messages.menu} summaryClassName={`${linkClassName} cursor-pointer list-none`}>
       {links.map(([href, label]) => <Link key={href} href={href} className={menuItemClassName}>{label}</Link>)}
     </MobileNavigationMenu>
@@ -54,8 +58,11 @@ async function NavigationActions() {
 async function LocalizedNavigation() {
   const language = await getRequestLanguage();
   return <nav lang={language} aria-label={getTranslations(language).navigation.mainNavigation} className={navClassName}>
-    <div className="mx-auto flex max-w-7xl items-center justify-between">
-      <Brand />
+    <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between">
+      <div className="flex min-w-0 items-center gap-2">
+        <Brand />
+        <LanguageNavigation language={language} label={getTranslations(language).navigation.language} />
+      </div>
       <Suspense fallback={null}><NavigationActions /></Suspense>
     </div>
   </nav>;

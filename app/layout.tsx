@@ -7,9 +7,11 @@ import SiteVisitTracker from "./site-visit-tracker";
 import AccountActivityTracker from "./account-activity-tracker";
 import CurrentTheme from "./current-theme";
 import GlobalFamilyFeed from "./global-family-feed";
+import SrMomentTech from "./sr-moment-tech";
 import AccountTimeZone from "./account-time-zone";
 import { ErrorLanguageProvider } from "./error-language";
 import { getCurrentUser } from "@/lib/auth";
+import { cannotOpenUntilEnabled } from "@/lib/cannot-open-until";
 import { getRequestLanguage } from "@/lib/request-language";
 import { getTranslations, type Translation } from "@/lib/translations";
 import type { Language } from "@/lib/language";
@@ -42,11 +44,18 @@ async function InitializeAccountTimeZone() {
   return user && !user.timeZone ? <AccountTimeZone initialize language={user.preferredLanguage} /> : null;
 }
 
+async function AuthenticatedMomentTech() {
+  if (process.env.SR_MOMENT_TECH_ENABLED !== "true") return null;
+  const user = await getCurrentUser();
+  return user ? <SrMomentTech language={user.preferredLanguage} canSend={cannotOpenUntilEnabled(user.id)} /> : null;
+}
+
 function FooterLinks({ messages, language }: { messages: Translation["navigation"]; language: Language }) {
   return (
     <nav lang={language} aria-label={messages.footerNavigation} className="flex flex-wrap justify-center gap-x-6">
       {([
         ["/about", messages.about],
+        ["/pricing", messages.pricing],
         ["/privacy", messages.privacy],
         ["/terms", messages.terms],
         ["/contact-support", messages.contactSupport],
@@ -81,6 +90,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <ErrorLanguageProvider language={language}>{children}</ErrorLanguageProvider>
         </div>
         <Suspense fallback={null}><AuthenticatedFamilyFeed /></Suspense>
+        <Suspense fallback={null}><AuthenticatedMomentTech /></Suspense>
         <footer className="mt-auto text-center">
           <div className="relative flex min-h-48 items-center justify-center overflow-hidden bg-[color:var(--nsg-footer-top)] px-6 py-10">
             <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center text-[clamp(10rem,25vw,17rem)] leading-none font-bold tracking-tight text-[color:var(--nsg-footer-watermark)]">NSG</span>

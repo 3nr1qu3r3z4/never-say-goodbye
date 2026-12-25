@@ -253,7 +253,8 @@ export async function saveTimeCapsuleContent(_state: TimeCapsuleActionState, for
         ${photoAction}, ${photoData}, ${photoName}, ${videoAction}, ${videoId}, ${audioAction}, ${audioId}
       ) AS result
     `;
-    const rows = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true"
+    const rows = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true" &&
+      user.membership !== "legacy-forever"
       ? (await sql.transaction([
           sql`SELECT enforce_membership_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb,
             'edit', ${id}, ${null}, ${story}, ${photoAction}, ${audioAction}, ${videoAction})`,

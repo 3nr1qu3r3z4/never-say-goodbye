@@ -33,7 +33,7 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
   const [customDisplayName, setCustomDisplayName] = useState("");
   const [displayStyle, setDisplayStyle] =
     useState<(typeof displayOptions)[number]["value"]>("full-name");
-  const [selectedPlan, setSelectedPlan] = useState("free");
+  const [selectedPlan, setSelectedPlan] = useState("legacy-forever");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [discoverability, setDiscoverability] = useState<"private" | "searchable" | "public">("searchable");
   const [showSearchWarning, setShowSearchWarning] = useState(false);
@@ -403,7 +403,8 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
             </div>
             <fieldset className="grid gap-4 md:grid-cols-2">
               <legend className="sr-only">{messages.membershipLegend}</legend>
-              {membershipPlans.map((plan) => (
+              <input type="hidden" name="membership" value="legacy-forever" />
+              {membershipPlans.filter((plan) => plan.id === "legacy-forever").map((plan) => (
                 <div
                   key={plan.id}
                   aria-disabled={!plan.available || undefined}

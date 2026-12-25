@@ -39,6 +39,7 @@ export default async function AdminDashboardPage() {
           </div>
           <p className="mt-3 text-slate-400">{m.intro}</p>
           <Link href="/admin-dashboard/lifetime" className="mt-4 inline-block text-sm text-[color:var(--nsg-accent-light)] underline">{m.provisioning}</Link>
+          <Link href="/admin-dashboard/users" className="ml-5 mt-4 inline-block text-sm text-[color:var(--nsg-accent-light)] underline">User Management</Link>
         </header>
 
         <section aria-labelledby="overview-heading">

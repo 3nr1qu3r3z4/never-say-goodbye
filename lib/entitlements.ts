@@ -46,14 +46,16 @@ export function resolveEntitlements(plan: PlanId, betaAccess: BetaAccess): Entit
   if (!basePolicy) throw new Error(`Unknown membership plan: ${plan}`);
   const policy = { ...basePolicy };
   validateBetaAccess(betaAccess);
-  const eligible = betaAccess === "not-grandfathered";
-  const themesEnforced = eligible && process.env.MEMBERSHIP_THEME_ENFORCEMENT_ENABLED === "true";
+  const normalizedAccess: BetaAccess = plan === "legacy-forever" ? "grandfathered" : betaAccess;
+  const eligible = plan !== "legacy-forever" && normalizedAccess === "not-grandfathered";
   return {
     plan,
     legacyMembership: null,
-    betaAccess,
-    enforcementEnabled: eligible && process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true",
-    currentThemes: themesEnforced ? policy.themes : siteThemes.map((theme) => theme.id),
+    betaAccess: normalizedAccess,
+    enforcementEnabled: plan === "legacy-forever" ? false
+      : eligible && process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true",
+    currentThemes: plan === "legacy-forever" ? siteThemes.map((theme) => theme.id)
+      : eligible ? policy.themes : siteThemes.map((theme) => theme.id),
     planThemes: policy.themes,
     futureThemes: betaAccess === "unreviewed" ? null
       : betaAccess === "grandfathered" ? familyThemes : policy.themes,

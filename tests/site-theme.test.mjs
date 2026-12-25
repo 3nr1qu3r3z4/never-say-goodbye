@@ -60,16 +60,17 @@ function themeForm(value) {
   return data;
 }
 
-test("each curated theme can be saved for the signed-in user regardless of beta membership", async () => {
+test("theme saves are scoped to the signed-in user and checked against plan access", async () => {
   for (const theme of themes.siteThemes) {
     const { actions, queries, revalidated } = actionFixture({ id: "alice", membership: "free" });
     const result = await actions.saveSiteTheme({}, themeForm(theme.id));
     assert.ok(result.success);
     assert.equal(queries.length, 1);
-    assert.match(queries[0].text, /UPDATE users SET site_theme = \?/);
-    assert.match(queries[0].text, /WHERE id = \?/);
+    assert.match(queries[0].text, /UPDATE users u SET site_theme = \?/);
+    assert.match(queries[0].text, /WHERE u.id = \?/);
+    assert.match(queries[0].text, /theme_access_grandfathered/);
     assert.equal(queries[0].values[0], theme.id);
-    assert.equal(queries[0].values.at(-1), "alice");
+    assert.equal(queries[0].values[2], "alice");
     assert.deepEqual(revalidated, [["/", "layout"]]);
   }
 });
@@ -106,7 +107,7 @@ test("theme enforcement respects plans and preserves grandfathered and unreviewe
       "@/lib/db": { getSql: () => sql },
       "@/lib/site-themes": themes,
       "@/lib/membership-plans": loadModule("lib/membership-plans.ts"),
-    }, { MEMBERSHIP_THEME_ENFORCEMENT_ENABLED: "true" });
+    });
     for (const [plan, allowed] of [
       ["free", ["classic"]],
       ["plus", ["classic", "evergreen", "ocean"]],
@@ -148,7 +149,7 @@ test("invalid or unauthenticated theme changes cannot write and missing users re
   assert.equal(missing.revalidated.length, 0);
 });
 
-test("appearance presents preview controls without plan restrictions or lock messaging", () => {
+test("appearance permits previewing unavailable themes without enabling their selection", () => {
   const Appearance = loadModule("app/my-profile/appearance.tsx", {
     "react/jsx-runtime": jsxRuntime,
     react: React,
@@ -176,9 +177,11 @@ test("appearance presents preview controls without plan restrictions or lock mes
   const restricted = renderToStaticMarkup(React.createElement(Appearance, {
     selectedTheme: "sunset", availableThemes: ["classic"], language: "en",
   }));
-  assert.doesNotMatch(restricted, /membership|Available with|🔒/);
+  assert.match(restricted, /Preview only with your current membership/);
   assert.match(restricted, /<input(?=[^>]*disabled="")(?=[^>]*value="sunset")[^>]*>/);
   assert.match(restricted, /<input(?![^>]*disabled="")(?=[^>]*value="classic")[^>]*>/);
+  assert.match(restricted, /<button type="button"(?![^>]*disabled)[^>]*aria-label="Preview: Sunset Memories"/);
+  assert.match(restricted, /<button type="submit" disabled=""/);
   const spanish = renderToStaticMarkup(React.createElement(Appearance, {
     selectedTheme: "sunset", availableThemes: ["classic"], language: "es",
   }));
@@ -186,6 +189,7 @@ test("appearance presents preview controls without plan restrictions or lock mes
   assert.match(spanish, /Sunset Memories/);
   assert.doesNotMatch(spanish, /Disponible con|🔒/);
   assert.match(spanish, /Guardar tema del sitio/);
+  assert.match(spanish, /Solo vista previa con tu membresía actual/);
   assert.match(spanish, /<input(?=[^>]*disabled="")(?=[^>]*value="sunset")[^>]*>/);
 });
 
@@ -218,10 +222,11 @@ test("theme action localizes account-specific validation and success", async () 
 });
 
 test("theme sync uses the signed-in account and defaults guests to classic", async () => {
-  for (const [user, expected] of [[null, "classic"], [{ siteTheme: "cottage" }, "cottage"]]) {
+  for (const [user, allowed, expected] of [[null, [], "classic"], [{ id: "owner", siteTheme: "cottage" }, ["cottage"], "cottage"], [{ id: "owner", siteTheme: "cottage" }, ["classic"], "classic"]]) {
     const currentTheme = loadModule("app/current-theme.tsx", {
       "react/jsx-runtime": jsxRuntime,
       "@/lib/auth": { getCurrentUser: async () => user },
+      "@/lib/entitlements": { getEntitlements: async () => ({ currentThemes: allowed }) },
       "@/lib/site-themes": themes,
       "./theme-sync": { default: () => null },
     }).default;
@@ -311,10 +316,12 @@ test("saved theme follows the account across sessions without leaking to another
         last_activity_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
       );
       CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT, expires_at TEXT, created_at TEXT);
+      CREATE TABLE beta_access_reviews (user_id TEXT PRIMARY KEY, status TEXT NOT NULL);
       INSERT INTO users (id, membership) VALUES ('alice', 'free'), ('bob', 'free');
     `);
     await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "024_site_theme.sql"), "utf8"));
     await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "060_preferred_language.sql"), "utf8"));
+    await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "077_grandfather_theme_access.sql"), "utf8"));
     for (const [token, user] of [["alice-device-1", "alice"], ["alice-device-2", "alice"], ["bob-device", "bob"]]) {
       await db.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)", [
         crypto.createHash("sha256").update(token).digest("hex"), user, "2999-01-01T00:00:00.000Z",
@@ -345,6 +352,7 @@ test("saved theme follows the account across sessions without leaking to another
     const action = loadModule("app/actions/appearance.ts", {
       "next/cache": { revalidatePath: () => {} },
       "@/lib/auth": auth,
+      "@/lib/entitlements": { getEntitlements: async () => ({ currentThemes: themes.siteThemes.map((theme) => theme.id) }) },
       "@/lib/db": { getSql: () => sql },
       "@/lib/site-themes": themes,
       "@/lib/membership-plans": loadModule("lib/membership-plans.ts"),
@@ -352,6 +360,7 @@ test("saved theme follows the account across sessions without leaking to another
     const currentTheme = loadModule("app/current-theme.tsx", {
       "react/jsx-runtime": jsxRuntime,
       "@/lib/auth": auth,
+      "@/lib/entitlements": { getEntitlements: async () => ({ currentThemes: themes.siteThemes.map((theme) => theme.id) }) },
       "@/lib/site-themes": themes,
       "./theme-sync": { default: () => null },
     }).default;

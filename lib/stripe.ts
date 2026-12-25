@@ -47,8 +47,7 @@ export function getStripeWebhookSecret() {
 export function expectedStripeLivemode() {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new BillingConfigurationError("Payments are not configured yet.", "notConfigured");
-  if (!key.startsWith("sk_test_") && !key.startsWith("sk_live_")) {
-    throw new BillingConfigurationError("The Stripe secret key has an invalid mode.", "invalidKeyMode");
-  }
-  return key.startsWith("sk_live_");
+  if (key.startsWith("sk_test_") || key.startsWith("rk_test_")) return false;
+  if (key.startsWith("sk_live_") || key.startsWith("rk_live_")) return true;
+  throw new BillingConfigurationError("The Stripe secret key has an invalid mode.", "invalidKeyMode");
 }

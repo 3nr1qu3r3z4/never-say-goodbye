@@ -64,13 +64,36 @@ test("Stripe prices must match amount, currency, mode, interval, and key environ
   assert.throws(() => catalog.assertStripePriceMatches({ ...price, active: false }, product, false), /does not match/);
 });
 
+test("Stripe mode detection supports restricted keys and rejects unknown key modes", () => {
+  const env = {};
+  const stripe = loadModule("lib/stripe.ts", { "server-only": {}, stripe: {} }, env);
+  for (const [key, expected] of [
+    ["sk_test_example", false],
+    ["rk_test_example", false],
+    ["sk_live_example", true],
+    ["rk_live_example", true],
+  ]) {
+    env.STRIPE_SECRET_KEY = key;
+    assert.equal(stripe.expectedStripeLivemode(), expected);
+  }
+  for (const key of ["pk_live_example", "rk_unknown_example"]) {
+    env.STRIPE_SECRET_KEY = key;
+    assert.throws(() => stripe.expectedStripeLivemode(), /invalid mode/);
+  }
+});
+
 test("Checkout uses Stripe's payment mode for one-time products and enforces each More Moments offer's membership", async () => {
   let membership = "free";
+  let betaAccess = "not-grandfathered";
+  let hasLifetimeOwnership = false;
   const sessions = [];
+  let priceRequests = 0;
   const sql = async (strings) => {
     const query = strings.join("?");
+    if (query.includes("begin_account_checkout")) return [{ id: "00000000-0000-4000-8000-000000000001" }];
+    if (query.includes("finish_account_checkout") || query.includes("assert_account_checkout")) return [];
     if (query.includes("SELECT u.membership")) {
-      return [{ membership, hasLifetimeOwnership: false, hasTransferHistory: false }];
+      return [{ membership, betaAccess, hasLifetimeOwnership, hasTransferHistory: false }];
     }
     if (query.includes('SELECT product_key AS "productKey", status')) return [];
     if (query.includes('checkout_session_id AS "sessionId"')) return [];
@@ -81,6 +104,7 @@ test("Checkout uses Stripe's payment mode for one-time products and enforces eac
   };
   const stripe = {
     prices: { retrieve: async (id) => {
+      priceRequests++;
       const product = catalog.billingProduct(id);
       return {
         active: true, currency: "usd", unit_amount: product.priceCents,
@@ -123,6 +147,21 @@ test("Checkout uses Stripe's payment mode for one-time products and enforces eac
   await billing.createCheckout(user, "more-moments-legacy-plus");
   assert.equal(sessions.at(-1).mode, "payment");
   await assert.rejects(billing.createCheckout(user, "more-moments-free"), /not available for your current membership/);
+  assert.equal(sessions.length, 4);
+  membership = "free";
+  const before = priceRequests;
+  for (betaAccess of ["grandfathered", null]) {
+    for (const key of ["legacy-plus", "more-moments-free"]) {
+      await assert.rejects(billing.createCheckout(user, key), /not eligible/);
+    }
+  }
+  betaAccess = "not-grandfathered";
+  hasLifetimeOwnership = true;
+  await assert.rejects(billing.createCheckout(user, "more-moments-free"), /already has Legacy Forever/);
+  hasLifetimeOwnership = false;
+  membership = "legacy-forever";
+  await assert.rejects(billing.createCheckout(user, "legacy-plus"), /already has Legacy Forever/);
+  assert.equal(priceRequests, before);
   assert.equal(sessions.length, 4);
 });
 

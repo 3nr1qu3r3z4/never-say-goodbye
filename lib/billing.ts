@@ -21,6 +21,7 @@ export class BillingError extends Error {
 
 type BillingAccount = {
   membership: string;
+  betaAccess: string | null;
   hasLifetimeOwnership: boolean;
   hasTransferHistory: boolean;
 };
@@ -57,11 +58,11 @@ async function checkoutPrice(key: BillingProductKey) {
 async function currentAccount(userId: string): Promise<BillingAccount> {
   const sql = getSql();
   const [account] = await sql`
-    SELECT u.membership,
+    SELECT u.membership, r.status AS "betaAccess",
       EXISTS (SELECT 1 FROM lifetime_memberships l WHERE l.current_owner_user_id = u.id) AS "hasLifetimeOwnership",
       EXISTS (SELECT 1 FROM successor_transfers t
         WHERE t.original_owner_user_id = u.id OR t.successor_user_id = u.id) AS "hasTransferHistory"
-    FROM users u WHERE u.id = ${userId}
+    FROM users u LEFT JOIN beta_access_reviews r ON r.user_id = u.id WHERE u.id = ${userId}
   ` as BillingAccount[];
   if (!account) throw new BillingError("Your account is unavailable.", "accountUnavailable");
   return account;
@@ -178,12 +179,18 @@ async function createCheckoutWithOperation(user: {
   email: string;
   displayName: string;
 }, key: BillingProductKey, operationId: string) {
-  const { product, priceId } = await checkoutPrice(key);
-  const appUrl = getAppUrl();
   const account = await currentAccount(user.id);
+  if (account.betaAccess !== "not-grandfathered") {
+    throw new BillingError("Your account is not eligible for this purchase.", "accountPurchaseUnavailable");
+  }
+  if (account.membership === "legacy-forever" || account.hasLifetimeOwnership) {
+    throw new BillingError("Your account already has Legacy Forever access.", "alreadyForever");
+  }
   if (account.membership === "tier-2" || account.membership === "tier-3") {
     throw new BillingError("Your existing membership needs an account review before it can be changed.", "membershipReview");
   }
+  const { product, priceId } = await checkoutPrice(key);
+  const appUrl = getAppUrl();
 
   const sql = getSql();
   const [selectedSubscription] = await sql`

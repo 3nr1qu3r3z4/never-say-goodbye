@@ -8,14 +8,14 @@ type PricingMessages = {
   choosePlan: (name: string) => string; signIn: string; information: string; billing: string;
   cancel: string; memoriesYours: string; cancelDetails: string; cancelHeading: string;
   accountActive: string; memoriesPreserved: string; accessible: string; renew: string;
-  purchasesUnavailable: string; overLimit: string; preserved: string; upgrade: string; neverDelete: string;
+  purchasesUnavailable: string; previewCheckoutUnavailable: string; overLimit: string; preserved: string; upgrade: string; neverDelete: string;
   extraPrompt: string; videos: string; oneTime: string; purchaseVideos: (count: number) => string;
   createPurchase: string; capacity: string; available: string; promise: string; promiseIntro: string; promiseDetails: string;
 };
 
 export const pricingMessages: Record<Language, PricingMessages> = {
   en: {
-    eyebrow: "A legacy for every family", heading: "Membership Plans & Pricing", explore: "Explore membership plans and benefits.",
+    eyebrow: "A legacy for every family", heading: "Memberships & Pricing", explore: "Explore membership plans and benefits.",
     choose: "Choose the plan that feels right for your story.",
     popular: "⭐ Most Popular", comingSoon: "Coming Soon", viewUsage: "View Membership & Usage", createFree: "Create a Free Account",
     choosePlan: (name) => `Choose ${name}`, signIn: "Sign in to purchase", information: "Membership Information",
@@ -25,6 +25,7 @@ export const pricingMessages: Record<Language, PricingMessages> = {
     cancelHeading: "What Happens When I Cancel?", accountActive: "Your account remains active.", memoriesPreserved: "Your memories remain preserved.",
     accessible: "Your Legacy Tree™, Connected Lives™, Family Calendar™, Stories, Photos, Shared Moments™, Personal Moments™, and Audio Moments™ remain accessible according to your membership level and permissions.",
     renew: "You may renew your membership at any time.", purchasesUnavailable: "Paid membership purchases are temporarily unavailable.",
+    previewCheckoutUnavailable: "Checkout is unavailable in this Preview.",
     overLimit: "If Your Content Exceeds Free Legacy™ Limits",
     preserved: "Existing content remains preserved and accessible. When limits are enforced, accounts cannot add new content in a category above their limit.",
     upgrade: "Eligible accounts can upgrade their membership or purchase More Moments™ for videos.",
@@ -47,6 +48,7 @@ export const pricingMessages: Record<Language, PricingMessages> = {
     cancelHeading: "¿Qué sucede cuando cancelo?", accountActive: "Tu cuenta permanece activa.", memoriesPreserved: "Tus recuerdos permanecen conservados.",
     accessible: "Tu Legacy Tree™, Connected Lives™, Family Calendar™, historias, fotos, momentos compartidos, momentos personales y momentos de audio siguen siendo accesibles según tu nivel de membresía y permisos.",
     renew: "Puedes renovar tu membresía en cualquier momento.", purchasesUnavailable: "Las compras de membresías de pago no están disponibles temporalmente.",
+    previewCheckoutUnavailable: "El pago no está disponible en esta vista previa.",
     overLimit: "Si tu contenido supera los límites de Free Legacy™",
     preserved: "El contenido existente permanece conservado y accesible. Cuando se aplican límites, las cuentas no pueden añadir contenido en una categoría que supere su límite.",
     upgrade: "Las cuentas elegibles pueden mejorar su membresía o comprar More Moments™ para videos.",

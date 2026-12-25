@@ -40,6 +40,7 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}, allEx
     "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/image": { default: () => null },
     "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/entitlements": { getEntitlements: async () => ({ betaAccess: "not-grandfathered" }) },
     "@/lib/admin": { isFounder: (candidate) => candidate.id === "founder" },
     "@/lib/successor": { canManageSuccessor: async () => true },
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
@@ -64,7 +65,7 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}, allEx
     "@/lib/locales/moment-editor": loadLocale("moment-editor"),
     "@/lib/locales/metadata": loadLocale("metadata"),
     "./error-language": { ErrorLanguageProvider: ({ children }) => children },
-    "./language-navigation": { default: ({ className }) => React.createElement("a", { href: "/", className }, "Never Say Goodbye") },
+    "./language-navigation": { default: ({ language, label }) => React.createElement("form", { "aria-label": label, "data-language": language }, "English | Español") },
     "@/lib/checkout-enabled": { isCheckoutEnabled: () => true },
     "@/app/actions/auth": { logoutAction: () => {} },
     "@/app/billing/billing-buttons": {
@@ -88,6 +89,7 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}, allEx
   };
   vm.runInNewContext(compiled, {
     exports,
+    process: { env: {} },
     ...globals,
     require: (name) => {
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
@@ -254,17 +256,65 @@ test("primary navigation uses the selected language for its landmark label", asy
 test("the approved logo links home on every screen", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"], { id: "viewer" });
   const container = (await navigation().props.children.type()).props.children;
-  const brand = container.props.children[0].type();
+  const brand = container.props.children[0].props.children[0].type();
   assert.equal(brand.props.href, "/");
   assert.equal(brand.props.children.props.src, "/logo.png");
 });
 
-test("guest primary navigation presents only sign in", async () => {
+test("the language selector appears beside the header logo, not in the homepage", async () => {
+  for (const [user, language] of [[null, "en"], [{ id: "viewer" }, "es"]]) {
+    const overrides = {
+      "@/lib/request-language": { getRequestLanguage: async () => language },
+      "@/lib/translations": { getTranslations: () => loadLocale(language)[language] },
+    };
+    const navigation = loadPage(["app", "site-navigation.tsx"], user, overrides);
+    const container = (await navigation().props.children.type()).props.children;
+    const group = container.props.children[0];
+    assert.equal(group.props.children[0].type().props.href, "/");
+    const selector = group.props.children[1];
+    assert.equal(selector.props.language, language);
+    assert.equal(selector.props.label, loadLocale(language)[language].navigation.language);
+    const page = loadPage(["app", "page.tsx"], user, overrides);
+    assert.doesNotMatch(renderToStaticMarkup(await page().props.children.type()), /English \| Español/);
+  }
+});
+
+test("guest primary navigation provides pricing and sign in", async () => {
   const navigation = loadPage(["app", "site-navigation.tsx"]);
   const container = (await navigation().props.children.type()).props.children;
   const html = await renderSuspendedActions(container);
   assert.match(html, /href="\/login"[^>]*>Sign In<\/a>/);
+  assert.match(html, /href="\/pricing"[^>]*>Memberships &amp; Pricing<\/a>/);
   assert.doesNotMatch(html, /href="\/signup"|<summary|Sign Out/);
+});
+
+test("the footer links to localized pricing for guests and signed-in users", async () => {
+  for (const [user, language, label] of [
+    [null, "en", "Memberships &amp; Pricing"],
+    [null, "es", "Planes y precios de membresía"],
+    [{ id: "viewer" }, "en", "Memberships &amp; Pricing"],
+    [{ id: "viewer" }, "es", "Planes y precios de membresía"],
+  ]) {
+    const layout = loadPage(["app", "layout.tsx"], user, {
+      "next/font/google": { Geist: () => ({ variable: "sans" }), Geist_Mono: () => ({ variable: "mono" }) },
+      "./site-navigation": { default: () => null },
+      "./site-visit-tracker": { default: () => null },
+      "./account-activity-tracker": { default: () => null },
+      "./account-time-zone": { default: () => null },
+      "./current-theme": { default: () => null },
+      "./global-family-feed": { default: () => null },
+      "./globals.css": {},
+      "@/lib/request-language": { getRequestLanguage: async () => language },
+      "@/lib/translations": { getTranslations: () => loadLocale(language)[language] },
+    });
+    const tree = await layout({ children: null });
+    const footer = tree.props.children.props.children.at(-1);
+    const suspense = footer.props.children[1].props.children[0];
+    const links = await suspense.props.children.type();
+    const html = renderToStaticMarkup(links);
+    assert.match(html, new RegExp(`href="/pricing"[^>]*>${label}</a>`));
+    assert.doesNotMatch(html, /Upgrade|Mejorar|data-product=/);
+  }
 });
 
 test("mobile menu closes after selection, outside taps, route changes and browser history", () => {
@@ -530,14 +580,33 @@ test("Legacy Forever members see plan information without purchase or upgrade pr
   assert.doesNotMatch(forever, /Your account has Legacy Forever membership/);
   assert.match(forever, /Legacy Plus/);
   assert.match(forever, /Family Legacy/);
-  assert.doesNotMatch(forever, /data-product=|Sign in to purchase|Choose the plan|upgrade|Need room/i);
+  assert.doesNotMatch(forever, /data-product=|Sign in to purchase|Choose the plan|upgrade|Need room|Most Popular/i);
   const free = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "free" })());
   for (const product of ["legacy-plus", "family-legacy", "legacy-forever", "more-moments-free"]) {
     assert.match(free, new RegExp(`data-product="${product}"`));
   }
+  const plus = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-plus" })());
+  assert.match(plus, /data-product="more-moments-legacy-plus"/);
+  assert.doesNotMatch(plus, /data-product="more-moments-free"/);
   const guest = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"])());
   assert.match(guest, /Sign in to purchase/);
   assert.match(guest, /Create a Free Account/);
+});
+
+test("grandfathered and unreviewed accounts see pricing without purchase prompts", async () => {
+  for (const betaAccess of ["grandfathered", "unreviewed"]) {
+    let requestedUserId;
+    const page = loadPage(["app", "pricing", "page.tsx"], { id: "viewer", membership: "free" }, {
+      "@/lib/entitlements": { getEntitlements: async (id) => {
+        requestedUserId = id;
+        return { betaAccess };
+      } },
+    });
+    const html = renderToStaticMarkup(await page());
+    assert.equal(requestedUserId, "viewer");
+    assert.match(html, /Legacy Plus/);
+    assert.doesNotMatch(html, /data-product=|Sign in to purchase|Choose the plan|upgrade|Need room|Most Popular/i);
+  }
 });
 
 test("Spanish pricing preserves limits and suppresses purchase prompts for Forever accounts", async () => {
@@ -570,7 +639,7 @@ test("pricing metadata follows the request language for search and sharing", asy
   assert.equal(metadata.openGraph.description, metadata.description);
   assert.equal(metadata.twitter.title, metadata.title);
   language = "en";
-  assert.match((await page.generateMetadata()).title, /Membership Plans/);
+  assert.match((await page.generateMetadata()).title, /Memberships & Pricing/);
 });
 
 test("pricing places plan cards directly after the header without a membership-status panel", async () => {
@@ -604,6 +673,36 @@ test("stopped checkout removes purchase actions and availability promises from p
   const help = renderToStaticMarkup(await helpPage().props.children.type());
   assert.match(help, /Paid purchases are temporarily unavailable/);
   assert.doesNotMatch(help, /Purchase after sign-in|purchase paid plans through secure checkout/i);
+});
+
+test("purchase controls can be reviewed only in Preview without enabling checkout or exposing them to protected accounts", async () => {
+  const disabled = { "@/lib/checkout-enabled": { isCheckoutEnabled: () => false } };
+  const preview = { process: { env: { VERCEL_ENV: "preview", MEMBERSHIP_PURCHASE_UI_PREVIEW: "true" } } };
+  const free = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "free" }, disabled, preview)());
+  for (const product of ["legacy-plus", "family-legacy", "legacy-forever", "more-moments-free"]) {
+    assert.match(free, new RegExp(`data-product="${product}"`));
+  }
+  assert.match(free, /Checkout is unavailable in this Preview/);
+  const plus = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-plus" }, disabled, preview)());
+  assert.match(plus, /data-product="more-moments-legacy-plus"/);
+  assert.doesNotMatch(plus, /data-product="more-moments-free"/);
+  const guest = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], null, disabled, preview)());
+  assert.match(guest, /Sign in to purchase/);
+  assert.match(guest, /Checkout is unavailable in this Preview/);
+  const spanish = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "free" }, {
+    ...disabled, "@/lib/request-language": { getRequestLanguage: async () => "es" },
+  }, preview)());
+  assert.match(spanish, /El pago no está disponible en esta vista previa/);
+  const forever = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "legacy-forever" }, disabled, preview)());
+  assert.doesNotMatch(forever, /data-product=|Checkout is unavailable in this Preview/);
+  for (const betaAccess of ["grandfathered", "unreviewed"]) {
+    const overrides = { ...disabled, "@/lib/entitlements": { getEntitlements: async () => ({ betaAccess }) } };
+    const html = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { id: "viewer", membership: "free" }, overrides, preview)());
+    assert.doesNotMatch(html, /data-product=|Checkout is unavailable in this Preview/);
+  }
+  const production = { process: { env: { VERCEL_ENV: "production", MEMBERSHIP_PURCHASE_UI_PREVIEW: "true" } } };
+  const html = renderToStaticMarkup(await loadPage(["app", "pricing", "page.tsx"], { membership: "free" }, disabled, production)());
+  assert.doesNotMatch(html, /data-product=|Checkout is unavailable in this Preview/);
 });
 
 test("pricing preserves approved plans and exposes available purchase paths", async () => {

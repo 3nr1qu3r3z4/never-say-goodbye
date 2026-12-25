@@ -154,7 +154,12 @@ export async function getFamilyPlaceholders() {
     SELECT fp.id, fp.name, fp.relationship
     FROM family_placeholders AS fp
     JOIN legacy_tree_members AS ltm ON ltm.tree_id = fp.legacy_tree_id
+    JOIN legacy_trees tree ON tree.id = fp.legacy_tree_id
+    JOIN users owner ON owner.id = tree.owner_user_id
+    JOIN users creator ON creator.id = fp.created_by_user_id
     WHERE ltm.user_id = ${user.id}
+      AND owner.account_status <> 'inactive'
+      AND creator.account_status <> 'inactive'
     ORDER BY fp.name
   `) as { id: string; name: string; relationship: string }[];
 }
@@ -168,15 +173,23 @@ export async function getTimeCapsuleRecipients() {
     sql`SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
       JOIN users u ON u.id = CASE WHEN c.owner_user_id = ${user.id} THEN c.connected_user_id ELSE c.owner_user_id END
       WHERE c.status = 'accepted' AND (c.owner_user_id = ${user.id} OR c.connected_user_id = ${user.id})
+        AND u.account_status <> 'inactive'
       ORDER BY name, u.id`,
     sql`SELECT DISTINCT f.id, f.name, f.relationship FROM future_moment_makers f
+      JOIN users owner ON owner.id = f.owner_user_id
       WHERE f.archived_at IS NULL AND f.status <> 'archived' AND
+        owner.account_status <> 'inactive' AND
         (f.owner_user_id = ${user.id} OR EXISTS (
           SELECT 1 FROM legacy_tree_members t WHERE t.tree_id = f.legacy_tree_id AND t.user_id = ${user.id}))
       ORDER BY f.name, f.id`,
     sql`SELECT DISTINCT f.id, f.name, f.relationship FROM family_placeholders f
       JOIN legacy_tree_members t ON t.tree_id = f.legacy_tree_id
-      WHERE t.user_id = ${user.id} AND f.death_year IS NULL AND NOT EXISTS (
+      JOIN legacy_trees tree ON tree.id = f.legacy_tree_id
+      JOIN users owner ON owner.id = tree.owner_user_id
+      JOIN users creator ON creator.id = f.created_by_user_id
+      WHERE t.user_id = ${user.id} AND owner.account_status <> 'inactive'
+        AND creator.account_status <> 'inactive'
+        AND f.death_year IS NULL AND NOT EXISTS (
         SELECT 1 FROM honored_lives h WHERE h.family_placeholder_id = f.id)
       ORDER BY f.name, f.id`,
   ]);
@@ -196,11 +209,16 @@ export async function getPersonalMomentRecipients() {
     sql`SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
       JOIN users u ON u.id = CASE WHEN c.owner_user_id = ${user.id} THEN c.connected_user_id ELSE c.owner_user_id END
       WHERE c.status = 'accepted' AND (c.owner_user_id = ${user.id} OR c.connected_user_id = ${user.id})
-        AND u.id <> ${user.id}
+        AND u.id <> ${user.id} AND u.account_status <> 'inactive'
       ORDER BY name, u.id`,
     sql`SELECT DISTINCT u.id, u.display_name AS name FROM legacy_tree_members a
-      JOIN legacy_tree_members b ON b.tree_id = a.tree_id JOIN users u ON u.id = b.user_id
+      JOIN legacy_tree_members b ON b.tree_id = a.tree_id
+      JOIN legacy_trees tree ON tree.id = a.tree_id
+      JOIN users owner ON owner.id = tree.owner_user_id
+      JOIN users u ON u.id = b.user_id
       WHERE a.user_id = ${user.id} AND b.user_id <> ${user.id}
+        AND owner.account_status <> 'inactive'
+        AND u.account_status <> 'inactive'
       ORDER BY name, u.id`,
   ]);
   return {
@@ -481,7 +499,8 @@ export async function publishMoment(
   if (sendTimeCapsule) {
     statements.push(sql`SELECT lock_account_time_zone(${user.id}, ${user.timeZone})`);
   }
-  if (process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
+  if (process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true" &&
+      user.membership !== "legacy-forever") {
     statements.push(sql`SELECT enforce_membership_quota(
       ${user.id}, ${membershipQuotaPolicies()}::jsonb, 'publish', ${null}, ${kind},
       ${draft.story.trim()}, ${draft.content.includes("photo") ? "replace" : "keep"},
@@ -493,7 +512,8 @@ export async function publishMoment(
       )`);
     }
   }
-  if (kind === "shared" && process.env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED === "true") {
+  if (kind === "shared" && process.env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED === "true" &&
+      user.membership !== "legacy-forever") {
     statements.push(sql`SELECT enforce_membership_family_audience(${user.id}, ${draft.audience})`);
   }
   if (futureMakerId) {

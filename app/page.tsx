@@ -5,7 +5,6 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { getRequestLanguage } from "@/lib/request-language";
 import { getTranslations } from "@/lib/translations";
-import LanguageNavigation from "./language-navigation";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { title, motto, preserve, share } = getTranslations(await getRequestLanguage()).homepage;
@@ -106,7 +105,6 @@ async function HomepageContent() {
             {messages.connected}
           </Link>
         </p>
-        <LanguageNavigation language={language} label={getTranslations(language).navigation.language} />
       </section>
 
     </main>

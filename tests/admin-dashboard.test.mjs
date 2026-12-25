@@ -138,6 +138,90 @@ test("period controls switch between their corresponding counts", () => {
   assert.equal(buttons(render())[2].props["aria-pressed"], true);
 });
 
+test("user management opens under the chosen account and pages, searches, and sorts the directory", () => {
+  const state = [];
+  let hook = 0;
+  const component = loadModule("app/admin-dashboard/users/user-management-controls.tsx", {
+    react: {
+      Fragment: React.Fragment,
+      useState: (initial) => {
+        const index = hook++;
+        if (!(index in state)) state[index] = initial;
+        return [state[index], (value) => { state[index] = value; }];
+      },
+      useMemo: (calculate) => calculate(),
+      useActionState: () => [{}, async () => {}, false],
+    },
+    "react/jsx-runtime": jsxRuntime,
+    "@/app/actions/admin-users": { adminUserAction: async () => ({}) },
+  }).default;
+  const users = Array.from({ length: 125 }, (_, index) => {
+    const number = index + 1;
+    return {
+      id: `id-${number}`, username: `user-${number}`, displayName: `Member ${number}`,
+      email: `member-${number}@example.test`, createdAt: new Date(Date.UTC(2026, 0, number)).toISOString(),
+      accountStatus: "active", restrictionState: null, membership: "legacy-forever",
+    };
+  });
+  const render = () => { hook = 0; return component({ users, usage: {}, actions: [] }); };
+  const findAll = (node, predicate) => {
+    if (Array.isArray(node)) return node.flatMap((child) => findAll(child, predicate));
+    if (!node || typeof node !== "object" || !node.props) return [];
+    return [...(predicate(node) ? [node] : []), ...findAll(node.props.children, predicate)];
+  };
+  const button = (tree, label) => findAll(tree, (node) => node.type === "button" && node.props.children === label);
+  const select = (tree, label) => findAll(tree, (node) => node.type === "select" && (
+    label === "Accounts per page" ? node.props.value === state[2] : node.props["aria-label"] === label
+  ))[0];
+  let tree = render();
+  let html = renderToStaticMarkup(tree);
+  assert.match(html, /Showing 1–10 of 125 accounts/);
+  assert.match(html, /Member 125/);
+  assert.doesNotMatch(html, /Member 115</);
+  button(tree, "Manage")[1].props.onClick();
+  html = renderToStaticMarkup(render());
+  assert.ok(html.indexOf("<strong>Member 124</strong>") < html.indexOf('aria-label="Manage Member 124"'));
+  assert.ok(html.indexOf('aria-label="Manage Member 124"') < html.indexOf("<strong>Member 123</strong>"));
+  assert.match(html, /name="id" value="id-124"/);
+
+  tree = render();
+  button(tree, "Manage")[2].props.onClick();
+  html = renderToStaticMarkup(render());
+  assert.match(html, /aria-label="Manage Member 123"/);
+  assert.doesNotMatch(html, /aria-label="Manage Member 124"/);
+  assert.match(html, /name="id" value="id-123"/);
+  tree = render();
+  button(tree, "Next")[0].props.onClick();
+  tree = render();
+  html = renderToStaticMarkup(tree);
+  assert.match(html, /Showing 11–20 of 125 accounts/);
+  assert.doesNotMatch(html, /aria-label="Manage Member 123"/);
+  button(tree, "Previous")[0].props.onClick();
+  tree = render();
+  assert.match(renderToStaticMarkup(tree), /Showing 1–10 of 125 accounts/);
+  select(tree, "Accounts per page").props.onChange({ target: { value: "50" } });
+  tree = render();
+  assert.match(renderToStaticMarkup(tree), /Showing 1–50 of 125 accounts/);
+  select(tree, "Accounts per page").props.onChange({ target: { value: "100" } });
+  tree = render();
+  assert.match(renderToStaticMarkup(tree), /Showing 1–100 of 125 accounts/);
+
+  const search = findAll(tree, (node) => node.type === "input" && node.props.placeholder?.startsWith("Search username"))[0];
+  search.props.onChange({ target: { value: "member-1@example.test" } });
+  tree = render();
+  html = renderToStaticMarkup(tree);
+  assert.match(html, /Showing 1–1 of 1 accounts/);
+  assert.match(html, /<strong>Member 1<\/strong>/);
+  search.props.onChange({ target: { value: "not-an-account" } });
+  assert.match(renderToStaticMarkup(render()), /No accounts found/);
+  search.props.onChange({ target: { value: "" } });
+  tree = render();
+  select(tree, "Sort accounts").props.onChange({ target: { value: "created-asc" } });
+  html = renderToStaticMarkup(render());
+  assert.ok(html.indexOf("<strong>Member 1</strong>") < html.indexOf("<strong>Member 2</strong>"));
+  assert.doesNotMatch(html, /<strong>Member 125<\/strong>/);
+});
+
 test("signup aggregates start at migration and survive deletion without counting failed transactions", {
   skip: process.env.ADMIN_TEST_PGLITE ? false : "Set ADMIN_TEST_PGLITE to an installed PGlite package path.",
 }, async () => {

@@ -137,6 +137,57 @@ CREATE TRIGGER users_account_status_history
   WHEN (OLD.account_status IS DISTINCT FROM NEW.account_status)
   EXECUTE FUNCTION record_account_status_change();
 
+CREATE TABLE IF NOT EXISTS admin_account_restrictions (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  state TEXT NOT NULL CHECK (state IN ('suspended', 'banned')),
+  reason TEXT NOT NULL,
+  expires_at TIMESTAMPTZ,
+  updated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS admin_account_actions (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  target_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  action TEXT NOT NULL,
+  reason TEXT,
+  details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS admin_account_warnings (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  target_user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  issued_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  message TEXT NOT NULL,
+  notify_member BOOLEAN NOT NULL DEFAULT FALSE,
+  acknowledged_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS membership_allowances (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  photos INTEGER,
+  stories INTEGER,
+  audio_moments INTEGER,
+  videos INTEGER,
+  cannot_open_until INTEGER,
+  future_moment_makers INTEGER,
+  updated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS membership_history (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  previous_membership TEXT NOT NULL,
+  new_membership TEXT NOT NULL,
+  actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
 CREATE TABLE IF NOT EXISTS weekly_moment_maker_settings (
   singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
   profile_count INTEGER NOT NULL DEFAULT 6 CHECK (profile_count BETWEEN 0 AND 100)
