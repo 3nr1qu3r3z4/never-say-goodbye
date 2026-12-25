@@ -3,7 +3,7 @@
     "deploymentEnabled": {
       "inactivity-baseline-prep": false,
       "inactivity-release-review": false,
-      "feature/smt-academy-lesson-1": false
+      "feature/smt-academy-lesson-1": true
     }
   },
   "crons": [
@@ -37,3 +37,4 @@
     }
   ]
 }
+
