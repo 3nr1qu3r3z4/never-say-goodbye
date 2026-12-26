@@ -174,6 +174,8 @@ test("membership maps and tree navigation remain scoped and distinguish relation
   const second = html.slice(html.indexOf('id="legacy-tree-item-second tree"'), html.indexOf('id="family-members"'));
   assert.match(first, /Owner/);
   assert.match(first, /Remembered Relative/);
+  assert.match(first, />Family Placeholder<\/span>/);
+  assert.doesNotMatch(first, />Moment Maker™<\/span>/);
   assert.match(first, /action="\/api\/legacy-tree\/first\/pdf"[^>]*method="post"/i);
   assert.match(first, /Include relationship labels\?/);
   assert.match(first, /name="includeRelationshipLabels" checked="" value="no"/);
@@ -185,6 +187,8 @@ test("membership maps and tree navigation remain scoped and distinguish relation
   assert.doesNotMatch(first, /Family name override|Use a different family name/);
   assert.doesNotMatch(first, /Future Relative/);
   assert.match(second, /Future Relative/);
+  assert.doesNotMatch(second, />Future Moment Maker™<\/span>/);
+  assert.match(second, /Awaiting Claim/);
   assert.match(second, /action="\/api\/legacy-tree\/second%20tree\/pdf"[^>]*method="post"/i);
   assert.doesNotMatch(second, /Remembered Relative/);
 });
@@ -304,7 +308,7 @@ test("family generations are based on owner-relative labels, not entry order", a
   assert.doesNotMatch(html, /This relationship was automatically positioned based on its label/);
   assert.match(html, /Relationships to review/);
   assert.match(html, /Relationship needs review/);
-  assert.match(html, /Future Moment Maker™/);
+  assert.match(html, /Awaiting Claim/);
   assert.match(html, /Family Placeholder/);
   assert.match(html, />Owner<\/p>[\s\S]*?data-tree-connector="household"[\s\S]*?>Wife<\/p>/);
   assert.match(html, /data-tree-connector="children"/);

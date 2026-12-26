@@ -430,10 +430,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
               const member = person.data;
               return (
                     <li key={`member-${member.treeId}-${member.id}`} className={`${cardClassName} w-40 shrink-0 sm:w-56`}>
-                      <span className="inline-flex rounded-full border border-[color:var(--nsg-border)]/15 px-3 py-1 text-xs font-semibold text-slate-300">
-                        {text("Moment Maker™")}
-                      </span>
-                      <p className="mt-3 font-serif text-lg text-white">{member.displayName}</p>
+                      <p className="font-serif text-lg text-white">{member.displayName}</p>
                       <p className="mt-1 text-sm text-slate-400">
                         {person.isOwner ? (member.id === userId ? text("Tree owner · You") : text("Tree owner")) : member.id === userId ? `${text("You")} · ${text(member.relationship || "Family Member")}` : text(member.relationship || "Family Member")}
                       </p>
@@ -447,10 +444,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
               const member = person.data;
               return (
                     <li key={`future-${member.id}`} className={`${cardClassName} w-40 shrink-0 sm:w-56`}>
-                      <span className="inline-flex rounded-full border border-[color:var(--nsg-accent)]/30 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">
-                        Future Moment Maker™
-                      </span>
-                      <p className="mt-3 font-serif text-lg text-white">{member.name}</p>
+                      <p className="font-serif text-lg text-white">{member.name}</p>
                       <p className="mt-1 text-sm text-slate-400">{text(member.relationship)}</p>
                       {autoNotice}
                       <p className="mt-2 text-xs text-[color:var(--nsg-accent-light)]">
