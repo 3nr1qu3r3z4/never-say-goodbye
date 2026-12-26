@@ -62,15 +62,18 @@ export default function SrMomentTech({ language, canSend }: { language: Language
         <header className="flex items-start justify-between gap-3">
           {submitted
             ? <button ref={restartRef} type="button" className={control} onClick={startOver}>{copy.restart}</button>
-            : <h2 className="font-serif text-xl text-white">Sr. Moment Tech</h2>}
+            : <div>
+              <h2 className="font-serif text-xl text-white">Sr. Moment Tech</h2>
+              <p className="mt-1 text-xs text-slate-400">{copy.subtitle}</p>
+            </div>}
           <button ref={closeRef} type="button" onClick={closePanel} aria-label={copy.close} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-2xl hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]">×</button>
         </header>
         {!submitted && <>
           <p className="mt-4 text-sm">{copy.greeting}</p>
           <p className="mt-1 text-sm text-slate-300">{copy.tagline}</p>
           <form onSubmit={findHelp} className="mt-4">
-            <label htmlFor="moment-tech-question" className="text-sm font-semibold">{copy.question}</label>
-            <div className="mt-2 flex gap-2">
+            <label htmlFor="moment-tech-question" className="sr-only">{copy.question}</label>
+            <div className="flex gap-2">
               <input ref={questionRef} id="moment-tech-question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder={copy.placeholder} maxLength={200} required className="min-h-11 min-w-0 flex-1 rounded-xl border border-[color:var(--nsg-accent)]/40 bg-[color:var(--nsg-background)] px-3 text-sm text-white focus-visible:outline-2 focus-visible:outline-[color:var(--nsg-accent)]" />
               <button type="submit" className={control}>{copy.ask}</button>
             </div>

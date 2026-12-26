@@ -382,14 +382,22 @@ test("Lesson 3 answers in both languages through the existing lesson panel", () 
 });
 
 test("the bilingual panel switches between question and lesson states and resumes after closing", () => {
+  assert.equal(exports.momentTechCopy.en.subtitle, "Your expert in making moments happen.");
+  assert.equal(exports.momentTechCopy.en.placeholder, "For example: How do I add a video?");
   for (const language of ["en", "es"]) {
     const render = assistantHarness(language, true);
     const copy = exports.momentTechCopy[language];
     elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
     let panel = elements(render());
+    const header = panel.find((element) => element.type === "header");
+    const headingGroup = elements(header).find((element) => element.type === "div");
+    assert.deepEqual(Array.from(headingGroup.props.children, (element) => element.props.children), ["Sr. Moment Tech", copy.subtitle]);
+    assert.ok(elements(headingGroup).some((element) => element.type === "p" && element.props.className.includes("text-xs") && element.props.className.includes("text-slate-400")));
     assert.ok(panel.some((element) => element.type === "p" && element.props.children === copy.greeting));
     assert.ok(panel.some((element) => element.type === "p" && element.props.children === copy.tagline));
-    assert.ok(panel.some((element) => element.type === "label" && element.props.children === copy.question));
+    assert.ok(panel.some((element) => element.type === "label" && element.props.children === copy.question && element.props.htmlFor === "moment-tech-question" && element.props.className === "sr-only"));
+    assert.ok(panel.some((element) => element.type === "input" && element.props.id === "moment-tech-question" && element.props.placeholder === copy.placeholder));
+    assert.ok(panel.some((element) => element.type === "button" && element.props.children === copy.ask));
     assert.equal(panel.filter((element) => element.type === "input").length, 1);
     assert.ok(!panel.some((element) => element.props.href));
 
@@ -399,7 +407,7 @@ test("the bilingual panel switches between question and lesson states and resume
     panel = elements(render());
     assert.ok(panel.some((element) => element.type === "h3" && element.props.children === copy.steps[1].title));
     assert.ok(!panel.some((element) => element.type === "input" || element.type === "form"));
-    assert.ok(!panel.some((element) => element.type === "p" && [copy.greeting, copy.tagline].includes(element.props.children)));
+    assert.ok(!panel.some((element) => element.type === "p" && [copy.subtitle, copy.greeting, copy.tagline].includes(element.props.children)));
     assert.ok(!panel.some((element) => element.type === "h2" && element.props.children === "Sr. Moment Tech"));
     assert.ok(panel.some((element) => element.props.href === "/create-moment/cannot-open-until"));
     panel.find((element) => element.type === "button" && element.props.children === copy.next).props.onClick();

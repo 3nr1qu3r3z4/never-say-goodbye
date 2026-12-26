@@ -2,6 +2,7 @@ import type { Language } from "@/lib/language";
 
 export const momentTechCopy = {
   en: {
+    subtitle: "Your expert in making moments happen.",
     greeting: "Let's create a special moment to share!",
     tagline: "You bring the memories, I'll bring the hammer!",
     open: "Open Sr. Moment Tech help",
@@ -26,6 +27,7 @@ export const momentTechCopy = {
     restart: "Start over",
   },
   es: {
+    subtitle: "Tu experto en hacer realidad los momentos.",
     greeting: "¡Creemos un momento especial para compartir!",
     tagline: "¡Tú traes los recuerdos, yo traigo el martillo!",
     open: "Abrir la ayuda de Sr. Moment Tech",
@@ -50,7 +52,7 @@ export const momentTechCopy = {
     restart: "Empezar de nuevo",
   },
 } satisfies Record<Language, {
-  greeting: string; tagline: string; open: string; close: string;
+  subtitle: string; greeting: string; tagline: string; open: string; close: string;
   unavailable: string; question: string; placeholder: string; ask: string;
   noMatch: string; videoTitle: string; steps: { title: string; text: string }[];
   step: (current: number, total: number) => string;
