@@ -68,8 +68,8 @@ async function HomepageContent() {
           <Image
             src="/images/nsg-wordmark-ivory.png"
             alt="Never Say Goodbye"
-            width={302}
-            height={156}
+            width={1395}
+            height={704}
             preload
             unoptimized
             className="h-auto w-[17rem] sm:w-[21.25rem]"
