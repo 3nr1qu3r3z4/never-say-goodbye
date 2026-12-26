@@ -869,6 +869,310 @@ export const academyLessons = {
       link: "Abrir Membresía y uso",
     },
   },
+  connectionsOverview: {
+    href: "/connected-lives",
+    en: {
+      title: "Explore Connected Lives",
+      purpose: "Connected Lives brings together accepted relationships, requests and email invitations.",
+      requirements: "Sign in. A connection does not automatically grant access to every family memory.",
+      steps: ["Open Connected Lives from My Legacy.", "Search or filter All Connections to find an accepted connection; choose Find a Moment Maker to look for someone new.", "Open Edit relationship to see choices such as Family, Parent, Child or Close Friend. Both people can edit the label."],
+      troubleshooting: "If someone is missing, check pending requests or email invitations. Privacy and discoverability affect who appears.",
+      link: "Open Connected Lives",
+    },
+    es: {
+      title: "Explorar Connected Lives",
+      purpose: "Connected Lives reúne relaciones aceptadas, solicitudes e invitaciones por correo.",
+      requirements: "Inicia sesión. Una conexión no da acceso automático a todos los recuerdos familiares.",
+      steps: ["Abre Connected Lives desde My Legacy.", "Busca o filtra Todas las conexiones para encontrar una conexión aceptada; elige Encontrar un Moment Maker para buscar a otra persona.", "Abre Editar relación para ver opciones como Familia, Madre o padre, Hijo o hija o Amistad cercana. Ambas personas pueden editar la etiqueta."],
+      troubleshooting: "Si falta alguien, revisa las solicitudes pendientes o invitaciones por correo. La privacidad afecta quién aparece.",
+      link: "Abrir Connected Lives",
+    },
+  },
+  connectionRequest: {
+    href: "/connected-lives",
+    en: {
+      title: "Send a connection request",
+      purpose: "You can request a Connected Lives connection with an available Moment Maker.",
+      requirements: "Sign in. The other person must accept the request.",
+      steps: ["Open Connected Lives and choose Find a Moment Maker.", "Find and open the person's available profile, then choose Add to Connected Lives.", "Check Requests Sent on Connected Lives while you wait for their response."],
+      troubleshooting: "If the person cannot be found or cannot receive a request, their profile or access settings may restrict it.",
+      link: "Open Connected Lives",
+    },
+    es: {
+      title: "Enviar una solicitud de conexión",
+      purpose: "Puedes solicitar una conexión de Connected Lives con un Moment Maker disponible.",
+      requirements: "Inicia sesión. La otra persona debe aceptar la solicitud.",
+      steps: ["Abre Connected Lives y elige Encontrar un Moment Maker.", "Busca y abre el perfil disponible de la persona; luego elige Añadir a Connected Lives.", "Consulta Solicitudes enviadas en Connected Lives mientras esperas la respuesta."],
+      troubleshooting: "Si no encuentras a la persona o no puede recibir la solicitud, su perfil o ajustes de acceso pueden restringirla.",
+      link: "Abrir Connected Lives",
+    },
+  },
+  connectionResponse: {
+    href: "/connected-lives",
+    en: {
+      title: "Respond to a connection request",
+      purpose: "You decide whether to accept a request from another Moment Maker.",
+      requirements: "Sign in to the account that received the request.",
+      steps: ["Open Connected Lives and find Pending Connection Requests.", "Choose Accept, select how you know the person, and choose Confirm; or choose Decline.", "After acceptance, find the connection under All Connections."],
+      troubleshooting: "If the request is no longer available, refresh the page or ask the sender.",
+      link: "Open Connected Lives",
+    },
+    es: {
+      title: "Responder a una solicitud de conexión",
+      purpose: "Tú decides si aceptas la solicitud de otro Moment Maker.",
+      requirements: "Inicia sesión en la cuenta que recibió la solicitud.",
+      steps: ["Abre Connected Lives y busca Solicitudes de conexión pendientes.", "Elige Aceptar, indica qué relación tienes con la persona y elige Confirmar; o elige Rechazar.", "Después de aceptar, busca la conexión en Todas las conexiones."],
+      troubleshooting: "Si la solicitud ya no está disponible, actualiza la página o consulta a quien la envió.",
+      link: "Abrir Connected Lives",
+    },
+  },
+  inviteFamily: {
+    href: "/connected-lives",
+    en: {
+      title: "Invite someone by email",
+      purpose: "An email invitation asks someone to connect on Never Say Goodbye.",
+      requirements: "Sign in and use their email address. Accepting creates a Connected Lives relationship, not an automatic tree membership.",
+      steps: ["Open Connected Lives and find Invite a Moment Maker.", "Enter their email address and, if you wish, a personal message of up to 500 characters.", "Choose Send Invitation. Check Email Invitations for its status and whether the email was sent."],
+      troubleshooting: "If sending fails, the invitation is saved and can be resent from Email Invitations.",
+      link: "Open Connected Lives",
+    },
+    es: {
+      title: "Invitar por correo",
+      purpose: "Una invitación por correo pide a alguien que conecte en Never Say Goodbye.",
+      requirements: "Inicia sesión y usa su correo. Al aceptar se crea una relación de Connected Lives, no una membresía automática del árbol.",
+      steps: ["Abre Connected Lives y busca Invita a un Moment Maker.", "Introduce su correo y, si deseas, un mensaje personal de hasta 500 caracteres.", "Elige Enviar invitación. Consulta Invitaciones por correo para ver su estado y si se envió el correo."],
+      troubleshooting: "Si falla el envío, la invitación se guarda y puedes reenviarla desde Invitaciones por correo.",
+      link: "Abrir Connected Lives",
+    },
+  },
+  manageInvitations: {
+    href: "/connected-lives",
+    en: {
+      title: "Manage email invitations",
+      purpose: "Email Invitations shows the status of invitations you sent.",
+      requirements: "Sign in as the sender.",
+      steps: ["Open Connected Lives and find Email Invitations.", "Check the status and email delivery indicator. For an eligible pending, signed-up or expired invitation, use Resend Invitation or Cancel Invitation.", "Clear all removes completed invitation history only; pending, signed-up and expired invitations remain."],
+      troubleshooting: "Clearing history does not remove existing connections. A failed email can be resent.",
+      link: "Open Connected Lives",
+    },
+    es: {
+      title: "Administrar invitaciones por correo",
+      purpose: "Invitaciones por correo muestra el estado de las invitaciones que enviaste.",
+      requirements: "Inicia sesión como remitente.",
+      steps: ["Abre Connected Lives y busca Invitaciones por correo.", "Revisa el estado y el indicador de envío. En una invitación elegible pendiente, registrada o vencida, usa Reenviar invitación o Cancelar invitación.", "Limpiar todo solo quita el historial de invitaciones finalizadas; las pendientes, registradas y vencidas permanecen."],
+      troubleshooting: "Limpiar el historial no elimina las conexiones existentes. Puedes reenviar un correo fallido.",
+      link: "Abrir Connected Lives",
+    },
+  },
+  respondInvitation: {
+    href: "/connected-lives",
+    en: {
+      title: "Respond to an email invitation",
+      purpose: "An invitation lets you choose whether to connect with its sender.",
+      requirements: "Use the email address to which the invitation was sent.",
+      steps: ["Open the invitation link in your email, then sign in or sign up with the invited email address.", "Review the invitation and choose Accept Invitation or Decline Invitation.", "If you accept, the Connected Lives relationship is created. You can choose or update its relationship label later."],
+      troubleshooting: "If the link expired, ask the sender to resend it. If you are signed in with another email, sign out and reopen the invitation.",
+      link: "Open Connected Lives",
+    },
+    es: {
+      title: "Responder a una invitación por correo",
+      purpose: "Una invitación te permite elegir si quieres conectar con quien la envió.",
+      requirements: "Usa el correo al que se envió la invitación.",
+      steps: ["Abre el enlace de invitación del correo e inicia sesión o regístrate con el correo invitado.", "Revisa la invitación y elige Aceptar invitación o Rechazar invitación.", "Si aceptas, se crea la relación de Connected Lives. Puedes elegir o actualizar la etiqueta de relación después."],
+      troubleshooting: "Si el enlace venció, pide al remitente que lo reenvíe. Si iniciaste sesión con otro correo, ciérrala y vuelve a abrir la invitación.",
+      link: "Abrir Connected Lives",
+    },
+  },
+  familyCalendar: {
+    href: "/family-calendar",
+    en: {
+      title: "Explore Family Calendar",
+      purpose: "Family Calendar shows your own tree's available family dates and events.",
+      requirements: "Sign in and create your own Legacy Tree to see its calendar.",
+      steps: ["Open Family Calendar from My Legacy.", "Check Upcoming Family Moments, or choose Month, Week or Agenda and use Previous, Today or Next.", "Choose an upcoming event to see its available family updates."],
+      troubleshooting: "A milestone without an exact day is listed separately instead of on a calendar day.",
+      link: "Open Family Calendar",
+    },
+    es: {
+      title: "Explorar Family Calendar",
+      purpose: "Family Calendar muestra las fechas y eventos familiares disponibles de tu propio árbol.",
+      requirements: "Inicia sesión y crea tu propio Legacy Tree para ver su calendario.",
+      steps: ["Abre Family Calendar desde My Legacy.", "Consulta Próximos momentos familiares o elige Mes, Semana o Agenda y usa Anterior, Hoy o Siguiente.", "Elige un evento próximo para ver sus actualizaciones familiares disponibles."],
+      troubleshooting: "Un acontecimiento sin día exacto aparece por separado, no en un día del calendario.",
+      link: "Abrir Family Calendar",
+    },
+  },
+  calendarEvent: {
+    href: "/family-calendar",
+    en: {
+      title: "Add a family event",
+      purpose: "Add an occasion such as a reunion or anniversary to your family calendar.",
+      requirements: "Sign in and create your own Legacy Tree. The event is visible to members of that tree.",
+      steps: ["Open Family Calendar and choose Add Event.", "Enter an Event Name and Date. Select Repeat yearly if appropriate.", "Choose Add Event to save it."],
+      troubleshooting: "Manual events currently have no edit or delete control in Family Calendar. Review the details before saving.",
+      link: "Open Family Calendar",
+    },
+    es: {
+      title: "Añadir un evento familiar",
+      purpose: "Añade una ocasión, como una reunión o aniversario, a tu calendario familiar.",
+      requirements: "Inicia sesión y crea tu propio Legacy Tree. El evento es visible para los miembros de ese árbol.",
+      steps: ["Abre Family Calendar y elige Añadir evento.", "Introduce el Nombre del evento y la Fecha. Selecciona Repetir cada año si corresponde.", "Elige Añadir evento para guardarlo."],
+      troubleshooting: "Los eventos manuales aún no tienen control para editar o eliminar en Family Calendar. Revisa los datos antes de guardar.",
+      link: "Abrir Family Calendar",
+    },
+  },
+  calendarBirthday: {
+    href: "/legacy-tree",
+    en: {
+      title: "Add or share a birthday",
+      purpose: "Family dates and milestones can appear in the tree owner's Family Calendar.",
+      requirements: "Sign in and open your Legacy Tree. Other people's dates require the applicable permission.",
+      steps: ["In Legacy Tree, find Family Milestones and Manage Family Dates. Select a family member.", "For your own birthday, enter Full Birthday under My Family Dates & Sharing. Choose whether to share it and whether family can see the year, then save.", "For an eligible person, use the available date editor or Add a milestone; save your changes."],
+      troubleshooting: "A birth year alone cannot appear on a calendar day. Tree admins can edit another account's shared birthday only when the required sharing and editing permissions are granted.",
+      link: "Open Legacy Tree",
+    },
+    es: {
+      title: "Añadir o compartir un cumpleaños",
+      purpose: "Las fechas y acontecimientos familiares pueden aparecer en el Family Calendar del propietario del árbol.",
+      requirements: "Inicia sesión y abre tu Legacy Tree. Las fechas de otras personas requieren los permisos correspondientes.",
+      steps: ["En Legacy Tree, busca Acontecimientos familiares y Administrar fechas familiares. Selecciona un familiar.", "Para tu cumpleaños, introduce Cumpleaños completo en Mis fechas familiares y uso compartido. Elige si lo compartes y si la familia puede ver el año; después guarda.", "Para una persona elegible, usa el editor de fechas disponible o Añadir un acontecimiento; guarda los cambios."],
+      troubleshooting: "El año de nacimiento por sí solo no aparece en un día del calendario. Un administrador solo puede editar el cumpleaños compartido de otra cuenta con los permisos necesarios.",
+      link: "Abrir Legacy Tree",
+    },
+  },
+  calendarAnniversary: {
+    href: "/legacy-tree",
+    en: {
+      title: "Add an anniversary or milestone",
+      purpose: "Record eligible family milestones or shared relationship dates in Legacy Tree.",
+      requirements: "Editing options depend on tree role and consent. A shared connection anniversary requires both people to be connected, belong to the same tree and share their anniversaries.",
+      steps: ["Open Legacy Tree and find Manage Family Dates.", "Select an eligible person to add a milestone, or an available Shared Relationship to enter its Anniversary Date.", "Enter the available details and save. For a shared relationship milestone, both people must also share relationship milestones."],
+      troubleshooting: "If a relationship is missing, check tree membership, connection status, both people's sharing choices and your tree owner or admin access.",
+      link: "Open Legacy Tree",
+    },
+    es: {
+      title: "Añadir un aniversario o acontecimiento",
+      purpose: "Registra acontecimientos familiares permitidos o fechas compartidas de relaciones en Legacy Tree.",
+      requirements: "Las opciones dependen del rol y consentimiento. Para un aniversario compartido, ambas personas deben estar conectadas, pertenecer al mismo árbol y compartir sus aniversarios.",
+      steps: ["Abre Legacy Tree y busca Administrar fechas familiares.", "Selecciona una persona elegible para añadir un acontecimiento o una Relación compartida disponible para introducir su Fecha del aniversario.", "Introduce los datos disponibles y guarda. Para un acontecimiento de relación compartido, ambas personas también deben compartir acontecimientos de relación."],
+      troubleshooting: "Si falta una relación, revisa la membresía del árbol, la conexión, las opciones de ambas personas y tu acceso de propietario o administrador.",
+      link: "Abrir Legacy Tree",
+    },
+  },
+  calendarSharing: {
+    href: "/legacy-tree",
+    en: {
+      title: "Share family dates",
+      purpose: "Choose which of your dates are shared with members of your tree.",
+      requirements: "Sign in and open a tree you belong to. Shared relationship dates require both people's choices.",
+      steps: ["In Legacy Tree, find Manage Family Dates and select yourself.", "Under My Family Dates & Sharing, review Share Birthday and its year visibility, Share Anniversary and Share Relationship Milestones.", "Choose Save My Dates. Tree owners and admins can manage eligible shared dates only with the required permissions."],
+      troubleshooting: "Both people must be connected, belong to the same tree and share the relevant date for a shared relationship date to appear.",
+      link: "Open Legacy Tree",
+    },
+    es: {
+      title: "Compartir fechas familiares",
+      purpose: "Elige cuáles de tus fechas se comparten con los miembros de tu árbol.",
+      requirements: "Inicia sesión y abre un árbol al que pertenezcas. Las fechas compartidas de relaciones requieren las opciones de ambas personas.",
+      steps: ["En Legacy Tree, busca Administrar fechas familiares y selecciónate.", "En Mis fechas familiares y uso compartido, revisa Compartir cumpleaños y la visibilidad del año, Compartir aniversario y Compartir acontecimientos de relación.", "Elige Guardar mis fechas. Los propietarios y administradores solo pueden gestionar fechas compartidas elegibles con los permisos necesarios."],
+      troubleshooting: "Ambas personas deben estar conectadas, pertenecer al mismo árbol y compartir la fecha correspondiente para que aparezca.",
+      link: "Abrir Legacy Tree",
+    },
+  },
+  calendarManage: {
+    href: "/legacy-tree",
+    en: {
+      title: "Edit family dates",
+      purpose: "Some calendar dates come from editable Legacy Tree records or milestones.",
+      requirements: "Sign in. The available controls depend on the date's source and your permissions.",
+      steps: ["Open Legacy Tree, find Manage Family Dates and select the person.", "Use the available date editor, or open Manage Existing Dates and choose Edit milestone or Remove Milestone.", "Save changes, or confirm removal only if you intend to remove the milestone."],
+      troubleshooting: "Manual events added in Family Calendar currently have no edit or delete control there. Not every calendar entry is a tree milestone.",
+      link: "Open Legacy Tree",
+    },
+    es: {
+      title: "Editar fechas familiares",
+      purpose: "Algunas fechas del calendario provienen de registros o acontecimientos editables de Legacy Tree.",
+      requirements: "Inicia sesión. Los controles disponibles dependen del origen de la fecha y de tus permisos.",
+      steps: ["Abre Legacy Tree, busca Administrar fechas familiares y selecciona a la persona.", "Usa el editor de fechas disponible o abre Administrar fechas existentes y elige Editar acontecimiento o Eliminar acontecimiento.", "Guarda los cambios o confirma la eliminación solo si deseas quitar el acontecimiento."],
+      troubleshooting: "Los eventos manuales añadidos en Family Calendar aún no tienen controles para editarlos o eliminarlos allí. No toda entrada del calendario es un acontecimiento del árbol.",
+      link: "Abrir Legacy Tree",
+    },
+  },
+  calendarReminders: {
+    href: "/family-calendar",
+    en: {
+      title: "Family Calendar reminders",
+      purpose: "You can save timing preferences for future calendar reminders.",
+      requirements: "Sign in. Calendar reminder notifications are not sent yet.",
+      steps: ["Open Family Calendar and choose Reminders.", "Choose Day Of, 1 Day Before, 1 Week Before or 1 Month Before, then choose Save Reminder Settings.", "For today's available calendar events, open Family Feed and look under Today's Family Calendar."],
+      troubleshooting: "Saved reminder timings do not currently send reminders. Check Family Calendar for upcoming occasions instead.",
+      link: "Open Family Calendar",
+    },
+    es: {
+      title: "Recordatorios de Family Calendar",
+      purpose: "Puedes guardar preferencias de tiempo para futuros recordatorios del calendario.",
+      requirements: "Inicia sesión. Las notificaciones de recordatorio del calendario aún no se envían.",
+      steps: ["Abre Family Calendar y elige Recordatorios.", "Elige El mismo día, 1 día antes, 1 semana antes o 1 mes antes y luego Guardar configuración de recordatorios.", "Para los eventos disponibles de hoy, abre Family Feed y consulta Family Calendar de hoy."],
+      troubleshooting: "Los horarios guardados aún no envían recordatorios. Consulta Family Calendar para ver próximas ocasiones.",
+      link: "Abrir Family Calendar",
+    },
+  },
+  notificationPreferences: {
+    href: "/email-preferences",
+    en: {
+      title: "Notification preferences",
+      purpose: "Email Preferences saves your choices for connection and shared-content activity.",
+      requirements: "Sign in. These activity emails are not enabled yet; calendar reminders have separate settings.",
+      steps: ["Open My Profile and choose Email Preferences.", "Select the activity you want and choose Save Preferences.", "For in-app activity, open Family Feed or check Lives Notifications in Connected Lives."],
+      troubleshooting: "Saving these choices does not currently turn on activity emails. Invitations and security or inactivity notices are separate.",
+      link: "Open Email Preferences",
+    },
+    es: {
+      title: "Preferencias de notificaciones",
+      purpose: "Preferencias de correo guarda tus opciones para actividad de conexiones y contenido compartido.",
+      requirements: "Inicia sesión. Estos correos de actividad aún no están activados; los recordatorios del calendario tienen ajustes separados.",
+      steps: ["Abre Mi perfil y elige Preferencias de correo electrónico.", "Selecciona la actividad que deseas y elige Guardar preferencias.", "Para la actividad dentro de la aplicación, abre Family Feed o consulta Notificaciones de Connected Lives."],
+      troubleshooting: "Guardar estas opciones no activa actualmente los correos de actividad. Las invitaciones y avisos de seguridad o inactividad son independientes.",
+      link: "Abrir Preferencias de correo",
+    },
+  },
+  familyActivity: {
+    href: "/connected-lives",
+    en: {
+      title: "Find family notifications",
+      purpose: "Family Feed shows available in-app family activity, while Connected Lives lists relationship notifications.",
+      requirements: "Sign in. Activity depends on access and what is currently available.",
+      steps: ["Open Family Feed and check New Family Activity and Today's Family Calendar.", "For relationship requests and responses, open Connected Lives and find Lives Notifications or Pending Connection Requests.", "Open an available item to review it."],
+      troubleshooting: "If an item is missing, check the relevant feature and permissions. Calendar reminder timings and activity email preferences do not currently send those notifications.",
+      link: "Open Connected Lives",
+    },
+    es: {
+      title: "Encontrar notificaciones familiares",
+      purpose: "Family Feed muestra actividad familiar disponible en la aplicación; Connected Lives muestra notificaciones de relaciones.",
+      requirements: "Inicia sesión. La actividad depende del acceso y de la disponibilidad actual.",
+      steps: ["Abre Family Feed y revisa Nueva actividad familiar y Family Calendar de hoy.", "Para solicitudes y respuestas de relaciones, abre Connected Lives y busca Notificaciones de Connected Lives o Solicitudes de conexión pendientes.", "Abre un elemento disponible para revisarlo."],
+      troubleshooting: "Si falta algo, revisa la función y sus permisos. Los horarios de recordatorios y las preferencias de correo de actividad aún no envían esas notificaciones.",
+      link: "Abrir Connected Lives",
+    },
+  },
+  familyPrivacy: {
+    href: "/legacy-controls",
+    en: {
+      title: "Family sharing and privacy",
+      purpose: "Family sharing depends on the feature, audience and permissions you choose.",
+      requirements: "Sign in. A Connected Lives relationship alone does not make someone a tree member.",
+      steps: ["Open Legacy Controls from My Legacy to review profile visibility and available contribution settings; save any changes.", "For a Shared Moment, choose its audience before publishing. Family Only is for eligible members of a shared family tree; some accounts are limited to that audience.", "Public Shared Moments may be visible beyond family when the account and content settings allow it. Directed deliveries use their own recipients and access rules."],
+      troubleshooting: "Check the audience, tree membership and feature permissions if someone cannot see content.",
+      link: "Open Legacy Controls",
+    },
+    es: {
+      title: "Privacidad y contenido familiar",
+      purpose: "Lo que comparte la familia depende de la función, el público y los permisos elegidos.",
+      requirements: "Inicia sesión. Una relación de Connected Lives por sí sola no convierte a alguien en miembro del árbol.",
+      steps: ["Abre Legacy Controls desde My Legacy para revisar la visibilidad del perfil y las opciones de aportaciones; guarda los cambios.", "Para un Momento compartido, elige el público antes de publicar. Solo familia es para miembros elegibles de un árbol familiar compartido; algunas cuentas están limitadas a ese público.", "Los Momentos compartidos públicos pueden verse fuera de la familia cuando la cuenta y el contenido lo permiten. Las entregas dirigidas tienen sus propios destinatarios y reglas de acceso."],
+      troubleshooting: "Si alguien no puede ver el contenido, revisa el público, la membresía del árbol y los permisos de la función.",
+      link: "Abrir Legacy Controls",
+    },
+  },
 } satisfies Record<string, Lesson>;
 
 export type AcademyLessonId = keyof typeof academyLessons;
@@ -893,8 +1197,41 @@ export function findAcademyLesson(question: string, pathname: string): AcademyLe
     if (/\b(manag\w*|edit\w*|find|where|list|archiv\w*|delete|release (now|early)|administr\w*|gestion\w*|encontr\w*|donde|elimin\w*|liberar (ahora|antes))\b/.test(text)) return "capsuleManage";
     return "capsuleCreate";
   }
+  const invitation = /\b(invit\w*|invita\w*)\b/.test(text);
+  if (invitation) {
+    if (/\b(accept\w*|declin\w*|receiv\w*|respond\w*|acept\w*|rechaz\w*|recib\w*|respond\w*|recibi)\b/.test(text)) return "respondInvitation";
+    if (/\b(pending|status|resend\w*|cancel\w*|manag\w*|sent|history|pendiente\w*|estado|reenvi\w*|administr\w*|gestion\w*|enviadas|historial)\b/.test(text)) return "manageInvitations";
+    return "inviteFamily";
+  }
+  if (/\b(connection requests?|solicitud(?:es)? de conexion)\b/.test(text)) {
+    if (/\b(accept\w*|declin\w*|respond\w*|receiv\w*|pending|acept\w*|rechaz\w*|recib\w*|pendiente\w*)\b/.test(text) &&
+        !/\b(sent|enviad\w*)\b/.test(text)) return "connectionResponse";
+    return "connectionRequest";
+  }
+  const reminder = /\b(remind\w*|recordatorio\w*|avisos?)\b/.test(text);
+  const calendar = /\b(calendar\w*|calendario\w*|birthday\w*|cumpleanos|anniversar\w*|aniversario\w*|family (?:events?|occasions?)|eventos? familiar(?:es)?|special occasions?|ocasiones? (?:especial(?:es)?|familiar(?:es)?))\b/.test(text);
+  if (calendar && /\b(notification\w*|notificacion\w*)\b/.test(text)) return "calendarReminders";
+  if (reminder && (calendar || /\b(family|familia|familiares)\b/.test(text) ||
+      /^(?:how do (?:the |my )?reminders? work|how (?:do|can) i (?:set|manage|enable|turn on) (?:my )?reminders?|reminders?|como funcionan (?:los |mis )?recordatorios?|recordatorios?)[?.!\s]*$/.test(text.trim().replace(/^[¿¡]+/, "")))) return "calendarReminders";
+  if (calendar) {
+    if (/\b(privacy|sharing|share|permissions?|who can (?:see|view)|privacidad|compart\w*|permisos?|quien (?:puede )?ver)\b/.test(text)) return "calendarSharing";
+    if (/\b(edit\w*|chang\w*|delet\w*|remov\w*|cambi\w*|elimin\w*|borr\w*)\b/.test(text)) return "calendarManage";
+    if (/\b(birthday\w*|cumpleanos)\b/.test(text)) return "calendarBirthday";
+    if (/\b(anniversar\w*|aniversario\w*|milestone\w*|acontecimiento\w*)\b/.test(text)) return "calendarAnniversary";
+    if (/\b(add\w*|creat\w*|anad\w*|agreg\w*|cre\w*)\b/.test(text)) return "calendarEvent";
+    return "familyCalendar";
+  }
+  if (/\b(email preferences|preferencias de correo|notification\w*|notificacion\w*)\b/.test(text)) {
+    if (/\b(preference\w*|settings|setting|preferencia\w*|ajustes|configuracion|email preferences|preferencias de correo)\b/.test(text)) return "notificationPreferences";
+    return "familyActivity";
+  }
+  if (/\b(family feed|actividad familiar)\b/.test(text)) return "familyActivity";
+  if (/\b(family|familia|familiar(?:es)?)\b/.test(text) &&
+      /\b(privacy|private|visibility|permissions?|who can (see|view)|privacidad|privad\w*|visibilidad|permisos?|quien (puede )?ver)\b/.test(text)) return "familyPrivacy";
   if (/\b(connected lives|family connections?|conexion(?:es)? familiar(?:es)?)\b/.test(text) &&
       /\b(edit\w*|chang\w*|manag\w*|updat\w*|remov\w*|cambi\w*|administr\w*|gestion\w*|elimin\w*)\b/.test(text)) return "familyConnections";
+  if (/\b(connected lives|conexiones familiares|family relationships?|relaciones familiares|relationship (?:labels?|types?)|tipos? de relacion)\b/.test(text) &&
+      !/\b(share|sharing|send|compart\w*|envi\w*|moment\w*|momento\w*)\b/.test(text)) return "connectionsOverview";
   const tree = /\b(legacy tree|family tree|family placeholder\w*|arbol (?:genealogico|familiar|de (?:mi )?legado)|familiar(?:es)? sin cuenta)\b/.test(text);
   if (tree || /\b(add|anad\w*|agreg\w*) (a |un |una )?(family member|familiar)\b/.test(text)) {
     if (/\b(add\w*|anad\w*|agreg\w*|placeholder\w*|sin cuenta)\b/.test(text)) return "treeAdd";
@@ -956,6 +1293,9 @@ export function findAcademyLesson(question: string, pathname: string): AcademyLe
   if (/\b(get(ting)? started|where (do|should) i start|begin|primeros pasos|por donde (empiezo|comienzo)|como (empiezo|comienzo))\b/.test(text)) return "gettingStarted";
 
   if (/^(how (do i|can i) (do this|save|start)|what can i do here|help( me)?( here)?|como (hago esto|guardo|empiezo aqui)|que puedo hacer aqui|ayuda( aqui)?)\s*[?.!]*$/.test(text.trim().replace(/^[¿¡]+/, ""))) {
+    if (pathname.startsWith("/family-calendar")) return "familyCalendar";
+    if (pathname.startsWith("/connected-lives")) return "connectionsOverview";
+    if (pathname.startsWith("/email-preferences")) return "notificationPreferences";
     if (pathname.startsWith("/legacy-tree")) return "legacyTree";
     if (pathname.startsWith("/honored-lives")) return "honoredManage";
     if (pathname.startsWith("/cannot-open-until/inbox")) return "capsuleAccess";

@@ -138,6 +138,53 @@ test("Lesson 3 preserves real access, release and membership restrictions", () =
   assert.equal(academy.findAcademyLesson("help", "/create-moment/cannot-open-until"), "capsuleCreate");
 });
 
+test("Lesson 4 matches bilingual family questions and uses real routes", () => {
+  for (const [id, english, spanish] of [
+    ["connectionsOverview", "Where are my Connected Lives?", "¿Dónde está Connected Lives?"],
+    ["connectionsOverview", "What are family relationships?", "¿Cuáles son las relaciones familiares?"],
+    ["connectionRequest", "How do I send a connection request?", "¿Cómo envío una solicitud de conexión?"],
+    ["connectionResponse", "How do I accept a connection request?", "¿Cómo acepto una solicitud de conexión?"],
+    ["inviteFamily", "How do I invite family?", "¿Cómo invito a mi familia?"],
+    ["manageInvitations", "Where are my pending invitations?", "¿Dónde están mis invitaciones pendientes?"],
+    ["respondInvitation", "How do I accept an invitation?", "¿Cómo acepto una invitación?"],
+    ["familyCalendar", "Where is my Family Calendar?", "¿Dónde está mi calendario familiar?"],
+    ["calendarEvent", "How do I add an event to the family calendar?", "¿Cómo agrego un evento al calendario familiar?"],
+    ["calendarBirthday", "How do I add a birthday?", "¿Cómo agrego un cumpleaños?"],
+    ["calendarAnniversary", "How do I add an anniversary?", "¿Cómo agrego un aniversario?"],
+    ["calendarSharing", "How do I share my birthday?", "¿Cómo comparto mi cumpleaños?"],
+    ["calendarManage", "How do I edit a calendar event?", "¿Cómo edito un evento del calendario?"],
+    ["calendarReminders", "How do birthday reminders work?", "¿Cómo funcionan los recordatorios de cumpleaños?"],
+    ["calendarReminders", "Why are birthday notifications missing?", "¿Por qué faltan las notificaciones de cumpleaños?"],
+    ["notificationPreferences", "Where are notification settings?", "¿Dónde están los ajustes de notificaciones?"],
+    ["familyActivity", "Where are my family notifications?", "¿Dónde están mis notificaciones familiares?"],
+    ["familyPrivacy", "Who can see private family content?", "¿Quién puede ver el contenido privado familiar?"],
+  ]) {
+    for (const question of [english, spanish]) assert.equal(academy.findAcademyLesson(question, "/dashboard"), id, question);
+    const lesson = academy.academyLessons[id];
+    for (const language of ["en", "es"]) {
+      for (const field of ["title", "purpose", "requirements", "troubleshooting", "link"]) assert.ok(lesson[language][field], `${id}.${language}.${field}`);
+      assert.ok(lesson[language].steps.length > 0);
+    }
+    assert.ok(fs.existsSync(path.join(root, "app", ...lesson.href.split("#")[0].slice(1).split("/"), "page.tsx")), id);
+  }
+});
+
+test("Lesson 4 states actual reminder, calendar and invitation limitations", () => {
+  for (const language of ["en", "es"]) {
+    assert.match(academy.academyLessons.calendarReminders[language].requirements, language === "en" ? /not sent yet/ : /aún no se envían/);
+    assert.match(academy.academyLessons.notificationPreferences[language].requirements, language === "en" ? /not enabled yet/ : /aún no están activados/);
+    assert.match(academy.academyLessons.calendarManage[language].troubleshooting, language === "en" ? /no edit or delete control/ : /no tienen controles para editarlos o eliminarlos/);
+    assert.match(academy.academyLessons.inviteFamily[language].requirements, language === "en" ? /not an automatic tree membership/ : /no una membresía automática del árbol/);
+  }
+  assert.match(academy.academyLessons.calendarAnniversary.en.requirements, /both people.*same tree.*share their anniversaries/);
+  assert.match(academy.academyLessons.familyPrivacy.en.steps.join(" "), /Family Only.*shared family tree/);
+  assert.equal(academy.findAcademyLesson("How do I share a moment with family?", "/family-calendar"), "audience");
+  assert.equal(academy.findAcademyLesson("Where is my profile?", "/family-calendar"), "profile");
+  assert.equal(academy.findAcademyLesson("Remind me to buy groceries", "/dashboard"), null);
+  assert.equal(academy.findAcademyLesson("help", "/connected-lives"), "connectionsOverview");
+  assert.equal(academy.findAcademyLesson("ayuda", "/email-preferences"), "notificationPreferences");
+});
+
 test("page context helps only ambiguous questions and never overrides explicit requests", () => {
   for (const [question, route, expected] of [
     ["help here", "/my-profile", "profile"],
@@ -150,7 +197,7 @@ test("page context helps only ambiguous questions and never overrides explicit r
     ["help", "/moments-for-us", "momentsForUs"],
     ["help", "/create-moment/shared", "createSharedMoment"],
     ["help", "/drafts", "drafts"],
-    ["help", "/family-calendar", null],
+    ["help", "/family-calendar", "familyCalendar"],
     ["Where is my profile?", "/my-profile/membership", "profile"],
     ["How do I sign in with my password?", "/dashboard", "signIn"],
     ["I cannot sign in because I forgot my password", "/dashboard", "password"],
@@ -158,7 +205,7 @@ test("page context helps only ambiguous questions and never overrides explicit r
     ["Where can I find available NSG features?", "/dashboard", "navigation"],
     ["¿Qué funciones hay?", "/dashboard", "navigation"],
     ["How do I create a Cannot Open Until video?", "/dashboard", null],
-    ["How do I change a calendar event?", "/my-profile", null],
+    ["How do I change a calendar event?", "/my-profile", "calendarManage"],
   ]) assert.equal(academy.findAcademyLesson(question, route), expected, `${question} on ${route}`);
 });
 
@@ -236,6 +283,24 @@ function elements(tree) {
   if (!React.isValidElement(tree)) return [];
   return [tree, ...elements(tree.props.children)];
 }
+
+test("Lesson 4 renders bilingual guidance in the existing compact panel", () => {
+  for (const [language, question] of [["en", "How do birthday reminders work?"], ["es", "¿Cómo funcionan los recordatorios de cumpleaños?"]]) {
+    const render = assistantHarness(language, true);
+    const copy = exports.momentTechCopy[language];
+    elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
+    let panel = elements(render());
+    panel.find((element) => element.type === "input").props.onChange({ target: { value: question } });
+    panel = elements(render());
+    panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
+    panel = elements(render());
+    assert.ok(panel.some((element) => element.type === "h2" && element.props.children === academy.academyLessons.calendarReminders[language].title));
+    assert.ok(panel.some((element) => element.props.href === "/family-calendar"));
+    assert.ok(!panel.some((element) => element.type === "input" || element.type === "form"));
+    panel.find((element) => element.type === "button" && element.props.children === copy.next).props.onClick();
+    assert.ok(elements(render()).some((element) => element.type === "p" && element.props.children === academy.academyLessons.calendarReminders[language].steps[1]));
+  }
+});
 
 test("Lesson 3 answers in both languages through the existing lesson panel", () => {
   for (const [language, question] of [["en", "How do I create a time capsule?"], ["es", "¿Cómo creo una cápsula del tiempo?"]]) {
