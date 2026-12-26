@@ -96,17 +96,25 @@ export async function addFamilyMember(
 
   const sql = getSql();
   const [tree] = (await sql`
-    SELECT lt.id
+    SELECT lt.id, lt.owner_user_id AS "ownerId",
+           lt.positioning_anchor_user_id AS "anchorUserId",
+           lt.positioning_anchor_placeholder_id AS "anchorPlaceholderId"
     FROM legacy_trees AS lt
     JOIN legacy_tree_members AS ltm ON ltm.tree_id = lt.id
     WHERE lt.id = ${treeId} AND ltm.user_id = ${user.id}
     LIMIT 1
-  `) as { id: string }[];
+  `) as { id: string; ownerId: string; anchorUserId: string | null; anchorPlaceholderId: string | null }[];
   if (!tree) return { error: "You can only add members to a tree you belong to." };
 
   const relationshipTo = formData.get("relationshipTo") ?? formData.get("linePartner");
   let referenceType: string | null = null;
   let referenceId: string | null = null;
+  if (relationshipTo === null || relationshipTo === "" || relationshipTo === "owner") {
+    if (tree.anchorPlaceholderId || (tree.anchorUserId && tree.anchorUserId !== tree.ownerId)) {
+      referenceType = "member";
+      referenceId = tree.ownerId;
+    }
+  }
   if (relationshipTo !== null && relationshipTo !== "" && relationshipTo !== "owner") {
     if (typeof relationshipTo !== "string") return { error: "Choose a valid person for Relationship To." };
     const separator = relationshipTo.indexOf(":");
@@ -118,7 +126,7 @@ export async function addFamilyMember(
     const [reference] = await sql`
       SELECT id FROM (
         SELECT 'member' AS kind, user_id AS id FROM legacy_tree_members
-        WHERE tree_id = ${tree.id} AND user_id <> (SELECT owner_user_id FROM legacy_trees WHERE id = ${tree.id})
+        WHERE tree_id = ${tree.id}
         UNION ALL
         SELECT 'placeholder' AS kind, p.id FROM family_placeholders p
         LEFT JOIN honored_lives h ON h.family_placeholder_id = p.id
@@ -131,6 +139,11 @@ export async function addFamilyMember(
     if (!reference) {
       return { error: "That person is not available in the selected tree." };
     }
+    if ((referenceType === "member" && referenceId === tree.anchorUserId) ||
+        (referenceType === "placeholder" && referenceId === tree.anchorPlaceholderId)) {
+      referenceType = null;
+      referenceId = null;
+    }
   } else if (relationshipTo !== null && typeof relationshipTo !== "string") {
     return { error: "Choose a valid person for Relationship To." };
   }
@@ -141,7 +154,8 @@ export async function addFamilyMember(
     if (typeof existingUserId !== "string" || !existingUserId) {
       return { error: "Choose an existing Moment Maker™." };
     }
-    if (referenceType === "member" && referenceId === existingUserId) {
+    if ((referenceType === "member" && referenceId === existingUserId) ||
+        (referenceType === null && (tree.anchorUserId ?? tree.ownerId) === existingUserId && !tree.anchorPlaceholderId)) {
       return { error: "A person cannot be related to themselves." };
     }
 

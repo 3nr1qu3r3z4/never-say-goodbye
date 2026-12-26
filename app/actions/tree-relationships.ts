@@ -99,24 +99,27 @@ export async function updateLegacyTreeConnection(
   }
   const sql = getSql();
   const [tree] = await sql`
-    SELECT t.owner_user_id AS "ownerId"
+    SELECT t.owner_user_id AS "ownerId", t.positioning_anchor_user_id AS "anchorUserId",
+           t.positioning_anchor_placeholder_id AS "anchorPlaceholderId"
     FROM legacy_trees t JOIN legacy_tree_members member ON member.tree_id = t.id
     WHERE t.id = ${treeId} AND member.user_id = ${user.id} AND member.role IN ('owner', 'admin')
-  ` as { ownerId: string }[];
+  ` as { ownerId: string; anchorUserId: string | null; anchorPlaceholderId: string | null }[];
   if (!tree) return { error: "Only a tree owner or admin can manage these relationships." };
-  if (subject.kind === "member" && subject.id === tree.ownerId) {
+  const anchorKind = tree.anchorPlaceholderId ? "placeholder" : "member";
+  const anchorId = tree.anchorPlaceholderId ?? tree.anchorUserId ?? tree.ownerId;
+  if (subject.kind === "member" && subject.id === tree.ownerId && anchorKind === "member" && anchorId === tree.ownerId) {
     return { error: "Add a connection to the tree owner instead." };
   }
-  const ownerReference = reference.kind === "member" && reference.id === tree.ownerId;
-  const referenceType = ownerReference ? null : reference.kind;
-  const referenceId = ownerReference ? null : reference.id;
+  const anchorReference = reference.kind === anchorKind && reference.id === anchorId;
+  const referenceType = anchorReference ? null : reference.kind;
+  const referenceId = anchorReference ? null : reference.id;
   const label = relationship.trim();
   try {
     let rows: { id: string }[];
     if (subject.kind === "member") {
       rows = await sql`
         UPDATE legacy_tree_members SET relationship = ${label}, line_partner_type = ${referenceType}, line_partner_id = ${referenceId}
-        WHERE tree_id = ${treeId} AND user_id = ${subject.id} AND user_id <> ${tree.ownerId}
+        WHERE tree_id = ${treeId} AND user_id = ${subject.id}
           AND EXISTS (SELECT 1 FROM legacy_tree_members WHERE tree_id = ${treeId} AND user_id = ${user.id} AND role IN ('owner', 'admin'))
           AND legacy_tree_person_selectable(${treeId}, ${reference.kind}, ${reference.id})
         RETURNING user_id AS id
@@ -125,7 +128,7 @@ export async function updateLegacyTreeConnection(
       rows = await sql`
         UPDATE family_placeholders SET relationship = ${label}, line_partner_type = ${referenceType},
           line_partner_id = ${referenceId}, updated_at = ${new Date().toISOString()}
-        WHERE legacy_tree_id = ${treeId} AND id = ${subject.id}
+        WHERE legacy_tree_id = ${treeId} AND id = ${subject.id} AND NOT anonymized_tree_member
           AND EXISTS (SELECT 1 FROM legacy_tree_members WHERE tree_id = ${treeId} AND user_id = ${user.id} AND role IN ('owner', 'admin'))
           AND legacy_tree_person_selectable(${treeId}, 'placeholder', ${subject.id})
           AND legacy_tree_person_selectable(${treeId}, ${reference.kind}, ${reference.id})

@@ -6,15 +6,17 @@ import { getGuestLanguage } from "@/lib/request-language";
 import type { Language } from "@/lib/language";
 import { legacyTreeTemplate, legacyTreeText } from "@/lib/locales/legacy-tree";
 import { getSql } from "@/lib/db";
-import { orderTreePeople, positionRelationship, treeReferenceKey } from "@/lib/tree-positioning";
+import { anonymizedTreeRelationship, orderTreePeople, positionRelationship, treePositioningAnchor, treePositioningReference } from "@/lib/tree-positioning";
 import { ownerRelationshipLabel } from "@/lib/legacy-tree-label";
 import FamilyMemberForm from "./family-member-form";
 import FamilyDateLink from "./family-date-link";
 import PrintTreeButton from "./print-tree-button";
 import TreeMilestonesPanel from "./tree-milestones-panel";
 import InteractiveFamilyTree, { type TreeDisplayPerson, type TreeDisplayRelationship } from "./interactive-family-tree";
+import TreeTransfer from "./tree-transfer";
 
-type FamilyTree = { id: string; name: string; ownerId: string; ownerName: string };
+type FamilyTree = { id: string; name: string; ownerId: string; ownerName: string; anchorUserId: string | null; anchorPlaceholderId: string | null };
+type TreeTransferOffer = { id: string; treeId: string; ownerId: string; ownerName: string; recipientId: string; recipientName: string };
 type FamilyLine = { linePartnerType: string | null; linePartnerId: string | null };
 type TreeMember = FamilyLine & {
   id: string;
@@ -47,6 +49,7 @@ type FamilyPlaceholder = FamilyLine & {
   passingDate: string | null;
   shortStory: string | null;
   profilePhoto: string | null;
+  anonymizedTreeMember: boolean;
 };
 type LinkedMoment = {
   id: string;
@@ -170,10 +173,12 @@ export default async function FamilyMembers() {
 async function FamilyMembersForUser({ userId, language }: { userId: string; language: Language }) {
   const text = (value: string) => legacyTreeText(language, value);
   const sql = getSql();
-  const [trees, members, futureMakers, placeholders, linkedMoments, relationships] =
+  const [trees, members, futureMakers, placeholders, linkedMoments, relationships, transfers] =
     await sql.transaction([
       sql`
-        SELECT lt.id, lt.name, lt.owner_user_id AS "ownerId", owner.display_name AS "ownerName"
+        SELECT lt.id, lt.name, lt.owner_user_id AS "ownerId", owner.display_name AS "ownerName",
+               lt.positioning_anchor_user_id AS "anchorUserId",
+               lt.positioning_anchor_placeholder_id AS "anchorPlaceholderId"
         FROM legacy_trees AS lt
         JOIN legacy_tree_members AS ltm ON ltm.tree_id = lt.id
         JOIN users AS owner ON owner.id = lt.owner_user_id
@@ -207,14 +212,19 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
         ORDER BY fmm.created_at DESC
       `,
       sql`
-        SELECT fp.id, fp.legacy_tree_id AS "treeId", fp.name, fp.relationship,
+        SELECT fp.id, fp.legacy_tree_id AS "treeId",
+               CASE WHEN NOT fp.anonymized_tree_member THEN fp.name END AS name,
+               fp.anonymized_tree_member AS "anonymizedTreeMember", fp.relationship,
                fp.line_partner_type AS "linePartnerType", fp.line_partner_id AS "linePartnerId",
-               fp.birth_year AS "birthYear", fp.death_year AS "deathYear",
-               fp.notes, (honored.family_placeholder_id IS NOT NULL) AS "isHonored", honored.id AS "honoredId",
-               fp.birth_date::text AS "birthDate", honored.passing_date::text AS "passingDate",
+               CASE WHEN NOT fp.anonymized_tree_member THEN fp.birth_year END AS "birthYear",
+               CASE WHEN NOT fp.anonymized_tree_member THEN fp.death_year END AS "deathYear",
+               CASE WHEN NOT fp.anonymized_tree_member THEN fp.notes END AS notes,
+               (honored.family_placeholder_id IS NOT NULL) AS "isHonored", honored.id AS "honoredId",
+               CASE WHEN NOT fp.anonymized_tree_member THEN fp.birth_date::text END AS "birthDate",
+               honored.passing_date::text AS "passingDate",
                honored.short_story AS "shortStory", honored.profile_photo_data AS "profilePhoto"
         FROM family_placeholders AS fp
-        LEFT JOIN honored_lives AS honored ON honored.family_placeholder_id = fp.id
+        LEFT JOIN honored_lives AS honored ON honored.family_placeholder_id = fp.id AND NOT fp.anonymized_tree_member
         WHERE fp.legacy_tree_id IN (
           SELECT tree_id FROM legacy_tree_members WHERE user_id = ${userId}
         )
@@ -245,6 +255,12 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
         FROM legacy_tree_implicit_relationships
         WHERE tree_id IN (SELECT tree_id FROM legacy_tree_members WHERE user_id = ${userId})
       `,
+      sql`
+        SELECT id::text AS id, tree_id AS "treeId", original_owner_user_id AS "ownerId",
+               original_owner_name AS "ownerName", new_owner_user_id AS "recipientId", new_owner_name AS "recipientName"
+        FROM legacy_tree_ownership_transfers
+        WHERE status = 'pending' AND (${userId} = original_owner_user_id OR ${userId} = new_owner_user_id)
+      `,
     ]);
 
   const treeRows = trees as FamilyTree[];
@@ -252,10 +268,17 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
 
   const memberRows = members as TreeMember[];
   const futureRows = futureMakers as FutureMomentMaker[];
-  const placeholderRows = placeholders as FamilyPlaceholder[];
+  const placeholderRows = (placeholders as FamilyPlaceholder[]).map((person) => person.anonymizedTreeMember ? {
+    ...person, name: text("Former family member"),
+    relationship: anonymizedTreeRelationship(person.relationship),
+    birthYear: null, deathYear: null, notes: null,
+    isHonored: false, honoredId: null, birthDate: null, passingDate: null, shortStory: null, profilePhoto: null,
+  } : person);
   const momentRows = linkedMoments as LinkedMoment[];
   const relationshipRows = (relationships ?? []) as TreeRelationshipRow[];
+  const transferRows = (transfers ?? []) as TreeTransferOffer[];
   const treeOptions = treeRows.map((tree) => {
+    const anchor = treePositioningAnchor(tree);
     const visiblePeople = new Set([
       `member:${tree.ownerId}`,
       ...memberRows.filter((person) => person.treeId === tree.id).map((person) => `member:${person.id}`),
@@ -268,10 +291,10 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
     }));
     const option = (type: "member" | "future" | "placeholder", id: string, name: string, relationship: string, line: FamilyLine) => ({
       type, id, name,
-      isPartner: !line.linePartnerType && Boolean(positionRelationship(relationship)?.partner),
+      isPartner: (line.linePartnerType && line.linePartnerId ? `${line.linePartnerType}:${line.linePartnerId}` : anchor) === `member:${tree.ownerId}` && Boolean(positionRelationship(relationship)?.partner),
       identityHint: ownerRelationshipLabel({
         id: `${type}:${id}`, legacyRelationship: relationship,
-        legacyReference: line.linePartnerType && line.linePartnerId ? `${line.linePartnerType}:${line.linePartnerId}` : null,
+        legacyReference: line.linePartnerType && line.linePartnerId ? `${line.linePartnerType}:${line.linePartnerId}` : anchor,
       }, `member:${tree.ownerId}`, edges, language),
     });
     return {
@@ -314,6 +337,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
           </nav>
         )}
         {treeRows.map((tree) => {
+          const anchor = treePositioningAnchor(tree);
           const treeMembers = memberRows.filter((member) => member.treeId === tree.id);
           const treeFutureMakers = futureRows.filter((member) => member.treeId === tree.id);
           const treePlaceholders = placeholderRows.filter((member) => member.treeId === tree.id);
@@ -342,7 +366,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
               id: member.id, type: "user" as const, name: member.displayName,
               canEdit: member.id === userId || Boolean(isAdmin && member.allowAdmin),
             })),
-            ...treePlaceholders.map((member) => ({
+            ...treePlaceholders.filter((member) => !member.anonymizedTreeMember).map((member) => ({
               id: member.id, type: "placeholder" as const, name: member.name, canEdit: isAdmin,
             })),
             ...treeFutureMakers.filter((member) => member.status !== "archived").map((member) => ({
@@ -371,7 +395,8 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
               : person.kind === "placeholder" && person.data.honoredId ? `/honored-lives/${encodeURIComponent(person.data.honoredId)}` : null,
             badge: person.kind === "placeholder" ? (person.data.isHonored ? "honored" : "placeholder") : null,
             legacyRelationship: person.relationship ?? "",
-            legacyReference: treeReferenceKey(person),
+            legacyReference: treePositioningReference(person, anchor),
+            anonymized: person.kind === "placeholder" && person.data.anonymizedTreeMember,
             detail: renderPerson(person),
           }));
           return (
@@ -385,11 +410,13 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
                 <h2 className="mt-2 break-words font-serif text-2xl text-white sm:text-3xl">{tree.name}</h2>
               </div>
               <div aria-hidden="true" className="mx-auto h-8 w-px bg-[color:var(--nsg-accent)]/50" />
-              <InteractiveFamilyTree treeId={tree.id} owner={`member:${tree.ownerId}`} people={displayPeople} relationships={treeRelationships} canEdit={isAdmin} language={language} />
+              <InteractiveFamilyTree treeId={tree.id} owner={`member:${tree.ownerId}`} anchor={anchor} people={displayPeople} relationships={treeRelationships} canEdit={isAdmin} language={language} />
               {treeMembers.every((member) => member.id === userId) && !treeFutureMakers.length && !treePlaceholders.length && (
                 <p className="mt-4 text-sm text-slate-400">{text("Add family members to begin building this tree.")}</p>
               )}
               <TreeMilestonesPanel treeId={tree.id} userId={userId} people={people} isAdmin={isAdmin} allowAdmin={ownMembership?.allowAdmin ?? false} language={language} />
+              <TreeTransfer treeId={tree.id} userId={userId} ownerId={tree.ownerId} members={treeMembers}
+                transfer={transferRows.find((offer) => offer.treeId === tree.id)} language={language} />
             </section>
           );
 
@@ -397,7 +424,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
             const label = ownerRelationshipLabel({
               id: `${person.kind}:${person.data.id}`,
               legacyRelationship: person.relationship ?? "",
-              legacyReference: treeReferenceKey(person),
+              legacyReference: treePositioningReference(person, anchor),
             }, `member:${tree.ownerId}`, treeRelationships, language);
             if (person.kind === "member") {
               const member = person.data;
@@ -425,6 +452,9 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
               );
             }
             const member = person.data;
+            if (member.anonymizedTreeMember) {
+              return <li key={`placeholder-${member.id}`} className={`${cardClassName} w-40 shrink-0 sm:w-56`}><p className="font-serif text-lg text-white">{member.name}</p><p className="mt-1 text-sm text-slate-400">{label}</p></li>;
+            }
             return (
                     <li key={`placeholder-${member.id}`} id={member.isHonored ? `honored-life-${member.id}` : undefined} className={`${cardClassName} w-40 shrink-0 scroll-mt-6 sm:w-56`}>
                       <span className="inline-flex rounded-full border border-[color:var(--nsg-accent)]/30 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">

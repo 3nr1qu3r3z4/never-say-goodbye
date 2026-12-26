@@ -24,6 +24,7 @@ export type TreeDisplayPerson = {
   badge: "placeholder" | "honored" | null;
   legacyRelationship: string;
   legacyReference: string | null;
+  anonymized?: boolean;
   detail: ReactNode;
 };
 
@@ -94,10 +95,11 @@ const field = "min-h-11 max-w-full rounded-xl border border-[color:var(--nsg-bor
 const legacyRelationships = ["Parent", "Mother", "Father", "Sibling", "Brother", "Sister", "Child", "Son", "Daughter", "Spouse", "Partner", "Grandmother", "Grandfather", "Grandchild", "Aunt", "Uncle", "Cousin"];
 
 export default function InteractiveFamilyTree({
-  treeId, owner, people, relationships, canEdit, language,
+  treeId, owner, anchor = owner, people, relationships, canEdit, language,
 }: {
   treeId: string;
   owner: string;
+  anchor?: string;
   people: TreeDisplayPerson[];
   relationships: TreeDisplayRelationship[];
   canEdit: boolean;
@@ -132,9 +134,10 @@ export default function InteractiveFamilyTree({
   }, [relationships, ids]);
   const legacyLinks = useMemo(() => people.flatMap((person) => {
     const position = positionRelationship(person.legacyRelationship);
-    if (!position || Math.abs(position.generation) < 2) return [];
-    return [{ person: person.id, reference: person.legacyReference ?? owner, generation: position.generation }];
-  }), [people, owner]);
+    const reference = person.legacyReference ?? anchor;
+    if (!position || Math.abs(position.generation) < 2 || person.id === reference) return [];
+    return [{ person: person.id, reference, generation: position.generation }];
+  }), [people, anchor]);
   const navigation = useMemo(() => treeNavigation(ids, edges, focus, view, collapsed, legacyLinks), [ids, edges, focus, view, collapsed, legacyLinks]);
   const sides = useMemo(() => treeFamilySides(owner, edges, legacyLinks), [owner, edges, legacyLinks]);
   const showPerson = (id: string) => id === focus ||
@@ -287,12 +290,12 @@ export default function InteractiveFamilyTree({
             </li>;
           })}</ul>
         </div>}
-        {canEdit && selectedPerson.id !== owner && <details className="mt-4">
+        {canEdit && !selectedPerson.anonymized && !(selectedPerson.id === owner && owner === anchor) && <details className="mt-4">
           <summary className="cursor-pointer text-sm font-semibold text-[color:var(--nsg-accent-light)]">{t.edit}</summary>
           <form action={updateAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "update" })} className="mt-3 flex flex-wrap items-end gap-3">
             <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
             <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relatedTo}
-              <select name="relatedTo" required defaultValue={selectedPerson.legacyReference ?? owner} className={field}>
+              <select name="relatedTo" required defaultValue={selectedPerson.legacyReference ?? anchor} className={field}>
                 <option value="" disabled>{t.select}</option>{people.filter((person) => person.id !== selectedPerson.id).map((person) => <option key={person.id} value={person.id}>{optionLabel(person)}</option>)}
               </select>
             </label>

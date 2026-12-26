@@ -56,7 +56,7 @@ function expandedElements(node) {
   return [node, ...React.Children.toArray(node.props.children).flatMap(expandedElements)];
 }
 
-function familyComponent(user, sql, guestLanguage = "en", captured = []) {
+function familyComponent(user, sql, guestLanguage = "en", captured = [], transferCaptured = []) {
   return loadModule("app/legacy-tree/family-members.tsx", {
     "react/jsx-runtime": jsxRuntime,
     react: React,
@@ -80,6 +80,7 @@ function familyComponent(user, sql, guestLanguage = "en", captured = []) {
     }),
     "./print-tree-button": loadModule("app/legacy-tree/print-tree-button.tsx", { "react/jsx-runtime": jsxRuntime, react: React }),
     "./tree-milestones-panel": { default: ({ treeId }) => React.createElement("div", null, `Milestones for ${treeId}`) },
+    "./tree-transfer": { default: (props) => { transferCaptured.push(props); return null; } },
   }).default;
 }
 
@@ -94,6 +95,107 @@ async function renderFamily(component) {
   }
   return renderToStaticMarkup(element);
 }
+
+test("tree ownership offers are associated with their own tree", async () => {
+  const sql = () => ({});
+  sql.transaction = async () => [
+    [{ id: "first", name: "First", ownerId: "owner", ownerName: "Owner" },
+      { id: "second", name: "Second", ownerId: "other", ownerName: "Other" }],
+    [{ id: "owner", treeId: "first", displayName: "Owner", relationship: "", role: "owner" },
+      { id: "viewer", treeId: "first", displayName: "Viewer", relationship: "Child", role: "member" },
+      { id: "other", treeId: "second", displayName: "Other", relationship: "", role: "owner" },
+      { id: "viewer", treeId: "second", displayName: "Viewer", relationship: "Child", role: "member" }],
+    [], [], [], [],
+    [{ id: "offer", treeId: "first", ownerId: "owner", ownerName: "Owner", recipientId: "viewer", recipientName: "Viewer" }],
+  ];
+  const transfers = [];
+  await renderFamily(familyComponent({ id: "viewer" }, sql, "en", [], transfers));
+  assert.equal(transfers.length, 2);
+  assert.equal(transfers[0].transfer.id, "offer");
+  assert.equal(transfers[1].transfer, undefined);
+  assert.deepEqual(Array.from(transfers[0].members, (member) => member.id), ["owner", "viewer"]);
+  assert.deepEqual(Array.from(transfers[1].members, (member) => member.id), ["other", "viewer"]);
+});
+
+test("transferred tree keeps anonymous anchor private and labels relatives for its current owner", async () => {
+  const sql = () => ({});
+  sql.transaction = async () => [
+    [{ id: "tree", name: "Tree", ownerId: "owner", ownerName: "Owner", anchorPlaceholderId: "anchor" }],
+    [{ id: "owner", treeId: "tree", displayName: "Owner", relationship: "Child", role: "owner" }],
+    [],
+    [
+      { id: "anchor", treeId: "tree", anonymizedTreeMember: true, name: "SECRET NAME", relationship: "SECRET RELATION", notes: "SECRET NOTES", profilePhoto: "SECRET PHOTO", isHonored: true, honoredId: "secret", birthYear: 1900 },
+      { id: "relative", treeId: "tree", name: "Relative", relationship: "Child" },
+      { id: "grand", treeId: "tree", name: "Grand", relationship: "Grandparent" },
+    ],
+    [{ familyPlaceholderId: "anchor", title: "SECRET MOMENT" }],
+    [
+      { treeId: "tree", id: null, fromKind: "placeholder", fromId: "anchor", toKind: "member", toId: "owner", kind: "parent" },
+      { treeId: "tree", id: null, fromKind: "placeholder", fromId: "anchor", toKind: "placeholder", toId: "relative", kind: "parent" },
+    ],
+  ];
+  const captured = [];
+  const html = await renderFamily(familyComponent({ id: "owner", preferredLanguage: "es" }, sql, "en", captured));
+  const props = captured[0];
+  assert.equal(props.anchor, "placeholder:anchor");
+  assert.equal(props.people.find((p) => p.id === "member:owner").legacyReference, "placeholder:anchor");
+  assert.equal(props.people.find((p) => p.id === "placeholder:grand").legacyReference, "placeholder:anchor");
+  const anonymous = props.people.find((p) => p.id === "placeholder:anchor");
+  assert.equal(anonymous.name, "Antiguo miembro de la familia");
+  assert.equal(anonymous.photo, null);
+  assert.equal(anonymous.profileHref, null);
+  assert.match(treeDetails(props), /Antiguo miembro de la familia/);
+  assert.doesNotMatch(html + treeDetails(props), /SECRET|1900|honored-lives\/secret/);
+  assert.match(html, /Hermano\/a/);
+});
+
+test("add and edit store current owner explicitly when the positioning anchor differs", async () => {
+  const statements = [];
+  let tree = { id: "tree", ownerId: "owner", anchorUserId: "original", anchorPlaceholderId: null };
+  const sql = async (strings, ...values) => {
+    const text = strings.join("?");
+    statements.push({ text, values });
+    if (/SELECT lt\.id, lt\.owner_user_id/.test(text) || /SELECT t\.owner_user_id/.test(text)) return [tree];
+    if (/SELECT id FROM \(/.test(text)) return [{ id: "original" }];
+    return [{ id: "person" }];
+  };
+  const deps = {
+    "node:crypto": { randomUUID: () => "new" },
+    "next/cache": { revalidatePath: () => {} },
+    "next/navigation": { redirect: () => {} },
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
+    "@/lib/db": { getSql: () => sql },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
+    "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
+  };
+  const add = loadModule("app/actions/family-tree.ts", deps).addFamilyMember;
+  const edit = loadModule("app/actions/tree-relationships.ts", deps).updateLegacyTreeConnection;
+  const form = (data) => {
+    const result = new FormData();
+    for (const [key, value] of Object.entries(data)) result.set(key, value);
+    return result;
+  };
+  await add({}, form({ treeId: "tree", memberType: "placeholder", relationship: "Child", name: "New", relationshipTo: "owner" }));
+  let insert = statements.find((s) => /INSERT INTO family_placeholders/.test(s.text));
+  assert.deepEqual(insert.values.slice(-2), ["member", "owner"]);
+  statements.length = 0;
+  await add({}, form({ treeId: "tree", memberType: "placeholder", relationship: "Child", name: "New", relationshipTo: "member:original" }));
+  insert = statements.find((s) => /INSERT INTO family_placeholders/.test(s.text));
+  assert.deepEqual(insert.values.slice(-2), [null, null]);
+  statements.length = 0;
+  await edit({}, form({ treeId: "tree", person: "member:owner", relatedTo: "member:original", relationship: "Child" }));
+  let update = statements.find((s) => /UPDATE legacy_tree_members SET/.test(s.text));
+  assert.deepEqual(update.values.slice(1, 3), [null, null]);
+  statements.length = 0;
+  tree = { ...tree, anchorUserId: null, anchorPlaceholderId: "anchor" };
+  await edit({}, form({ treeId: "tree", person: "placeholder:relative", relatedTo: "member:owner", relationship: "Child" }));
+  update = statements.find((s) => /UPDATE family_placeholders SET/.test(s.text));
+  assert.deepEqual(update.values.slice(1, 3), ["member", "owner"]);
+  statements.length = 0;
+  await edit({}, form({ treeId: "tree", person: "placeholder:relative", relatedTo: "placeholder:anchor", relationship: "Child" }));
+  update = statements.find((s) => /UPDATE family_placeholders SET/.test(s.text));
+  assert.deepEqual(update.values.slice(1, 3), [null, null]);
+});
 
 test("tree page localizes its metadata and header without exposing private family examples", async () => {
   let language = "en";
