@@ -100,10 +100,14 @@ test("Honored Lives list and form localize Spanish without changing authored con
 test("Honored Life creation returns localized validation errors", async () => {
   let user = { id: "owner", preferredLanguage: "es" };
   let saved = false;
+  let failure = null;
   const actions = loadModule("app/actions/honored-lives.ts", {
     "node:crypto": crypto, "next/cache": { revalidatePath: () => {} },
     "@/lib/auth": { getCurrentUser: async () => user },
-    "@/lib/db": { getSql: () => async () => saved ? [{ id: "one" }] : [] },
+    "@/lib/db": { getSql: () => async () => {
+      if (failure) throw failure;
+      return saved ? [{ id: "one" }] : [];
+    } },
     "@/lib/family-calendar": loadModule("lib/family-calendar.ts", {}),
     "@/lib/profile-photo": loadModule("lib/profile-photo.ts", { "server-only": {} }),
     "@/lib/request-language": { getGuestLanguage: async () => "es" },
@@ -124,6 +128,11 @@ test("Honored Life creation returns localized validation errors", async () => {
   assert.match((await actions.updateHonoredLife({}, form({ id: "one", name: "Jane", relationship: "Aunt" }))).error, /Solo el colaborador/);
   saved = true;
   assert.match((await actions.updateHonoredLife({}, form({ id: "one", name: "Jane", relationship: "Aunt" }))).success, /Se guardó el Honored Life/);
+  failure = new Error("A parent relationship cannot create circular ancestry");
+  assert.match((await actions.updateHonoredLife({}, form({ id: "one", name: "Jane", relationship: "Aunt" }))).error, /Elige una persona disponible/);
+  failure = new Error("Unexpected database failure");
+  await assert.rejects(actions.updateHonoredLife({}, form({ id: "one", name: "Jane", relationship: "Aunt" })), /Unexpected database failure/);
+  failure = null;
   user = null;
   assert.match((await actions.createHonoredLife({}, form(valid))).error, /Inicia sesión/);
 });
@@ -608,6 +617,11 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "@/lib/locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts", {}),
       "@/lib/db": dependencies["@/lib/db"],
       "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
+      "@/lib/legacy-tree-label": loadModule("lib/legacy-tree-label.ts", {
+        "./family-relationship-graph": loadModule("lib/family-relationship-graph.ts", {}),
+        "./locales/legacy-tree": loadModule("lib/locales/legacy-tree.ts", {}),
+      }),
+      "./interactive-family-tree": { default: ({ people }) => React.createElement("ul", null, people.map((person) => person.detail)) },
       "./family-member-form": { default: () => null },
       "./family-date-link": { default: () => null },
       "./tree-milestones-panel": { default: () => null },
@@ -702,7 +716,10 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "@/lib/moment-access": { getMomentsForUs: async () => [] },
       "@/lib/moments-for-us": scrapbook,
       "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => true },
-      "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {}),
+      "@/lib/locales/scrapbook": loadModule("lib/locales/scrapbook.ts", {
+        "@/lib/locales/contributor-mute": loadModule("lib/locales/contributor-mute.ts", {}),
+      }),
+      "@/lib/locales/contributor-mute": loadModule("lib/locales/contributor-mute.ts", {}),
       "@/lib/request-language": { getGuestLanguage: async () => "en" },
     });
     user = { id: "outsider", preferredLanguage: "en" };

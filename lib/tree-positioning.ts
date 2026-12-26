@@ -21,6 +21,12 @@ export function positionRelationship(relationship: string | null | undefined): T
   return Object.hasOwn(relationships, label) ? relationships[label] : null;
 }
 
+export function anonymizedTreeRelationship(relationship: string): string {
+  const label = relationship.trim().toLowerCase().replace(/[\s-]+/g, "");
+  return positionRelationship(relationship) || ["aunt", "uncle", "cousin", "greataunt", "greatuncle", "niece", "nephew"].includes(label)
+    ? relationship : "";
+}
+
 export type PositionedPerson = {
   kind: string;
   data: { id: string; linePartnerType?: string | null; linePartnerId?: string | null };
@@ -36,6 +42,15 @@ export function treePersonKey(person: PositionedPerson): string {
 export function treeReferenceKey(person: PositionedPerson): string | null {
   const { linePartnerType, linePartnerId } = person.data;
   return linePartnerType && linePartnerId ? `${linePartnerType}:${linePartnerId}` : null;
+}
+
+export function treePositioningAnchor(tree: { ownerId: string; anchorUserId?: string | null; anchorPlaceholderId?: string | null }): string {
+  return tree.anchorPlaceholderId ? `placeholder:${tree.anchorPlaceholderId}` :
+    tree.anchorUserId ? `member:${tree.anchorUserId}` : `member:${tree.ownerId}`;
+}
+
+export function treePositioningReference(person: PositionedPerson, anchor: string): string {
+  return treeReferenceKey(person) ?? anchor;
 }
 
 export function groupTreeGeneration<T extends PositionedPerson>(generation: number, members: T[]) {

@@ -1,0 +1,325 @@
+"use client";
+
+import Image from "next/image";
+import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  addTreeRelationship,
+  removeTreeRelationship,
+  updateLegacyTreeConnection,
+  type TreeRelationshipState,
+} from "@/app/actions/tree-relationships";
+import type { FamilyRelationship } from "@/lib/family-relationship-graph";
+import { ownerRelationshipLabel } from "@/lib/legacy-tree-label";
+import { layoutFamilyTree, treeCardHeight as cardHeight, treeCardWidth as cardWidth, treeParentPath, treeRowHeight } from "@/lib/legacy-tree-layout";
+import { hiddenBranchCount, treeFamilySides, treeNavigation, type GenerationView } from "@/lib/legacy-tree-navigation";
+import { positionRelationship } from "@/lib/tree-positioning";
+import { legacyTreeText } from "@/lib/locales/legacy-tree";
+import type { Language } from "@/lib/language";
+
+export type TreeDisplayPerson = {
+  id: string;
+  name: string;
+  photo: string | null;
+  profileHref: string | null;
+  badge: "placeholder" | "honored" | null;
+  legacyRelationship: string;
+  legacyReference: string | null;
+  anonymized?: boolean;
+  detail: ReactNode;
+};
+
+export type TreeDisplayRelationship = FamilyRelationship & { id: string | null };
+
+const translations = {
+  en: {
+    controls: "Tree controls", zoomOut: "Zoom out", zoomIn: "Zoom in", generation: "Generation View",
+    mine: "My Generation", "one-back": "One Generation Back", "one-each": "One Back, One Forward",
+    "two-each": "Two Back, Two Forward", all: "Entire Family", return: "Return to My Tree",
+    focus: "Focus Tree Here", close: "Close", tree: "Family tree, scroll to explore",
+    help: "Scroll or swipe in any direction. Use the arrow keys when the tree is focused.",
+    review: "Relationships to review", reviewHelp: "These people remain visible while their placement needs review.",
+    placeholder: "Family Placeholder", honored: "Honored Life™", owner: "Tree owner", partner: "Partner",
+    sibling: "Sibling", parent: "Parent", grandparent: "Grandparent", child: "Child", grandchild: "Grandchild",
+    inlaw: "Parent-in-law", aunt: "Aunt or uncle", greataunt: "Great-aunt or great-uncle",
+    niece: "Niece or nephew", greatniece: "Great-niece or great-nephew", family: "Family member",
+    ancestor: "Ancestor", descendant: "Descendant", cousin: "Cousin", generations: "generations",
+    degree: "degree", removed: "generations removed", collapse: "Collapse branch", expand: "Expand branch",
+    more: "more relatives in this branch", connect: "Add another connection",
+    relatedTo: "Who is this person related to?", relation: "How are they related?", select: "Select a family member",
+    save: "Add connection", remove: "Remove connection", saving: "Saving…", connections: "Recorded connections",
+    parentOf: "Parent of", childOf: "Child of", partnerOf: "Partner of", siblingOf: "Sibling of",
+    hideMine: "Hide My Family", showMine: "Show My Family", hidePartner: "Hide Partner's Family", showPartner: "Show Partner's Family",
+    edit: "Edit recorded relationship", update: "Save relationship", choose: "Choose a relationship",
+    profile: "View profile",
+  },
+  es: {
+    controls: "Controles del árbol", zoomOut: "Alejar", zoomIn: "Acercar", generation: "Vista de generaciones",
+    mine: "Mi generación", "one-back": "Una generación atrás", "one-each": "Una atrás y una adelante",
+    "two-each": "Dos atrás y dos adelante", all: "Toda la familia", return: "Volver a mi árbol",
+    focus: "Centrar el árbol aquí", close: "Cerrar", tree: "Árbol familiar; desplázate para explorarlo",
+    help: "Desliza en cualquier dirección. Usa las flechas cuando el árbol tenga el foco.",
+    review: "Relaciones por revisar", reviewHelp: "Estas personas siguen visibles mientras se revisa su ubicación.",
+    placeholder: "Marcador familiar", honored: "Honored Life™", owner: "Propietario del árbol", partner: "Pareja",
+    sibling: "Hermano/a", parent: "Padre o madre", grandparent: "Abuelo/a", child: "Hijo/a", grandchild: "Nieto/a",
+    inlaw: "Suegro/a", aunt: "Tío/a", greataunt: "Tío/a abuelo/a",
+    niece: "Sobrino/a", greatniece: "Sobrino/a nieto/a", family: "Familiar",
+    ancestor: "Antepasado/a", descendant: "Descendiente", cousin: "Primo/a", generations: "generaciones",
+    degree: "grado", removed: "generaciones de diferencia", collapse: "Contraer rama", expand: "Expandir rama",
+    more: "familiares más en esta rama", connect: "Añadir otra conexión",
+    relatedTo: "¿Con quién está relacionada esta persona?", relation: "¿Qué parentesco tienen?", select: "Selecciona un familiar",
+    save: "Añadir conexión", remove: "Eliminar conexión", saving: "Guardando…", connections: "Conexiones registradas",
+    parentOf: "Padre o madre de", childOf: "Hijo/a de", partnerOf: "Pareja de", siblingOf: "Hermano/a de",
+    hideMine: "Ocultar mi familia", showMine: "Mostrar mi familia", hidePartner: "Ocultar familia de mi pareja", showPartner: "Mostrar familia de mi pareja",
+    edit: "Editar relación registrada", update: "Guardar relación", choose: "Elige una relación",
+    profile: "Ver perfil",
+  },
+} as const;
+
+const actionMessages: Record<string, string> = {
+  "Sign in to manage family relationships.": "Inicia sesión para administrar las relaciones familiares.",
+  "Choose two family members and a relationship.": "Elige dos familiares y una relación.",
+  "Only a tree owner or admin can manage these relationships.": "Solo el propietario o administrador puede administrar estas relaciones.",
+  "This relationship already exists.": "Esta relación ya existe.",
+  "Choose people who belong to this tree.": "Elige personas que pertenezcan a este árbol.",
+  "This relationship is invalid or would create circular ancestry.": "Esta relación no es válida o crearía una ascendencia circular.",
+  "Family relationship added.": "Relación familiar añadida.",
+  "Choose a relationship to remove.": "Elige una relación para eliminar.",
+  "This relationship is unavailable or you do not have permission to remove it.": "Esta relación no está disponible o no tienes permiso para eliminarla.",
+  "Family relationship removed.": "Relación familiar eliminada.",
+  "Family relationship updated.": "Relación familiar actualizada.",
+  "Add a connection to the tree owner instead.": "Añade una conexión con el propietario del árbol.",
+};
+
+const control = "min-h-11 rounded-full border border-[color:var(--nsg-accent)]/60 px-4 py-2 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-[color:var(--nsg-accent)]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)] disabled:opacity-50";
+const field = "min-h-11 max-w-full rounded-xl border border-[color:var(--nsg-border)]/20 bg-slate-950 px-3 text-sm text-white";
+const legacyRelationships = ["Parent", "Mother", "Father", "Sibling", "Brother", "Sister", "Child", "Son", "Daughter", "Spouse", "Partner", "Grandmother", "Grandfather", "Grandchild", "Aunt", "Uncle", "Cousin"];
+
+export default function InteractiveFamilyTree({
+  treeId, owner, anchor = owner, people, relationships, canEdit, language,
+}: {
+  treeId: string;
+  owner: string;
+  anchor?: string;
+  people: TreeDisplayPerson[];
+  relationships: TreeDisplayRelationship[];
+  canEdit: boolean;
+  language: Language;
+}) {
+  const t = translations[language];
+  const [focus, setFocus] = useState(owner);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [view, setView] = useState<GenerationView>("all");
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [zoom, setZoom] = useState(0.8);
+  const [showMine, setShowMine] = useState(true);
+  const [showPartner, setShowPartner] = useState(true);
+  const [actionScope, setActionScope] = useState<{ person: string; kind: "add" | "remove" | "update" } | null>(null);
+  const [viewportWidth, setViewportWidth] = useState(0);
+  const [addState, addAction, adding] = useActionState<TreeRelationshipState, FormData>(addTreeRelationship, {});
+  const [removeState, removeAction, removing] = useActionState<TreeRelationshipState, FormData>(removeTreeRelationship, {});
+  const [updateState, updateAction, updating] = useActionState<TreeRelationshipState, FormData>(updateLegacyTreeConnection, {});
+  const viewport = useRef<HTMLDivElement>(null);
+  const personButtons = useRef(new Map<string, HTMLButtonElement>());
+  const byId = useMemo(() => new Map(people.map((person) => [person.id, person])), [people]);
+  const ids = useMemo(() => new Set(byId.keys()), [byId]);
+  const edges = useMemo(() => {
+    const unique = new Map<string, TreeDisplayRelationship>();
+    for (const edge of relationships) {
+      if (!ids.has(edge.from) || !ids.has(edge.to)) continue;
+      const endpoints = edge.kind === "parent" ? [edge.from, edge.to] : [edge.from, edge.to].sort();
+      const key = JSON.stringify([edge.kind, ...endpoints]);
+      if (!unique.has(key) || edge.id) unique.set(key, edge);
+    }
+    return [...unique.values()];
+  }, [relationships, ids]);
+  const legacyLinks = useMemo(() => people.flatMap((person) => {
+    const position = positionRelationship(person.legacyRelationship);
+    const reference = person.legacyReference ?? anchor;
+    if (!position || Math.abs(position.generation) < 2 || person.id === reference) return [];
+    return [{ person: person.id, reference, generation: position.generation }];
+  }), [people, anchor]);
+  const navigation = useMemo(() => treeNavigation(ids, edges, focus, view, collapsed, legacyLinks), [ids, edges, focus, view, collapsed, legacyLinks]);
+  const sides = useMemo(() => treeFamilySides(owner, edges, legacyLinks), [owner, edges, legacyLinks]);
+  const showPerson = (id: string) => id === focus ||
+    !((!showMine && sides.owner.has(id) && (!sides.partner.has(id) || !showPartner)) ||
+      (!showPartner && sides.partner.has(id) && (!sides.owner.has(id) || !showMine)));
+  const labels = useMemo(() => new Map(people.map((person) => [person.id, ownerRelationshipLabel(person, owner, edges, language)])), [people, owner, edges, language]);
+  const { positions, width, height } = layoutFamilyTree(
+    people.filter((person) => showPerson(person.id) && navigation.visible.has(person.id))
+      .map((person) => ({ id: person.id, name: person.name, generation: navigation.generations.get(person.id) ?? 0 })),
+    edges,
+    focus,
+    legacyLinks,
+    focus === owner ? sides : treeFamilySides(focus, edges, legacyLinks),
+  );
+  const focusX = positions.get(focus)?.x ?? 0;
+  const focusY = positions.get(focus)?.y ?? 0;
+  const detourParents = [...new Set(edges.flatMap((edge) => {
+    const parent = positions.get(edge.from);
+    const child = positions.get(edge.to);
+    return edge.kind === "parent" && parent && child && child.y - parent.y > treeRowHeight ? [edge.from] : [];
+  }))].sort();
+  const canvasWidth = width + (detourParents.length ? 24 + detourParents.length * 8 : 0);
+  const leftInset = Math.max(0, viewportWidth / 2 - (focusX + cardWidth / 2) * zoom);
+  const rightInset = Math.max(0, viewportWidth / 2 - (canvasWidth - focusX - cardWidth / 2) * zoom);
+  useEffect(() => {
+    const element = viewport.current;
+    if (!element) return;
+    const update = () => setViewportWidth(element.clientWidth);
+    update();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", update);
+      return () => window.removeEventListener("resize", update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!viewport.current) return;
+    viewport.current.scrollLeft = Math.max(0, leftInset + (focusX + cardWidth / 2) * zoom - viewport.current.clientWidth / 2);
+    viewport.current.scrollTop = Math.max(0, (focusY + cardHeight / 2) * zoom - viewport.current.clientHeight / 2);
+  }, [focus, focusX, focusY, zoom, leftInset]);
+  const selectedPerson = selected ? byId.get(selected) : undefined;
+  const branchCount = selected ? hiddenBranchCount(ids, edges, focus, selected, legacyLinks) : 0;
+  const selectedEdges = selected ? edges.filter((edge) => edge.from === selected || edge.to === selected) : [];
+  const currentState = actionScope?.person === selected
+    ? actionScope.kind === "add" ? addState : actionScope.kind === "remove" ? removeState : updateState
+    : {};
+  const actionMessage = (message?: string) => message && (language === "es" ? actionMessages[message] ?? message : message);
+  const nameFor = (id: string) => byId.get(id)?.name ?? t.family;
+  const optionLabel = (person: TreeDisplayPerson) => {
+    const sameName = people.filter((item) => item.name === person.name);
+    const distinction = sameName.length > 1 ? ` · ${t.family} ${sameName.findIndex((item) => item.id === person.id) + 1}` : "";
+    return `${person.name} — ${labels.get(person.id)}${distinction}`;
+  };
+
+  function changeFocus(id: string) {
+    setFocus(id);
+    setCollapsed(new Set());
+    setSelected(null);
+    if (viewport.current) {
+      viewport.current.scrollLeft = 0;
+      viewport.current.scrollTop = 0;
+      viewport.current.focus({ preventScroll: true });
+    }
+  }
+
+  return (
+    <div>
+      <div aria-label={t.controls} className="flex flex-wrap items-center justify-center gap-2">
+        <button type="button" className={control} aria-label={t.zoomOut} disabled={zoom <= 0.4} onClick={() => setZoom((value) => Math.max(0.4, +(value - 0.1).toFixed(1)))}>−</button>
+        <span aria-live="polite" className="min-w-12 text-center text-sm text-slate-300">{Math.round(zoom * 100)}%</span>
+        <button type="button" className={control} aria-label={t.zoomIn} disabled={zoom >= 1.2} onClick={() => setZoom((value) => Math.min(1.2, +(value + 0.1).toFixed(1)))}>+</button>
+        <button type="button" className={control} aria-expanded={showMine} onClick={() => setShowMine((value) => !value)}>{showMine ? t.hideMine : t.showMine}</button>
+        <button type="button" className={control} aria-expanded={showPartner} onClick={() => setShowPartner((value) => !value)}>{showPartner ? t.hidePartner : t.showPartner}</button>
+        <label className={`flex items-center gap-2 text-sm text-slate-300 ${people.length >= 75 ? "rounded-xl border border-[color:var(--nsg-accent)]/40 p-2" : ""}`}>
+          {t.generation}
+          <select className={field} value={view} onChange={(event) => setView(event.target.value as GenerationView)}>
+            {(["mine", "one-back", "one-each", "two-each", "all"] as const).map((value) => <option key={value} value={value}>{t[value]}</option>)}
+          </select>
+        </label>
+        {focus !== owner && <button type="button" className={control} onClick={() => changeFocus(owner)}>{t.return}</button>}
+      </div>
+      <p className="mt-3 text-center text-sm text-slate-400">{t.help}</p>
+      <div ref={viewport} tabIndex={0} role="region" aria-label={t.tree} className="mt-4 max-h-[70vh] overflow-auto rounded-3xl border border-[color:var(--nsg-accent)]/25 bg-slate-950/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+        <div style={{ width: canvasWidth * zoom + leftInset + rightInset, height: height * zoom, position: "relative" }}>
+          <div style={{ width: canvasWidth, height, left: leftInset, transform: `scale(${zoom})`, transformOrigin: "top left", position: "absolute" }}>
+            <svg aria-hidden="true" width={canvasWidth} height={height} className="pointer-events-none absolute inset-0">
+              {edges.filter((edge) => edge.kind === "parent").map((edge) => {
+                const parent = positions.get(edge.from);
+                const child = positions.get(edge.to);
+                if (!parent || !child || child.y <= parent.y) return null;
+                const detour = child.y - parent.y > treeRowHeight ? width + 12 + detourParents.indexOf(edge.from) * 8 : undefined;
+                return <path key={`${edge.from}-${edge.to}`} d={treeParentPath(parent, child, detour)} fill="none" stroke="var(--nsg-accent)" strokeOpacity=".4" />;
+              })}
+              {edges.filter((edge) => edge.kind === "partner").map((edge) => {
+                const first = positions.get(edge.from);
+                const second = positions.get(edge.to);
+                if (!first || !second || first.y !== second.y || Math.abs(first.x - second.x) > cardWidth + 20) return null;
+                const left = first.x < second.x ? first : second;
+                const right = left === first ? second : first;
+                return <line key={`partner-${edge.from}-${edge.to}`} x1={left.x + cardWidth} x2={right.x} y1={left.y + cardHeight / 2} y2={right.y + cardHeight / 2} stroke="var(--nsg-accent)" strokeOpacity=".4" />;
+              })}
+            </svg>
+            {people.filter((person) => positions.has(person.id)).map((person) => {
+              const position = positions.get(person.id)!;
+              const generation = navigation.generations.get(person.id) ?? 0;
+              const prominent = generation === -1 || person.id === focus || edges.some((edge) => edge.kind === "partner" && ((edge.from === focus && edge.to === person.id) || (edge.to === focus && edge.from === person.id)));
+              return (
+                <article key={person.id} style={{ position: "absolute", left: position.x, top: position.y, width: cardWidth, height: cardHeight, backgroundColor: generation === 0 ? undefined : `color-mix(in srgb, var(--nsg-background), var(--nsg-footer-text) ${Math.min(10, Math.abs(generation) * 2)}%)` }} className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-background)] text-center">
+                  <button type="button" ref={(element) => { if (element) personButtons.current.set(person.id, element); else personButtons.current.delete(person.id); }} aria-label={`${optionLabel(person)}${person.badge ? ` — ${person.badge === "honored" ? t.honored : t.placeholder}` : ""}`} aria-pressed={selected === person.id} onClick={() => setSelected(person.id)} className="flex h-full w-full flex-col items-center justify-center rounded-2xl p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+                    {person.photo ? <Image src={person.photo} alt="" width={48} height={48} unoptimized className={`${prominent ? "h-10 w-10" : "h-7 w-7"} rounded-full object-cover`} /> : <span className={`${prominent ? "h-10 w-10" : "h-7 w-7"} inline-flex items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/30 text-xs text-[color:var(--nsg-accent-light)]`}>{person.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</span>}
+                    <span className="mt-1 line-clamp-2 max-w-full break-words font-serif text-base leading-tight text-white">{person.name}</span>
+                    <span className="mt-1 line-clamp-2 text-xs text-slate-400">{labels.get(person.id)}</span>
+                    {person.badge && <span className="mt-1 text-[10px] text-[color:var(--nsg-accent-light)]">{person.badge === "honored" ? t.honored : t.placeholder}</span>}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      {people.some((person) => navigation.unpositioned.has(person.id) && showPerson(person.id)) && <div className="mt-5">
+        <h3 className="text-sm font-semibold text-slate-300">{t.review}</h3>
+        <p className="mt-1 text-sm text-slate-400">{t.reviewHelp}</p>
+        <div className="mt-2 flex flex-wrap gap-2">{people.filter((person) => navigation.unpositioned.has(person.id) && showPerson(person.id)).map((person) => <button key={person.id} type="button" ref={(element) => { if (element) personButtons.current.set(person.id, element); else personButtons.current.delete(person.id); }} aria-pressed={selected === person.id} className={control} onClick={() => setSelected(person.id)}>{optionLabel(person)}{person.badge && ` — ${person.badge === "honored" ? t.honored : t.placeholder}`}</button>)}</div>
+      </div>}
+      {selectedPerson && <section aria-label={selectedPerson.name} className="mt-4 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h3 className="font-serif text-xl text-white">{selectedPerson.name}</h3><p className="text-sm text-slate-400">{labels.get(selectedPerson.id)}</p></div>
+          <button type="button" className={control} onClick={() => { personButtons.current.get(selectedPerson.id)?.focus({ preventScroll: true }); setSelected(null); }}>{t.close}</button>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {selected !== focus && <button type="button" className={control} onClick={() => changeFocus(selectedPerson.id)}>{t.focus}</button>}
+          {selectedPerson.profileHref && <a className={control} href={selectedPerson.profileHref}>{t.profile}</a>}
+          {branchCount > 0 && <button type="button" className={control} aria-expanded={!collapsed.has(selectedPerson.id)} onClick={() => setCollapsed((previous) => {
+            const next = new Set(previous);
+            if (next.has(selectedPerson.id)) next.delete(selectedPerson.id); else next.add(selectedPerson.id);
+            return next;
+          })}>{collapsed.has(selectedPerson.id) ? t.expand : t.collapse} · {branchCount} {t.more}</button>}
+        </div>
+        <ul className="mt-3">{selectedPerson.detail}</ul>
+        {selectedEdges.length > 0 && <div className="mt-4"><h4 className="text-sm font-semibold text-slate-300">{t.connections}</h4>
+          <ul className="mt-2 space-y-2">{selectedEdges.map((edge) => {
+            const isFrom = edge.from === selected;
+            const relation = edge.kind === "parent" ? (isFrom ? t.parentOf : t.childOf) : edge.kind === "partner" ? t.partnerOf : t.siblingOf;
+            return <li key={`${edge.from}-${edge.kind}-${edge.to}`} className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
+              <span>{relation} {nameFor(isFrom ? edge.to : edge.from)}</span>
+              {canEdit && edge.id && <form action={removeAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "remove" })}><input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="relationshipId" value={edge.id} /><button type="submit" className={control} disabled={removing}>{t.remove}</button></form>}
+            </li>;
+          })}</ul>
+        </div>}
+        {canEdit && !selectedPerson.anonymized && !(selectedPerson.id === owner && owner === anchor) && <details className="mt-4">
+          <summary className="cursor-pointer text-sm font-semibold text-[color:var(--nsg-accent-light)]">{t.edit}</summary>
+          <form action={updateAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "update" })} className="mt-3 flex flex-wrap items-end gap-3">
+            <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
+            <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relatedTo}
+              <select name="relatedTo" required defaultValue={selectedPerson.legacyReference ?? anchor} className={field}>
+                <option value="" disabled>{t.select}</option>{people.filter((person) => person.id !== selectedPerson.id).map((person) => <option key={person.id} value={person.id}>{optionLabel(person)}</option>)}
+              </select>
+            </label>
+            <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relation}
+              <select name="relationship" required defaultValue={selectedPerson.legacyRelationship} className={field}>
+                <option value="" disabled>{t.choose}</option>
+                {selectedPerson.legacyRelationship && !legacyRelationships.includes(selectedPerson.legacyRelationship) && <option value={selectedPerson.legacyRelationship}>{legacyTreeText(language, selectedPerson.legacyRelationship)}</option>}
+                {legacyRelationships.map((relation) => <option key={relation} value={relation}>{legacyTreeText(language, relation)}</option>)}
+              </select>
+            </label>
+            <button type="submit" className={control} disabled={updating}>{updating ? t.saving : t.update}</button>
+          </form>
+        </details>}
+        {canEdit && <form action={addAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "add" })} className="mt-4 flex flex-wrap items-end gap-3">
+          <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
+          <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relatedTo}<select name="relatedTo" required defaultValue="" className={field}>
+            <option value="" disabled>{t.select}</option>{people.filter((person) => person.id !== selectedPerson.id).map((person) => <option key={person.id} value={person.id}>{optionLabel(person)}</option>)}
+          </select></label>
+          <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relation}<select name="relation" className={field}><option value="parent">{t.parentOf}</option><option value="child">{t.childOf}</option><option value="partner">{t.partnerOf}</option><option value="sibling">{t.siblingOf}</option></select></label>
+          <button type="submit" className={control} disabled={adding}>{adding ? t.saving : t.save}</button>
+        </form>}
+        {currentState.error && <p role="alert" className="mt-2 text-sm text-rose-300">{actionMessage(currentState.error)}</p>}
+        {currentState.success && <p role="status" className="mt-2 text-sm text-[color:var(--nsg-accent-light)]">{actionMessage(currentState.success)}</p>}
+      </section>}
+    </div>
+  );
+}

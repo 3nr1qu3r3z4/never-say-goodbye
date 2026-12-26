@@ -2,6 +2,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
 import { getGuestLanguage } from "@/lib/request-language";
 import { legacyTreeText } from "@/lib/locales/legacy-tree";
+import { anonymizedTreeRelationship, treePositioningAnchor } from "@/lib/tree-positioning";
 import type { ExportPerson } from "@/lib/legacy-tree-export";
 import { createLegacyTreePdf, UnsupportedTreeCharacterError } from "@/lib/legacy-tree-pdf";
 
@@ -25,7 +26,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const sql = getSql();
   const [trees, members, placeholders, futureMakers] = await sql.transaction([
     sql`
-      SELECT t.owner_user_id AS "ownerId", owner.display_name AS "ownerName", owner.last_name AS "ownerSurname"
+      SELECT t.owner_user_id AS "ownerId", owner.display_name AS "ownerName", owner.last_name AS "ownerSurname",
+             t.positioning_anchor_user_id AS "anchorUserId", t.positioning_anchor_placeholder_id AS "anchorPlaceholderId"
       FROM legacy_trees t
       JOIN legacy_tree_members viewer ON viewer.tree_id = t.id AND viewer.user_id = ${user.id}
       JOIN users owner ON owner.id = t.owner_user_id
@@ -39,14 +41,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       WHERE m.tree_id = ${id}
     `,
     sql`
-      SELECT 'placeholder' AS kind, p.id, p.name, p.relationship,
+      SELECT 'placeholder' AS kind, p.id,
+             CASE WHEN NOT p.anonymized_tree_member THEN p.name END AS name,
+             p.anonymized_tree_member AS "anonymizedTreeMember",
+             p.relationship,
              p.line_partner_type AS "linePartnerType", p.line_partner_id AS "linePartnerId",
-             COALESCE(p.birth_year, EXTRACT(YEAR FROM p.birth_date)::int) AS "birthYear",
-             COALESCE(p.death_year, EXTRACT(YEAR FROM h.passing_date)::int) AS "deathYear",
+             CASE WHEN NOT p.anonymized_tree_member THEN COALESCE(p.birth_year, EXTRACT(YEAR FROM p.birth_date)::int) END AS "birthYear",
+             CASE WHEN NOT p.anonymized_tree_member THEN COALESCE(p.death_year, EXTRACT(YEAR FROM h.passing_date)::int) END AS "deathYear",
              (h.family_placeholder_id IS NOT NULL) AS "isHonored"
       FROM family_placeholders p
       JOIN legacy_tree_members viewer ON viewer.tree_id = p.legacy_tree_id AND viewer.user_id = ${user.id}
-      LEFT JOIN honored_lives h ON h.family_placeholder_id = p.id
+      LEFT JOIN honored_lives h ON h.family_placeholder_id = p.id AND NOT p.anonymized_tree_member
       WHERE p.legacy_tree_id = ${id} AND COALESCE(h.show_on_tree, TRUE)
     `,
     sql`
@@ -57,27 +62,37 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       WHERE f.legacy_tree_id = ${id} AND f.status <> 'archived' AND f.archived_at IS NULL
     `,
   ]);
-  const tree = trees[0] as { ownerId: string; ownerName: string; ownerSurname: string | null } | undefined;
+  const tree = trees[0] as {
+    ownerId: string; ownerName: string; ownerSurname: string | null;
+    anchorUserId: string | null; anchorPlaceholderId: string | null;
+  } | undefined;
   if (!tree) return new Response(text("Tree not found."), { status: 404, headers: privateHeaders });
   type PersonRow = {
     kind: ExportPerson["kind"]; id: string; name: string; relationship: string;
     linePartnerType: string | null; linePartnerId: string | null;
     birthYear?: number | null; deathYear?: number | null; isHonored?: boolean;
+    anonymizedTreeMember?: boolean;
   };
   const rows = [...members, ...placeholders, ...futureMakers] as PersonRow[];
   if (!rows.some((row) => row.kind === "member" && row.id === tree.ownerId)) {
     rows.push({ kind: "member", id: tree.ownerId, name: tree.ownerName, relationship: "", linePartnerType: null, linePartnerId: null });
   }
-  const people: ExportPerson[] = rows.map((row) => ({
-    kind: row.kind,
-    data: { id: row.id, linePartnerType: row.linePartnerType, linePartnerId: row.linePartnerId },
-    name: row.name,
-    relationship: row.relationship,
-    isOwner: row.kind === "member" && row.id === tree.ownerId,
-    birthYear: row.birthYear ?? null,
-    deathYear: row.deathYear ?? null,
-    isHonored: row.isHonored ?? false,
-  }));
+  const anchor = treePositioningAnchor(tree);
+  const owner = `member:${tree.ownerId}`;
+  const [anchorKind, anchorId] = [anchor.slice(0, anchor.indexOf(":")), anchor.slice(anchor.indexOf(":") + 1)];
+  const people: ExportPerson[] = rows.map((row) => {
+    const useAnchor = anchor !== owner && !row.linePartnerType && !row.linePartnerId;
+    return {
+      kind: row.kind,
+      data: { id: row.id, linePartnerType: useAnchor ? anchorKind : row.linePartnerType, linePartnerId: useAnchor ? anchorId : row.linePartnerId },
+      name: row.anonymizedTreeMember ? text("Former family member") : row.name,
+      relationship: row.anonymizedTreeMember ? anonymizedTreeRelationship(row.relationship) : row.relationship,
+      isOwner: row.kind === "member" && row.id === tree.ownerId,
+      birthYear: row.anonymizedTreeMember ? null : row.birthYear ?? null,
+      deathYear: row.anonymizedTreeMember ? null : row.deathYear ?? null,
+      isHonored: row.anonymizedTreeMember ? false : row.isHonored ?? false,
+    };
+  });
   try {
     const surname = tree.ownerSurname?.trim() || "";
     const normalizeName = (value: string) => value.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();

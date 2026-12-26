@@ -422,6 +422,68 @@ test("unsupported characters fail explicitly instead of producing missing glyphs
   await assert.rejects(pdf.createLegacyTreePdf("Owner 🦄", "", people, new Date()), pdf.UnsupportedTreeCharacterError);
 });
 
+test("export replaces anonymized members with a localized generic identity", async () => {
+  let exported;
+  const sql = () => ({});
+  sql.transaction = async () => [
+    [{ ownerId: "owner", ownerName: "Owner", ownerSurname: null }],
+    [],
+    [{ kind: "placeholder", id: "anchor", anonymizedTreeMember: true, name: "SECRET", relationship: "SECRET", birthYear: 1900, deathYear: 2000, isHonored: true }],
+    [],
+  ];
+  const route = loadModule("app/api/legacy-tree/[id]/pdf/route.ts", {
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "owner", preferredLanguage: "es" }) },
+    "@/lib/db": { getSql: () => sql },
+    "@/lib/request-language": { getGuestLanguage: async () => "es" },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
+    "@/lib/tree-positioning": positioning,
+    "@/lib/legacy-tree-pdf": {
+      createLegacyTreePdf: async (_owner, _family, people) => { exported = people; return new Uint8Array([37, 80, 68, 70]); },
+      UnsupportedTreeCharacterError: pdf.UnsupportedTreeCharacterError,
+    },
+  });
+  const body = new FormData();
+  body.set("familyName", "");
+  const response = await route.POST(new Request("http://localhost", { method: "POST", body }), { params: Promise.resolve({ id: "tree" }) });
+  assert.equal(response.status, 200);
+  const anonymous = exported.find((entry) => entry.data.id === "anchor");
+  assert.equal(anonymous.name, "Antiguo miembro de la familia");
+  assert.equal(anonymous.relationship, "");
+  assert.equal(anonymous.birthYear, null);
+  assert.equal(anonymous.deathYear, null);
+  assert.equal(anonymous.isHonored, false);
+});
+
+test("export does not reparent legacy relatives after ownership transfer", async () => {
+  let exported;
+  const sql = () => ({});
+  sql.transaction = async () => [
+    [{ ownerId: "recipient", ownerName: "Recipient", ownerSurname: null, anchorUserId: "former", anchorPlaceholderId: null }],
+    [{ kind: "member", id: "former", name: "Former", relationship: "Family Member", linePartnerType: null, linePartnerId: null }],
+    [{ kind: "placeholder", id: "child", name: "Child", relationship: "Child", linePartnerType: null, linePartnerId: null }],
+    [],
+  ];
+  const route = loadModule("app/api/legacy-tree/[id]/pdf/route.ts", {
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "recipient", preferredLanguage: "en" }) },
+    "@/lib/db": { getSql: () => sql },
+    "@/lib/request-language": { getGuestLanguage: async () => "en" },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
+    "@/lib/tree-positioning": positioning,
+    "@/lib/legacy-tree-pdf": {
+      createLegacyTreePdf: async (_owner, _family, people) => { exported = people; return new Uint8Array([37, 80, 68, 70]); },
+      UnsupportedTreeCharacterError: pdf.UnsupportedTreeCharacterError,
+    },
+  });
+  const body = new FormData();
+  body.set("familyName", "");
+  const response = await route.POST(new Request("http://localhost", { method: "POST", body }), { params: Promise.resolve({ id: "tree" }) });
+  assert.equal(response.status, 200);
+  assert.deepEqual(exported.find((entry) => entry.data.id === "child").data, {
+    id: "child", linePartnerType: "member", linePartnerId: "former",
+  });
+  assert.ok(exportData.exportTreeSections(exported, "Recipient").find((section) => section.label === "Additional Family").people.some((entry) => entry.data.id === "child"));
+});
+
 test("export endpoint enforces authentication and tree membership before generating", async () => {
   let user = null;
   let tree = [];
@@ -433,6 +495,7 @@ test("export endpoint enforces authentication and tree membership before generat
     "@/lib/db": { getSql: () => sql },
     "@/lib/request-language": { getGuestLanguage: async () => "es" },
     "@/lib/locales/legacy-tree": legacyTreeLocale,
+    "@/lib/tree-positioning": positioning,
     "@/lib/legacy-tree-pdf": {
       createLegacyTreePdf: async (...args) => { calls.push(args); return new Uint8Array([37, 80, 68, 70]); },
       UnsupportedTreeCharacterError: pdf.UnsupportedTreeCharacterError,
@@ -511,10 +574,13 @@ test("export queries respect real tree membership and omit private content", {
       for (const query of queries) results.push((await tx.query(query.text, query.values)).rows);
       return results;
     });
-    let user = { id: "outsider" };
+    let user = { id: "outsider", preferredLanguage: "en" };
     const route = loadModule("app/api/legacy-tree/[id]/pdf/route.ts", {
       "@/lib/auth": { getCurrentUser: async () => user },
       "@/lib/db": { getSql: () => sql },
+      "@/lib/request-language": { getGuestLanguage: async () => "en" },
+      "@/lib/locales/legacy-tree": legacyTreeLocale,
+      "@/lib/tree-positioning": positioning,
       "@/lib/legacy-tree-pdf": pdf,
     });
     const request = () => {
@@ -524,7 +590,7 @@ test("export queries respect real tree membership and omit private content", {
     };
     const context = { params: Promise.resolve({ id: "tree" }) };
     assert.equal((await route.POST(request(), context)).status, 404);
-    user = { id: "viewer" };
+    user = { id: "viewer", preferredLanguage: "en" };
     const result = await route.POST(request(), context);
     assert.equal(result.status, 200);
     const { pages } = await readPdf(await result.arrayBuffer());

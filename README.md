@@ -12,6 +12,22 @@ questions. Video delivery guidance is shown only when the existing Cannot Open
 Until entitlement is enabled. A future AI integration requires a separate
 provider, privacy, and cost decision.
 
+## My Legacy Tree relationships
+
+Apply [`089_legacy_tree_relationships.sql`](db/migrations/089_legacy_tree_relationships.sql)
+before deploying the tree upgrade: the application reads its relationship table
+and view. Its number does not make Preview-only migrations production prerequisites.
+Verify the database target, applied migration history, and a backup first. Apply
+any required earlier production migrations before 089; never renumber or replay
+historical migrations under another version. Existing family records and their
+recorded relationships remain in place; additional connections are stored
+separately. Ownership transfers retain the original positioning reference.
+Account deletion replaces a departed member needed for family connections with
+an anonymous tree-only placeholder and retains the remaining connections.
+Deleting a shared tree is blocked until its ownership transfer is accepted.
+Where migration 086 is part of the target history, apply it before 089; do not
+apply 086 afterwards without reconciling its account-deletion wrapper.
+
 ## Removing a Connected Life
 
 Apply `055_remove_connected_life.sql` before deploying this feature. Either

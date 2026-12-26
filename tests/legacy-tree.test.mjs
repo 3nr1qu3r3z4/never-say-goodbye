@@ -15,7 +15,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 function loadModule(relativePath, dependencies) {
   const source = fs.readFileSync(path.join(root, relativePath), "utf8");
   const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
@@ -31,6 +31,24 @@ function loadModule(relativePath, dependencies) {
 const legacyTreeLocale = loadModule("lib/locales/legacy-tree.ts", {});
 const familyCalendarLocale = loadModule("lib/locales/family-calendar.ts", {});
 const familyFeedLocale = loadModule("lib/locales/family-feed.ts", {});
+const treeGraph = loadModule("lib/family-relationship-graph.ts", {});
+const treeNavigation = loadModule("lib/legacy-tree-navigation.ts", {});
+const treeLayout = loadModule("lib/legacy-tree-layout.ts", {});
+const treeLabels = loadModule("lib/legacy-tree-label.ts", {
+  "./family-relationship-graph": treeGraph,
+  "./locales/legacy-tree": legacyTreeLocale,
+});
+const interactiveTree = loadModule("app/legacy-tree/interactive-family-tree.tsx", {
+  "react/jsx-runtime": jsxRuntime,
+  react: React,
+  "next/image": { default: (props) => React.createElement("img", props) },
+  "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, updateLegacyTreeConnection: () => {} },
+  "@/lib/legacy-tree-label": treeLabels,
+  "@/lib/legacy-tree-layout": treeLayout,
+  "@/lib/legacy-tree-navigation": treeNavigation,
+  "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
+  "@/lib/locales/legacy-tree": legacyTreeLocale,
+});
 
 function expandedElements(node) {
   if (!React.isValidElement(node)) return [];
@@ -38,18 +56,23 @@ function expandedElements(node) {
   return [node, ...React.Children.toArray(node.props.children).flatMap(expandedElements)];
 }
 
-function familyComponent(user, sql, guestLanguage = "en") {
+function familyComponent(user, sql, guestLanguage = "en", captured = [], transferCaptured = []) {
   return loadModule("app/legacy-tree/family-members.tsx", {
     "react/jsx-runtime": jsxRuntime,
     react: React,
     "next/link": { default: ({ children, href, ...props }) => React.createElement("a", { href, ...props }, children) },
     "next/image": { default: (props) => React.createElement("img", props) },
     "@/app/actions/family-tree": { createLegacyTree: async () => {} },
-    "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/auth": { getCurrentUser: async () => user && ({ preferredLanguage: "en", ...user }) },
     "@/lib/request-language": { getGuestLanguage: async () => guestLanguage },
     "@/lib/locales/legacy-tree": legacyTreeLocale,
     "@/lib/db": { getSql: () => sql },
     "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
+    "@/lib/legacy-tree-label": treeLabels,
+    "./interactive-family-tree": { default: (props) => {
+      captured.push(props);
+      return React.createElement(interactiveTree.default, props);
+    } },
     "./family-member-form": { default: () => React.createElement("div", null, "Family management form") },
     "./family-date-link": loadModule("app/legacy-tree/family-date-link.tsx", {
       "react/jsx-runtime": jsxRuntime,
@@ -57,7 +80,12 @@ function familyComponent(user, sql, guestLanguage = "en") {
     }),
     "./print-tree-button": loadModule("app/legacy-tree/print-tree-button.tsx", { "react/jsx-runtime": jsxRuntime, react: React }),
     "./tree-milestones-panel": { default: ({ treeId }) => React.createElement("div", null, `Milestones for ${treeId}`) },
+    "./tree-transfer": { default: (props) => { transferCaptured.push(props); return null; } },
   }).default;
+}
+
+function treeDetails(props) {
+  return renderToStaticMarkup(React.createElement("ul", null, props.people.map((person) => person.detail)));
 }
 
 async function renderFamily(component) {
@@ -67,6 +95,107 @@ async function renderFamily(component) {
   }
   return renderToStaticMarkup(element);
 }
+
+test("tree ownership offers are associated with their own tree", async () => {
+  const sql = () => ({});
+  sql.transaction = async () => [
+    [{ id: "first", name: "First", ownerId: "owner", ownerName: "Owner" },
+      { id: "second", name: "Second", ownerId: "other", ownerName: "Other" }],
+    [{ id: "owner", treeId: "first", displayName: "Owner", relationship: "", role: "owner" },
+      { id: "viewer", treeId: "first", displayName: "Viewer", relationship: "Child", role: "member" },
+      { id: "other", treeId: "second", displayName: "Other", relationship: "", role: "owner" },
+      { id: "viewer", treeId: "second", displayName: "Viewer", relationship: "Child", role: "member" }],
+    [], [], [], [],
+    [{ id: "offer", treeId: "first", ownerId: "owner", ownerName: "Owner", recipientId: "viewer", recipientName: "Viewer" }],
+  ];
+  const transfers = [];
+  await renderFamily(familyComponent({ id: "viewer" }, sql, "en", [], transfers));
+  assert.equal(transfers.length, 2);
+  assert.equal(transfers[0].transfer.id, "offer");
+  assert.equal(transfers[1].transfer, undefined);
+  assert.deepEqual(Array.from(transfers[0].members, (member) => member.id), ["owner", "viewer"]);
+  assert.deepEqual(Array.from(transfers[1].members, (member) => member.id), ["other", "viewer"]);
+});
+
+test("transferred tree keeps anonymous anchor private and labels relatives for its current owner", async () => {
+  const sql = () => ({});
+  sql.transaction = async () => [
+    [{ id: "tree", name: "Tree", ownerId: "owner", ownerName: "Owner", anchorPlaceholderId: "anchor" }],
+    [{ id: "owner", treeId: "tree", displayName: "Owner", relationship: "Child", role: "owner" }],
+    [],
+    [
+      { id: "anchor", treeId: "tree", anonymizedTreeMember: true, name: "SECRET NAME", relationship: "SECRET RELATION", notes: "SECRET NOTES", profilePhoto: "SECRET PHOTO", isHonored: true, honoredId: "secret", birthYear: 1900 },
+      { id: "relative", treeId: "tree", name: "Relative", relationship: "Child" },
+      { id: "grand", treeId: "tree", name: "Grand", relationship: "Grandparent" },
+    ],
+    [{ familyPlaceholderId: "anchor", title: "SECRET MOMENT" }],
+    [
+      { treeId: "tree", id: null, fromKind: "placeholder", fromId: "anchor", toKind: "member", toId: "owner", kind: "parent" },
+      { treeId: "tree", id: null, fromKind: "placeholder", fromId: "anchor", toKind: "placeholder", toId: "relative", kind: "parent" },
+    ],
+  ];
+  const captured = [];
+  const html = await renderFamily(familyComponent({ id: "owner", preferredLanguage: "es" }, sql, "en", captured));
+  const props = captured[0];
+  assert.equal(props.anchor, "placeholder:anchor");
+  assert.equal(props.people.find((p) => p.id === "member:owner").legacyReference, "placeholder:anchor");
+  assert.equal(props.people.find((p) => p.id === "placeholder:grand").legacyReference, "placeholder:anchor");
+  const anonymous = props.people.find((p) => p.id === "placeholder:anchor");
+  assert.equal(anonymous.name, "Antiguo miembro de la familia");
+  assert.equal(anonymous.photo, null);
+  assert.equal(anonymous.profileHref, null);
+  assert.match(treeDetails(props), /Antiguo miembro de la familia/);
+  assert.doesNotMatch(html + treeDetails(props), /SECRET|1900|honored-lives\/secret/);
+  assert.match(html, /Hermano\/a/);
+});
+
+test("add and edit store current owner explicitly when the positioning anchor differs", async () => {
+  const statements = [];
+  let tree = { id: "tree", ownerId: "owner", anchorUserId: "original", anchorPlaceholderId: null };
+  const sql = async (strings, ...values) => {
+    const text = strings.join("?");
+    statements.push({ text, values });
+    if (/SELECT lt\.id, lt\.owner_user_id/.test(text) || /SELECT t\.owner_user_id/.test(text)) return [tree];
+    if (/SELECT id FROM \(/.test(text)) return [{ id: "original" }];
+    return [{ id: "person" }];
+  };
+  const deps = {
+    "node:crypto": { randomUUID: () => "new" },
+    "next/cache": { revalidatePath: () => {} },
+    "next/navigation": { redirect: () => {} },
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "owner", preferredLanguage: "en" }) },
+    "@/lib/db": { getSql: () => sql },
+    "@/lib/locales/legacy-tree": legacyTreeLocale,
+    "@/lib/membership-quota": { membershipQuotaError: () => null, membershipQuotaPolicies: () => "{}" },
+  };
+  const add = loadModule("app/actions/family-tree.ts", deps).addFamilyMember;
+  const edit = loadModule("app/actions/tree-relationships.ts", deps).updateLegacyTreeConnection;
+  const form = (data) => {
+    const result = new FormData();
+    for (const [key, value] of Object.entries(data)) result.set(key, value);
+    return result;
+  };
+  await add({}, form({ treeId: "tree", memberType: "placeholder", relationship: "Child", name: "New", relationshipTo: "owner" }));
+  let insert = statements.find((s) => /INSERT INTO family_placeholders/.test(s.text));
+  assert.deepEqual(insert.values.slice(-2), ["member", "owner"]);
+  statements.length = 0;
+  await add({}, form({ treeId: "tree", memberType: "placeholder", relationship: "Child", name: "New", relationshipTo: "member:original" }));
+  insert = statements.find((s) => /INSERT INTO family_placeholders/.test(s.text));
+  assert.deepEqual(insert.values.slice(-2), [null, null]);
+  statements.length = 0;
+  await edit({}, form({ treeId: "tree", person: "member:owner", relatedTo: "member:original", relationship: "Child" }));
+  let update = statements.find((s) => /UPDATE legacy_tree_members SET/.test(s.text));
+  assert.deepEqual(update.values.slice(1, 3), [null, null]);
+  statements.length = 0;
+  tree = { ...tree, anchorUserId: null, anchorPlaceholderId: "anchor" };
+  await edit({}, form({ treeId: "tree", person: "placeholder:relative", relatedTo: "member:owner", relationship: "Child" }));
+  update = statements.find((s) => /UPDATE family_placeholders SET/.test(s.text));
+  assert.deepEqual(update.values.slice(1, 3), ["member", "owner"]);
+  statements.length = 0;
+  await edit({}, form({ treeId: "tree", person: "placeholder:relative", relatedTo: "placeholder:anchor", relationship: "Child" }));
+  update = statements.find((s) => /UPDATE family_placeholders SET/.test(s.text));
+  assert.deepEqual(update.values.slice(1, 3), [null, null]);
+});
 
 test("tree page localizes its metadata and header without exposing private family examples", async () => {
   let language = "en";
@@ -160,7 +289,13 @@ test("membership maps and tree navigation remain scoped and distinguish relation
     [{ id: "placeholder", treeId: "first", name: "Remembered Relative", relationship: "Grandparent", birthYear: null, deathYear: null, notes: null }],
     [],
   ];
-  const html = await renderFamily(familyComponent({ id: "owner" }, sql));
+  const captured = [];
+  const html = await renderFamily(familyComponent({ id: "owner" }, sql, "en", captured));
+  assert.equal(captured[0].people.find((person) => person.id === "placeholder:placeholder")?.legacyRelationship, "Grandparent");
+  assert.equal(loadModule("lib/tree-positioning.ts", {}).positionRelationship("Grandparent").generation, 2);
+  assert.ok(treeNavigation.treeNavigation(new Set(captured[0].people.map((person) => person.id)), [], "member:owner", "all", new Set(), [
+    { person: "placeholder:placeholder", reference: "member:owner", generation: 2 },
+  ]).visible.has("placeholder:placeholder"), JSON.stringify(captured[0].people.map((person) => person.id)));
   assert.doesNotMatch(html, /See What&#x27;s Possible/);
   assert.doesNotMatch(html, /View My Tree/);
   assert.match(html, /href="#family-members"[^>]*>Add Family Member/);
@@ -169,11 +304,13 @@ test("membership maps and tree navigation remain scoped and distinguish relation
   assert.match(html, /id="legacy-tree-item-first" aria-label="First Tree"/);
   assert.match(html, /id="legacy-tree-item-second tree" aria-label="Second Tree"/);
   assert.doesNotMatch(html, />Family generations<|Family members are grouped by generation\./);
-  assert.match(html, />Your household<\/h3>/);
+  assert.match(html, /Generation View/);
   const first = html.slice(html.indexOf('id="legacy-tree-item-first"'), html.indexOf('id="legacy-tree-item-second tree"'));
   const second = html.slice(html.indexOf('id="legacy-tree-item-second tree"'), html.indexOf('id="family-members"'));
   assert.match(first, /Owner/);
   assert.match(first, /Remembered Relative/);
+  assert.match(first, />Family Placeholder<\/span>/);
+  assert.doesNotMatch(first, />Moment Maker™<\/span>/);
   assert.match(first, /action="\/api\/legacy-tree\/first\/pdf"[^>]*method="post"/i);
   assert.match(first, /Include relationship labels\?/);
   assert.match(first, /name="includeRelationshipLabels" checked="" value="no"/);
@@ -184,6 +321,8 @@ test("membership maps and tree navigation remain scoped and distinguish relation
   assert.match(first, /name="familyName" value=""/);
   assert.doesNotMatch(first, /Family name override|Use a different family name/);
   assert.doesNotMatch(first, /Future Relative/);
+  assert.match(second, /Future Relative/);
+  assert.doesNotMatch(second, />Future Moment Maker™<\/span>/);
   assert.match(second, /Future Relative/);
   assert.match(second, /action="\/api\/legacy-tree\/second%20tree\/pdf"[^>]*method="post"/i);
   assert.doesNotMatch(second, /Remembered Relative/);
@@ -202,8 +341,8 @@ test("Spanish Help tree controls and print dialog match their destinations", asy
   assert.match(html, /¿Incluir etiquetas de relación\?/);
   assert.match(html, /Crear PDF/);
   assert.match(html, /Cancelar/);
-  assert.match(html, /Generaciones de la familia/);
-  assert.match(html, /Propietario del árbol · Tú/);
+  assert.match(html, /Vista de generaciones/);
+  assert.match(html, /Propietario del árbol/);
   assert.doesNotMatch(html, /Choose a tree to view|Tree owner · You|Include relationship labels\?/);
   assert.match(html, /name="includeRelationshipLabels" checked="" value="no"/);
   sql.transaction = async () => [[], [], [], [], []];
@@ -248,7 +387,7 @@ test("a tree containing only the viewer invites them to add family", async () =>
   ];
   const html = await renderFamily(familyComponent({ id: "owner" }, sql));
   assert.match(html, /Owner/);
-  assert.match(html, /Tree owner · You/);
+  assert.match(html, /Tree owner/);
   assert.match(html, /Add family members to begin building this tree/);
   assert.match(html, /Family management form/);
 });
@@ -266,12 +405,14 @@ test("date shortcuts appear only for people the viewer can manage", async () => 
     [{ id: "placeholder", treeId: "tree", name: "Family", relationship: "Mother" }],
     [],
   ];
-  const html = await renderFamily(familyComponent({ id: "owner" }, sql));
-  for (const name of ["Owner", "Allowed", "Future", "Family"]) assert.ok(html.includes(`Edit dates for ${name}`));
-  assert.doesNotMatch(html, /Edit dates for Private/);
+  const captured = [];
+  await renderFamily(familyComponent({ id: "owner" }, sql, "en", captured));
+  const details = treeDetails(captured[0]);
+  for (const name of ["Owner", "Allowed", "Future", "Family"]) assert.ok(details.includes(`Edit dates for ${name}`));
+  assert.doesNotMatch(details, /Edit dates for Private/);
 });
 
-test("family generations are based on owner-relative labels, not entry order", async () => {
+test("family generations retain owner-relative labels and unresolved people", async () => {
   const sql = () => ({});
   sql.transaction = async () => [
     [{ id: "tree", name: "Family", ownerId: "owner", ownerName: "Owner" }],
@@ -289,25 +430,22 @@ test("family generations are based on owner-relative labels, not entry order", a
       { id: "cousin", treeId: "tree", name: "Cousin", relationship: "Cousin" },
     ],
     [],
+    [
+      { treeId: "tree", fromKind: "member", fromId: "owner", kind: "partner", toKind: "member", toId: "wife" },
+      { treeId: "tree", fromKind: "member", fromId: "mom", kind: "parent", toKind: "member", toId: "owner" },
+      { treeId: "tree", fromKind: "member", fromId: "owner", kind: "parent", toKind: "member", toId: "daughter" },
+      { treeId: "tree", fromKind: "member", fromId: "owner", kind: "sibling", toKind: "member", toId: "brother" },
+      { treeId: "tree", fromKind: "member", fromId: "owner", kind: "sibling", toKind: "member", toId: "sister" },
+    ],
   ];
   const html = await renderFamily(familyComponent({ id: "brother" }, sql));
-  const positions = ["Grandma", "Mom", "Brother", "Owner", "Wife", "Sister", "Daughter", "Grandchild", "Cousin"]
-    .map((name) => html.indexOf(`>${name}</p>`));
-  assert.ok(positions.every((position) => position >= 0));
-  assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
-  assert.match(html, /Tree owner<\/p>/);
-  assert.match(html, /You · Brother/);
-  for (const relationship of ["Wife", "Grandchild", "Grandmother"]) {
-    assert.match(html, new RegExp(`>${relationship}</p><p class="mt-1 text-xs text-slate-400">Auto Placed</p>`));
-  }
-  assert.equal((html.match(/>Auto Placed<\/p>/g) ?? []).length, 7);
-  assert.doesNotMatch(html, /This relationship was automatically positioned based on its label/);
+  for (const name of ["Grandma", "Mom", "Brother", "Owner", "Wife", "Sister", "Daughter", "Grandchild", "Cousin"]) assert.ok(html.includes(name));
+  assert.match(html, /Wife — Partner/);
+  assert.match(html, /Mom — Parent/);
+  assert.match(html, /Daughter — Child/);
   assert.match(html, /Relationships to review/);
-  assert.match(html, /Relationship needs review/);
-  assert.match(html, /Future Moment Maker™/);
   assert.match(html, /Family Placeholder/);
-  assert.match(html, />Owner<\/p>[\s\S]*?data-tree-connector="household"[\s\S]*?>Wife<\/p>/);
-  assert.match(html, /data-tree-connector="children"/);
+  assert.doesNotMatch(html, /stepchild/i);
 });
 
 test("household connectors do not invent partners or child branches", async () => {
@@ -315,25 +453,29 @@ test("household connectors do not invent partners or child branches", async () =
   const owner = { id: "owner", treeId: "tree", displayName: "Owner", relationship: null };
   const partner = { id: "partner", treeId: "tree", displayName: "Partner", relationship: "Partner" };
   const secondPartner = { id: "other", treeId: "tree", displayName: "Other", relationship: "Spouse" };
-  const render = async (members) => {
+  const relationship = (from, to) => ({ treeId: "tree", fromKind: "member", fromId: from, kind: "partner", toKind: "member", toId: to });
+  const render = async (members, edges = []) => {
     sql.transaction = async () => [
       [{ id: "tree", name: "Family", ownerId: "owner", ownerName: "Owner" }],
-      members, [], [], [],
+      members, [], [], [], edges,
     ];
     return renderFamily(familyComponent({ id: "owner" }, sql));
   };
-  assert.doesNotMatch(await render([owner]), /data-tree-connector=/);
-  const couple = await render([owner, partner]);
-  assert.match(couple, /data-tree-connector="household"/);
-  assert.doesNotMatch(couple, /data-tree-connector="children"/);
-  assert.doesNotMatch(await render([owner, partner, secondPartner]), /data-tree-connector=/);
+  assert.doesNotMatch(await render([owner]), /<line |<path /);
+  const couple = await render([owner, partner], [relationship("owner", "partner")]);
+  assert.match(couple, /<line /);
+  assert.doesNotMatch(couple, /<path /);
+  assert.equal(((await render([owner, partner, secondPartner], [relationship("owner", "partner")])).match(/<line /g) ?? []).length, 1);
   sql.transaction = async () => [
     [{ id: "tree", name: "Family", ownerId: "owner", ownerName: "Owner" }],
     [owner], [],
     [{ id: "placeholder", treeId: "tree", name: "Remembered Partner", relationship: "Spouse" }],
     [],
+    [{ treeId: "tree", fromKind: "member", fromId: "owner", kind: "partner", toKind: "placeholder", toId: "placeholder" }],
   ];
-  assert.match(await renderFamily(familyComponent({ id: "owner" }, sql)), /data-tree-connector="household"[\s\S]*?>Remembered Partner<\/p>/);
+  const placeholderPartner = await renderFamily(familyComponent({ id: "owner" }, sql));
+  assert.match(placeholderPartner, /<line /);
+  assert.match(placeholderPartner, /Remembered Partner/);
 });
 
 test("parent and grandparent lines retain their owner or specific partner", async () => {
@@ -353,15 +495,24 @@ test("parent and grandparent lines retain their owner or specific partner", asyn
       { id: "partner-father", treeId: "tree", name: "Partner Father", relationship: "Father", birthYear: 1925, deathYear: 2016, notes: "Mi Papa", linePartnerType: "member", linePartnerId: "partner" },
     ],
     [],
+    [
+      { treeId: "tree", fromKind: "member", fromId: "owner", kind: "partner", toKind: "member", toId: "partner" },
+      { treeId: "tree", fromKind: "member", fromId: "mother", kind: "parent", toKind: "member", toId: "owner" },
+      { treeId: "tree", fromKind: "member", fromId: "partner-mother", kind: "parent", toKind: "member", toId: "partner" },
+      { treeId: "tree", fromKind: "placeholder", fromId: "father", kind: "parent", toKind: "member", toId: "owner" },
+      { treeId: "tree", fromKind: "placeholder", fromId: "partner-father", kind: "parent", toKind: "member", toId: "partner" },
+    ],
   ];
-  const html = await renderFamily(familyComponent({ id: "owner" }, sql));
-  assert.match(html, /Alex&#x27;s Parents<\/h3>[\s\S]*?Owner Father[\s\S]*?Owner Mother/);
-  assert.match(html, /Sam&#x27;s Parents<\/h3>[\s\S]*?Partner Father[\s\S]*?Father · 1925–2016[\s\S]*?Auto Placed[\s\S]*?Mi Papa[\s\S]*?Create a moment[\s\S]*?Partner Mother/);
-  assert.match(html, /Sam&#x27;s Grandparents<\/h3>[\s\S]*?Partner Grandparent/);
-  assert.match(html, /Relationships to review[\s\S]*?Other Parent[\s\S]*?Relationship needs review/);
-  assert.doesNotMatch(html, /Relationship to /);
-  assert.doesNotMatch(html, /Link a written moment to this person/);
-  assert.match(html, /Create a moment/);
+  const captured = [];
+  const html = await renderFamily(familyComponent({ id: "owner" }, sql, "en", captured));
+  assert.match(html, /Partner Mother — Parent-in-law/);
+  assert.match(html, /Partner Father — Parent-in-law/);
+  assert.match(html, /Partner Grandparent/);
+  assert.match(html, /Relationships to review[\s\S]*?Other Parent/);
+  const details = treeDetails(captured[0]);
+  assert.match(details, /1925–2016/);
+  assert.match(details, /Mi Papa/);
+  assert.match(details, /Create a moment/);
 });
 
 test("relationships are positioned relative to the selected person and unresolved references stay visible", async () => {
@@ -379,11 +530,14 @@ test("relationships are positioned relative to the selected person and unresolve
       { id: "cycle2", treeId: "tree", displayName: "Cycle Two", relationship: "Child", linePartnerType: "member", linePartnerId: "cycle1" },
     ],
     [], [], [],
+    [
+      { treeId: "tree", fromKind: "member", fromId: "owner", kind: "parent", toKind: "member", toId: "child" },
+      { treeId: "tree", fromKind: "member", fromId: "mother", kind: "parent", toKind: "member", toId: "child" },
+    ],
   ];
   const html = await renderFamily(familyComponent({ id: "owner" }, sql));
-  assert.match(html, /Courtney&#x27;s Grandparents<\/h3>[\s\S]*?Grandmother/);
-  assert.match(html, /Courtney&#x27;s Parents<\/h3>[\s\S]*?Courtney Mother/);
-  assert.ok(html.indexOf("Courtney&#x27;s Grandparents") < html.indexOf("Your household"));
+  assert.match(html, /Grandmother/);
+  assert.match(html, /Courtney Mother/);
   const review = html.slice(html.indexOf("Relationships to review"));
   for (const name of ["Unknown", "Dependent", "Cycle One", "Cycle Two"]) assert.ok(review.includes(name));
 });
@@ -663,6 +817,21 @@ test("wizard keeps a large family in a compact selector", () => {
   assert.equal(w.input("relationshipTo").props.value, "placeholder:person-99");
 });
 
+test("wizard distinguishes same-name records without merging or changing their names", () => {
+  const w = wizard({ additionalPeople: [
+    { type: "placeholder", id: "grandparent", name: "Alex", isPartner: false, identityHint: "Grandparent" },
+    { type: "placeholder", id: "uncle", name: "Alex", isPartner: false, identityHint: "Aunt or uncle" },
+  ] });
+  const selector = w.nodes().filter((node) => node.type === "select")[1];
+  const options = w.nodes(selector).filter((node) => node.type === "option" && ["owner", "placeholder:grandparent", "placeholder:uncle"].includes(node.props.value));
+  assert.equal(options.length, 3);
+  const labels = options.map((option) => renderToStaticMarkup(option));
+  assert.ok(labels.every((label) => label.includes("Alex")));
+  assert.equal(new Set(labels).size, 3);
+  selector.props.onChange({ target: { value: "placeholder:uncle" } });
+  assert.equal(w.input("relationshipTo").props.value, "placeholder:uncle");
+});
+
 test("wizard searches for an existing account and clears old results after revisiting the name", async () => {
   const w = wizard({ search: async (name) => ({ results: [{ id: "account", displayName: name }] }) });
   w.button("Continue").props.onClick();
@@ -684,6 +853,27 @@ test("wizard searches for an existing account and clears old results after revis
   w.button("Add a Future Moment Maker™ instead").props.onClick();
   assert.equal(w.input("memberType").props.value, "future");
   assert.equal(w.button("Add Family Member").props.disabled, false);
+});
+
+test("wizard lets members inspect and explicitly select same-name accounts", async () => {
+  const w = wizard({ search: async () => ({ results: [
+    { id: "first", displayName: "Same Name" }, { id: "second", displayName: "Same Name" },
+  ] }) });
+  w.button("Continue").props.onClick();
+  w.button("Mother").props.onClick();
+  w.button("Continue").props.onClick();
+  const fields = w.nodes().filter((node) => node.type === "input" && node.props.onChange);
+  fields[0].props.onChange({ target: { value: "Same" } });
+  fields[1].props.onChange({ target: { value: "Name" } });
+  w.button("Continue").props.onClick();
+  w.button("Yes").props.onClick();
+  w.button("Search").props.onClick();
+  await w.wait();
+  const results = w.nodes().filter((node) => node.type === "button" && node.props.children === "Same Name");
+  assert.equal(results.length, 2);
+  assert.ok(w.nodes().some((node) => node.type === "a" && node.props.href === "/moment-maker/second"));
+  results[1].props.onClick();
+  assert.equal(w.input("existingUserId").props.value, "second");
 });
 
 test("add confirmation links to the tree returned by the server", () => {
@@ -744,6 +934,14 @@ test("tree creation and membership-scoped display in disposable PostgreSQL", {
       VALUES ('future', 'owner', $1, 'Future Relative', 'Grandchild', 'claimed', '2026-01-01', '2026-01-01')`, [tree.id]);
     await db.query(`INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, created_at, updated_at)
       VALUES ('placeholder', $1, 'owner', 'Family History', 'Grandparent', '2026-01-01', '2026-01-01')`, [tree.id]);
+    await db.query("UPDATE users SET profile_photo_data = 'data:image/png;base64,T1dO', public_profile_photo = FALSE WHERE id = 'owner'");
+    await db.query("UPDATE users SET profile_photo_data = 'data:image/png;base64,UFJJVkFURQ==', public_profile_photo = FALSE, discoverability = 'private' WHERE id = 'relative'");
+    await db.query(`INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, created_at, updated_at)
+      VALUES ('hidden', $1, 'owner', 'Hidden Person', 'Family Member', '2026-01-01', '2026-01-01')`, [tree.id]);
+    await db.query("INSERT INTO honored_lives (id, family_placeholder_id, show_on_tree) VALUES ('hidden-life', 'hidden', TRUE)");
+    await db.query(`INSERT INTO legacy_tree_relationships (id, tree_id, from_kind, from_id, kind, to_kind, to_id)
+      VALUES ('hidden-edge', $1, 'member', 'owner', 'parent', 'placeholder', 'hidden')`, [tree.id]);
+    await db.query("UPDATE honored_lives SET show_on_tree = FALSE WHERE id = 'hidden-life'");
     await db.exec(`
       INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
       VALUES ('outsider-tree', 'outsider', 'Private Other Tree', '2026-01-01', '2026-01-01'),
@@ -759,11 +957,30 @@ test("tree creation and membership-scoped display in disposable PostgreSQL", {
              ('protected', 'owner', 'placeholder', 'shared', 'Protected Story', 'Hidden protected body', 'hash', '2026-01-01', '2026-01-01'),
              ('other', 'relative', 'placeholder', 'shared', 'Other Author Story', 'Hidden other body', NULL, '2026-01-01', '2026-01-01');
     `);
-    const html = await renderFamily(familyComponent(user, sql));
+    const captured = [];
+    const html = await renderFamily(familyComponent(user, sql, "en", captured));
+    const details = captured.map(treeDetails).join("");
+    const firstTreeProps = captured.find((props) => props.treeId === tree.id);
+    assert.equal(firstTreeProps.people.find((person) => person.id === "member:owner").photo, "data:image/png;base64,T1dO");
+    assert.equal(firstTreeProps.people.find((person) => person.id === "member:relative").photo, null);
+    assert.equal(firstTreeProps.people.find((person) => person.id === "member:relative").profileHref, null);
+    assert.ok(!firstTreeProps.people.some((person) => person.id === "placeholder:hidden"));
+    assert.ok(!firstTreeProps.relationships.some((edge) => edge.from === "placeholder:hidden" || edge.to === "placeholder:hidden"));
+    await db.query("UPDATE users SET discoverability = 'searchable' WHERE id = 'relative'");
+    const searchableCapture = [];
+    await renderFamily(familyComponent(user, sql, "en", searchableCapture));
+    const searchableRelative = searchableCapture.find((props) => props.treeId === tree.id).people.find((person) => person.id === "member:relative");
+    assert.equal(searchableRelative.photo, null);
+    assert.equal(searchableRelative.profileHref, "/moment-maker/relative");
+    await db.query("UPDATE users SET public_profile_photo = TRUE, discoverability = 'searchable' WHERE id = 'relative'");
+    const publicCapture = [];
+    await renderFamily(familyComponent(user, sql, "en", publicCapture));
+    assert.equal(publicCapture.find((props) => props.treeId === tree.id).people.find((person) => person.id === "member:relative").photo, "data:image/png;base64,UFJJVkFURQ==");
+    assert.equal(publicCapture.find((props) => props.treeId === tree.id).people.find((person) => person.id === "member:relative").profileHref, "/moment-maker/relative");
     for (const text of ["owner", "relative", "Sibling", "Future Relative", "Claimed", "Family History", "Family management form", "Own Story", "Visible story", "Protected Story", "Protected or scheduled content is not shown here."]) {
-      assert.ok(html.includes(text), `Expected ${text} in the rendered tree`);
+      assert.ok((html + details).includes(text), `Expected ${text} in the rendered tree`);
     }
-    assert.doesNotMatch(html, /Private Other Tree|outsider|John Michael Doe|Debbie Doe|Hidden protected body|Other Author Story|Hidden other body/);
+    assert.doesNotMatch(html + details, /Private Other Tree|outsider|John Michael Doe|Debbie Doe|Hidden Person|UFJJVkFURQ==|Hidden protected body|Other Author Story|Hidden other body/);
     const secondTreeStart = html.indexOf('<section id="legacy-tree-item-second-tree" aria-label="Second Family Tree"');
     assert.ok(secondTreeStart > 0);
     const secondTreeEnd = html.indexOf("</section>", secondTreeStart);
@@ -824,6 +1041,16 @@ test("tree creation and membership-scoped display in disposable PostgreSQL", {
     assert.ok(ownerParent.success);
     const [partner] = (await db.query("SELECT id FROM family_placeholders WHERE name = 'Partner'")).rows;
     const linePartner = `placeholder:${partner.id}`;
+    assert.ok((await add("placeholder", { name: "relative", relationship: "Father" })).success);
+    assert.ok((await add("placeholder", { name: "relative", relationship: "Brother", relationshipTo: linePartner })).success);
+    const sameNamedRelatives = (await db.query(
+      "SELECT id, name, line_partner_type, line_partner_id FROM family_placeholders WHERE legacy_tree_id = 'second-tree' AND name = 'relative' ORDER BY id",
+    )).rows;
+    assert.equal(sameNamedRelatives.length, 2);
+    assert.notEqual(sameNamedRelatives[0].id, sameNamedRelatives[1].id);
+    assert.ok(sameNamedRelatives.some((person) => person.line_partner_type === null));
+    assert.ok(sameNamedRelatives.some((person) => person.line_partner_id === partner.id));
+    assert.equal((await db.query("SELECT display_name FROM users WHERE id = 'relative'")).rows[0].display_name, "relative");
     for (const [type, extra] of [
       ["existing", { existingUserId: "line-member" }],
       ["future", { name: "Partner Future Parent" }],
@@ -855,10 +1082,10 @@ test("tree creation and membership-scoped display in disposable PostgreSQL", {
       assert.equal(row.line_partner_id, partner.id);
     }
     const lineHtml = await renderFamily(familyComponent(user, sql));
-    assert.match(lineHtml, /Partner&#x27;s Parents<\/h3>[\s\S]*?Partner Future Parent/);
-    assert.match(lineHtml, /Partner&#x27;s Parents<\/h3>[\s\S]*?Partner Parent/);
-    assert.match(lineHtml, /relative&#x27;s Parents<\/h3>[\s\S]*?Owner Parent/);
-    assert.match(lineHtml, /Courtney&#x27;s Grandparents<\/h3>[\s\S]*?Courtney Grandmother/);
+    assert.match(lineHtml, /Partner Future Parent — Parent-in-law/);
+    assert.match(lineHtml, /Partner Parent — Parent-in-law/);
+    assert.match(lineHtml, /Owner Parent — Parent/);
+    assert.match(lineHtml, /Courtney Grandmother/);
     user = { id: "outsider", displayName: "Outsider" };
     const denied = await add("placeholder", { name: "Unauthorized" });
     assert.match(denied.error, /tree you belong to/);

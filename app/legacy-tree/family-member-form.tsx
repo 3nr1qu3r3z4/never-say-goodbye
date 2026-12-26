@@ -15,7 +15,7 @@ type FamilyTreeOption = {
   name: string;
   ownerId: string;
   ownerName: string;
-  people: { type: string; id: string; name: string; isPartner: boolean }[];
+  people: { type: string; id: string; name: string; isPartner: boolean; identityHint?: string }[];
 };
 type AccountChoice = "existing" | "placeholder" | "future";
 type SearchResult = { id: string; displayName: string };
@@ -70,10 +70,11 @@ export default function FamilyMemberForm({
   }
 
   const people = [
-    { value: "owner", name: selectedTree.ownerName, isMe: selectedTree.ownerId === userId, isPartner: selectedTree.people.some((person) => person.type === "member" && person.id === userId && person.isPartner) },
+    { value: "owner", name: selectedTree.ownerName, identityHint: text("Tree owner"), isMe: selectedTree.ownerId === userId, isPartner: selectedTree.people.some((person) => person.type === "member" && person.id === userId && person.isPartner) },
     ...selectedTree.people.map((person) => ({
       value: `${person.type}:${person.id}`,
       name: person.name,
+      identityHint: person.identityHint ?? text("Family member"),
       isMe: person.type === "member" && person.id === userId,
       isPartner: selectedTree.ownerId === userId && person.isPartner,
     })),
@@ -143,11 +144,13 @@ export default function FamilyMemberForm({
           <label className="mt-4 block text-sm text-slate-300">
             {text("Select Family Member")}
             <select value={reference} onChange={(event) => setReference(event.target.value)} className={fieldClassName}>
-              {people.map((person) => (
-                <option key={person.value} value={person.value}>
-                  {person.name}{person.isMe ? ` (${text("You")})` : person.isPartner ? ` (${text("Spouse / Partner")})` : ""}
-                </option>
-              ))}
+              {people.map((person) => {
+                const sameName = people.filter((item) => item.name === person.name);
+                const distinction = sameName.length > 1 ? ` — ${person.identityHint} · ${text("Family member")} ${sameName.findIndex((item) => item.value === person.value) + 1}` : "";
+                return <option key={person.value} value={person.value}>
+                  {person.name}{person.isMe ? ` (${text("You")})` : person.isPartner ? ` (${text("Spouse / Partner")})` : ""}{distinction}
+                </option>;
+              })}
             </select>
           </label>
         </fieldset>
@@ -212,10 +215,15 @@ export default function FamilyMemberForm({
               {results && results.length === 0 && <p className="text-sm text-slate-400">{text("No searchable accounts found. Try another name.")}</p>}
               {results && results.length > 0 && (
                 <div className="grid gap-2">
-                  {results.map((result) => (
-                    <button key={result.id} type="button" aria-pressed={selectedAccount === result.id}
-                      className={choiceClassName} onClick={() => setSelectedAccount(result.id)}>{result.displayName}</button>
-                  ))}
+                  {results.map((result) => {
+                    const sameName = results.filter((item) => item.displayName === result.displayName);
+                    return <div key={result.id} className="grid gap-1">
+                      {sameName.length > 1 && <span className="text-xs text-slate-400">{text("Family member")} {sameName.findIndex((item) => item.id === result.id) + 1}</span>}
+                      <button type="button" aria-pressed={selectedAccount === result.id}
+                        className={choiceClassName} onClick={() => setSelectedAccount(result.id)}>{result.displayName}</button>
+                      <a href={`/moment-maker/${encodeURIComponent(result.id)}`} target="_blank" rel="noopener noreferrer" className="w-fit text-sm text-[color:var(--nsg-accent-light)] underline underline-offset-4">{text("View profile")}</a>
+                    </div>;
+                  })}
                 </div>
               )}
               <p className="text-xs leading-5 text-slate-400">{text("Adding them to this tree does not create a Connected Lives™ connection or share dates.")}</p>

@@ -39,6 +39,8 @@ const spanishMessages: Record<string, string> = {
   "Choose a tree to view": "Elige un árbol para ver",
   "Family generations": "Generaciones de la familia",
   "Family member": "Familiar",
+  "Former family member": "Antiguo miembro de la familia",
+  "View profile": "Ver perfil",
   "Grandparents": "Abuelos",
   "Parents": "Padres",
   "Siblings": "Hermanos",

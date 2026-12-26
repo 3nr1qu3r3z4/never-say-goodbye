@@ -170,7 +170,9 @@ export async function updateHonoredLife(
     if (typeof validated !== "string") return validated;
   }
   const sql = getSql();
-  const rows = await sql`
+  let rows: { id: string }[];
+  try {
+    rows = await sql`
     WITH updated AS (
       UPDATE family_placeholders fp
       SET name = CASE WHEN fp.name = original.name THEN ${name} ELSE fp.name END,
@@ -257,7 +259,15 @@ export async function updateHonoredLife(
         (h.family_placeholder_id IS NULL AND NOT ${showOnTree} AND NOT ${changePosition}
          AND (NOT ${changeNotes} OR h.detached_notes_visible)))
     RETURNING h.id
-  ` as { id: string }[];
+    ` as { id: string }[];
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "message" in error &&
+        (error.message === "This relationship already exists" ||
+         error.message === "A parent relationship cannot create circular ancestry")) {
+      return { error: text.invalidRelationship };
+    }
+    throw error;
+  }
   if (!rows.length) return { error: text.saveFailure };
   for (const path of ["/honored-lives", `/honored-lives/${encodeURIComponent(id)}`, "/legacy-tree", "/family-calendar", "/dashboard", "/moments-for-us"]) {
     revalidatePath(path);
