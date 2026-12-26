@@ -3,6 +3,12 @@
 Never Say Goodbye is a Moment Maker platform for preserving stories, moments,
 and family connections.
 
+Demo seeding requires `NODE_ENV=development`, `SEED_DEMO_DATA=1`, a development
+`DATABASE_URL`, and a unique `DEMO_SEED_PASSWORD` of 8 to 128 characters.
+Remote databases also require `DEMO_SEED_ALLOW_REMOTE=1`. Do not reuse a real
+account password or use this script against production. Existing demo accounts
+are not updated; rotate their passwords or remove them separately.
+
 ## Sr. Moment Tech development guide
 
 Set `SR_MOMENT_TECH_ENABLED=true` to show the signed-in guide. It is disabled

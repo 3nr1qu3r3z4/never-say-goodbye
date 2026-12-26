@@ -32,6 +32,7 @@ export default function VideoPreview({ momentId }: { momentId: string }) {
           playsInline
           preload="metadata"
           aria-hidden="true"
+          tabIndex={-1}
           className="pointer-events-none h-full w-full object-cover"
         />
       )}

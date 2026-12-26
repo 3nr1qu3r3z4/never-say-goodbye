@@ -780,6 +780,10 @@ test("global Family Feed appears on signed-in routes but not public or example p
     pathname = path;
     assert.equal(globalFeed({ language: "en" }), null, path);
   }
+  pathname = `/family-calendar${"/".repeat(20000)}`;
+  assert.match(renderToStaticMarkup(globalFeed({ language: "en" })), /data-owned="true"/);
+  pathname = `/${"/".repeat(20000)}not-public`;
+  assert.match(renderToStaticMarkup(globalFeed({ language: "en" })), /Family Feed™/);
 });
 
 test("shared layout mounts Family Feed only for authenticated users", async () => {
