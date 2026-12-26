@@ -18,8 +18,21 @@ const academySource = fs.readFileSync(path.join(root, "lib", "moment-tech-academ
 const academy = {};
 vm.runInNewContext(ts.transpileModule(academySource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: academy });
 
+function assertAcademyExamples(examples) {
+  for (const [id, english, spanish] of examples) {
+    for (const question of [english, spanish]) assert.equal(academy.findAcademyLesson(question, "/dashboard"), id, question);
+    const lesson = academy.academyLessons[id];
+    for (const language of ["en", "es"]) {
+      for (const field of ["title", "purpose", "requirements", "troubleshooting", "link"]) assert.ok(lesson[language][field], `${id}.${language}.${field}`);
+      assert.ok(lesson[language].steps.length > 0, `${id}.${language}.steps`);
+    }
+    const route = lesson.href.split("#")[0].slice(1).split("/");
+    assert.ok(fs.existsSync(path.join(root, "app", ...route, "page.tsx")), `${id} links to an existing page`);
+  }
+}
+
 test("Lesson 1 matches representative questions in both languages", () => {
-  for (const [id, english, spanish] of [
+  assertAcademyExamples([
     ["gettingStarted", "How do I get started?", "¿Cómo empiezo?"],
     ["registration", "How do I create an account?", "¿Cómo me registro?"],
     ["signIn", "How do I sign in?", "¿Cómo iniciar sesión?"],
@@ -37,21 +50,11 @@ test("Lesson 1 matches representative questions in both languages", () => {
     ["settings", "Where are my account settings?", "¿Dónde están mis ajustes?"],
     ["membership", "How do I check my membership?", "¿Dónde consulto mi membresía?"],
     ["forever", "What is Legacy Forever?", "¿Qué es Legacy Forever?"],
-  ]) {
-    for (const question of [english, spanish]) assert.equal(academy.findAcademyLesson(question, "/dashboard"), id, question);
-    const lesson = academy.academyLessons[id];
-    for (const language of ["en", "es"]) {
-      const text = lesson[language];
-      for (const field of ["title", "purpose", "requirements", "troubleshooting", "link"]) assert.ok(text[field], `${id}.${language}.${field}`);
-      assert.ok(text.steps.length > 0, `${id}.${language}.steps`);
-    }
-    const route = lesson.href.split("#")[0].slice(1).split("/");
-    assert.ok(fs.existsSync(path.join(root, "app", ...route, "page.tsx")), `${id} links to an existing page`);
-  }
+  ]);
 });
 
 test("Lesson 2 matches bilingual questions and links to real workflows", () => {
-  for (const [id, english, spanish] of [
+  assertAcademyExamples([
     ["photo", "How do I add a photo?", "¿Cómo agrego una foto?"],
     ["video", "How do I upload a video?", "¿Cómo subo un video?"],
     ["audio", "How do I add an audio recording?", "¿Cómo agrego una grabación de audio?"],
@@ -72,15 +75,7 @@ test("Lesson 2 matches bilingual questions and links to real workflows", () => {
     ["unmuteContributor", "How do I unmute someone?", "¿Cómo dejo de silenciar a alguien?"],
     ["moments", "Where are my Personal Moments?", "¿Dónde están mis momentos personales?"],
     ["moments", "Where do I find previously created Moments?", "¿Dónde encuentro mis momentos anteriores?"],
-  ]) {
-    for (const question of [english, spanish]) assert.equal(academy.findAcademyLesson(question, "/dashboard"), id, question);
-    const lesson = academy.academyLessons[id];
-    for (const language of ["en", "es"]) {
-      for (const field of ["title", "purpose", "requirements", "troubleshooting", "link"]) assert.ok(lesson[language][field], `${id}.${language}.${field}`);
-      assert.ok(lesson[language].steps.length > 0);
-    }
-    assert.ok(fs.existsSync(path.join(root, "app", ...lesson.href.split("#")[0].slice(1).split("/"), "page.tsx")), id);
-  }
+  ]);
   assert.equal(academy.findAcademyLesson("How do I add my profile photo?", "/dashboard"), "profile");
   assert.equal(academy.findAcademyLesson("How do I upload a Cannot Open Until video?", "/dashboard"), null);
   assert.equal(academy.findAcademyLesson("What is a video game?", "/dashboard"), null);
@@ -90,7 +85,7 @@ test("Lesson 2 matches bilingual questions and links to real workflows", () => {
 });
 
 test("Lesson 3 matches preservation questions in both languages and links to existing pages", () => {
-  for (const [id, english, spanish] of [
+  assertAcademyExamples([
     ["legacyContent", "How do I preserve my legacy memories?", "¿Cómo conservo los recuerdos de mi legado?"],
     ["legacyTree", "Where is my family tree?", "¿Dónde está mi árbol genealógico?"],
     ["treeAdd", "How do I add a family member to my Legacy Tree?", "¿Cómo agrego un familiar a mi árbol familiar?"],
@@ -107,15 +102,7 @@ test("Lesson 3 matches preservation questions in both languages and links to exi
     ["capsuleAccess", "How do I receive a time capsule?", "¿Cómo recibo una cápsula del tiempo?"],
     ["legacyPrivacy", "Who can see my legacy?", "¿Quién puede ver mi legado?"],
     ["membershipExpiry", "What happens when my membership expires?", "¿Qué pasa cuando termina mi membresía?"],
-  ]) {
-    for (const question of [english, spanish]) assert.equal(academy.findAcademyLesson(question, "/dashboard"), id, question);
-    const lesson = academy.academyLessons[id];
-    for (const language of ["en", "es"]) {
-      for (const field of ["title", "purpose", "requirements", "troubleshooting", "link"]) assert.ok(lesson[language][field], `${id}.${language}.${field}`);
-      assert.ok(lesson[language].steps.length > 0);
-    }
-    assert.ok(fs.existsSync(path.join(root, "app", ...lesson.href.split("#")[0].slice(1).split("/"), "page.tsx")), id);
-  }
+  ]);
 });
 
 test("Lesson 3 preserves real access, release and membership restrictions", () => {
@@ -139,7 +126,7 @@ test("Lesson 3 preserves real access, release and membership restrictions", () =
 });
 
 test("Lesson 4 matches bilingual family questions and uses real routes", () => {
-  for (const [id, english, spanish] of [
+  assertAcademyExamples([
     ["connectionsOverview", "Where are my Connected Lives?", "¿Dónde está Connected Lives?"],
     ["connectionsOverview", "What are family relationships?", "¿Cuáles son las relaciones familiares?"],
     ["connectionRequest", "How do I send a connection request?", "¿Cómo envío una solicitud de conexión?"],
@@ -158,15 +145,7 @@ test("Lesson 4 matches bilingual family questions and uses real routes", () => {
     ["notificationPreferences", "Where are notification settings?", "¿Dónde están los ajustes de notificaciones?"],
     ["familyActivity", "Where are my family notifications?", "¿Dónde están mis notificaciones familiares?"],
     ["familyPrivacy", "Who can see private family content?", "¿Quién puede ver el contenido privado familiar?"],
-  ]) {
-    for (const question of [english, spanish]) assert.equal(academy.findAcademyLesson(question, "/dashboard"), id, question);
-    const lesson = academy.academyLessons[id];
-    for (const language of ["en", "es"]) {
-      for (const field of ["title", "purpose", "requirements", "troubleshooting", "link"]) assert.ok(lesson[language][field], `${id}.${language}.${field}`);
-      assert.ok(lesson[language].steps.length > 0);
-    }
-    assert.ok(fs.existsSync(path.join(root, "app", ...lesson.href.split("#")[0].slice(1).split("/"), "page.tsx")), id);
-  }
+  ]);
 });
 
 test("Lesson 4 states actual reminder, calendar and invitation limitations", () => {
@@ -186,7 +165,7 @@ test("Lesson 4 states actual reminder, calendar and invitation limitations", () 
 });
 
 test("Lesson 5 matches bilingual account and support questions and links to real routes", () => {
-  for (const [id, english, spanish] of [
+  assertAcademyExamples([
     ["accountDeletion", "How do I delete my account?", "¿Cómo elimino mi cuenta?"],
     ["accountDeactivation", "How can I deactivate my account?", "¿Cómo desactivo mi cuenta?"],
     ["usernameRecovery", "I forgot my username", "Olvidé mi nombre de usuario"],
@@ -200,15 +179,7 @@ test("Lesson 5 matches bilingual account and support questions and links to real
     ["helpResources", "Where can I find help?", "¿Dónde encuentro ayuda?"],
     ["helpResources", "Why is a feature not available?", "¿Por qué una función no está disponible?"],
     ["legacyPrivacy", "Who can see my profile?", "¿Quién puede ver mi perfil?"],
-  ]) {
-    for (const question of [english, spanish]) assert.equal(academy.findAcademyLesson(question, "/dashboard"), id, question);
-    const lesson = academy.academyLessons[id];
-    for (const language of ["en", "es"]) {
-      for (const field of ["title", "purpose", "requirements", "troubleshooting", "link"]) assert.ok(lesson[language][field], `${id}.${language}.${field}`);
-      assert.ok(lesson[language].steps.length > 0);
-    }
-    assert.ok(fs.existsSync(path.join(root, "app", ...lesson.href.split("#")[0].slice(1).split("/"), "page.tsx")), id);
-  }
+  ]);
 });
 
 test("Lesson 5 explains account safety and respects feature availability", () => {
@@ -329,8 +300,8 @@ function elements(tree) {
   return [tree, ...elements(tree.props.children)];
 }
 
-test("Lesson 5 answers account deletion questions in both languages in the compact panel", () => {
-  for (const [language, question] of [["en", "How do I delete my account?"], ["es", "¿Cómo elimino mi cuenta?"]]) {
+function assertLessonPanel(questions, lessonId, href, advances = false) {
+  for (const [language, question] of questions) {
     const render = assistantHarness(language, true);
     const copy = exports.momentTechCopy[language];
     elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
@@ -339,46 +310,26 @@ test("Lesson 5 answers account deletion questions in both languages in the compa
     panel = elements(render());
     panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
     panel = elements(render());
-    assert.ok(panel.some((element) => element.type === "h2" && element.props.children === academy.academyLessons.accountDeletion[language].title));
-    assert.ok(panel.some((element) => element.props.href === "/my-profile/membership"));
+    assert.ok(panel.some((element) => element.type === "h2" && element.props.children === academy.academyLessons[lessonId][language].title));
+    assert.ok(panel.some((element) => element.props.href === href));
     assert.ok(!panel.some((element) => element.type === "input" || element.type === "form"));
+    if (advances) {
+      panel.find((element) => element.type === "button" && element.props.children === copy.next).props.onClick();
+      assert.ok(elements(render()).some((element) => element.type === "p" && element.props.children === academy.academyLessons[lessonId][language].steps[1]));
+    }
   }
+}
+
+test("Lesson 5 answers account deletion questions in both languages in the compact panel", () => {
+  assertLessonPanel([["en", "How do I delete my account?"], ["es", "¿Cómo elimino mi cuenta?"]], "accountDeletion", "/my-profile/membership");
 });
 
 test("Lesson 4 renders bilingual guidance in the existing compact panel", () => {
-  for (const [language, question] of [["en", "How do birthday reminders work?"], ["es", "¿Cómo funcionan los recordatorios de cumpleaños?"]]) {
-    const render = assistantHarness(language, true);
-    const copy = exports.momentTechCopy[language];
-    elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
-    let panel = elements(render());
-    panel.find((element) => element.type === "input").props.onChange({ target: { value: question } });
-    panel = elements(render());
-    panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
-    panel = elements(render());
-    assert.ok(panel.some((element) => element.type === "h2" && element.props.children === academy.academyLessons.calendarReminders[language].title));
-    assert.ok(panel.some((element) => element.props.href === "/family-calendar"));
-    assert.ok(!panel.some((element) => element.type === "input" || element.type === "form"));
-    panel.find((element) => element.type === "button" && element.props.children === copy.next).props.onClick();
-    assert.ok(elements(render()).some((element) => element.type === "p" && element.props.children === academy.academyLessons.calendarReminders[language].steps[1]));
-  }
+  assertLessonPanel([["en", "How do birthday reminders work?"], ["es", "¿Cómo funcionan los recordatorios de cumpleaños?"]], "calendarReminders", "/family-calendar", true);
 });
 
 test("Lesson 3 answers in both languages through the existing lesson panel", () => {
-  for (const [language, question] of [["en", "How do I create a time capsule?"], ["es", "¿Cómo creo una cápsula del tiempo?"]]) {
-    const render = assistantHarness(language, true);
-    const copy = exports.momentTechCopy[language];
-    elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
-    let panel = elements(render());
-    panel.find((element) => element.type === "input").props.onChange({ target: { value: question } });
-    panel = elements(render());
-    panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
-    panel = elements(render());
-    assert.ok(panel.some((element) => element.type === "h2" && element.props.children === academy.academyLessons.capsuleCreate[language].title));
-    assert.ok(panel.some((element) => element.props.href === "/create-moment/cannot-open-until"));
-    assert.ok(!panel.some((element) => element.type === "input" || element.type === "form"));
-    panel.find((element) => element.type === "button" && element.props.children === copy.next).props.onClick();
-    assert.ok(elements(render()).some((element) => element.type === "p" && element.props.children === academy.academyLessons.capsuleCreate[language].steps[1]));
-  }
+  assertLessonPanel([["en", "How do I create a time capsule?"], ["es", "¿Cómo creo una cápsula del tiempo?"]], "capsuleCreate", "/create-moment/cannot-open-until", true);
 });
 
 test("the bilingual panel switches between question and lesson states and resumes after closing", () => {

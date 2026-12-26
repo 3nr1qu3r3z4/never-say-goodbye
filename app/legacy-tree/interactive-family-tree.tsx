@@ -94,6 +94,9 @@ const control = "min-h-11 rounded-full border border-[color:var(--nsg-accent)]/6
 const field = "min-h-11 max-w-full rounded-xl border border-[color:var(--nsg-border)]/20 bg-slate-950 px-3 text-sm text-white";
 const legacyRelationships = ["Parent", "Mother", "Father", "Sibling", "Brother", "Sister", "Child", "Son", "Daughter", "Spouse", "Partner", "Grandmother", "Grandfather", "Grandchild", "Aunt", "Uncle", "Cousin"];
 
+// IDs need locale-independent ordering for stable relationship keys and connector lanes.
+const compareIds = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+
 export default function InteractiveFamilyTree({
   treeId, owner, anchor = owner, people, relationships, canEdit, language,
 }: {
@@ -126,7 +129,7 @@ export default function InteractiveFamilyTree({
     const unique = new Map<string, TreeDisplayRelationship>();
     for (const edge of relationships) {
       if (!ids.has(edge.from) || !ids.has(edge.to)) continue;
-      const endpoints = edge.kind === "parent" ? [edge.from, edge.to] : [edge.from, edge.to].sort();
+      const endpoints = edge.kind === "parent" ? [edge.from, edge.to] : [edge.from, edge.to].sort(compareIds);
       const key = JSON.stringify([edge.kind, ...endpoints]);
       if (!unique.has(key) || edge.id) unique.set(key, edge);
     }
@@ -158,7 +161,7 @@ export default function InteractiveFamilyTree({
     const parent = positions.get(edge.from);
     const child = positions.get(edge.to);
     return edge.kind === "parent" && parent && child && child.y - parent.y > treeRowHeight ? [edge.from] : [];
-  }))].sort();
+  }))].sort(compareIds);
   const canvasWidth = width + (detourParents.length ? 24 + detourParents.length * 8 : 0);
   const leftInset = Math.max(0, viewportWidth / 2 - (focusX + cardWidth / 2) * zoom);
   const rightInset = Math.max(0, viewportWidth / 2 - (canvasWidth - focusX - cardWidth / 2) * zoom);

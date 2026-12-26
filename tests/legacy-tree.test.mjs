@@ -96,6 +96,61 @@ async function renderFamily(component) {
   return renderToStaticMarkup(element);
 }
 
+test("tree deduplicates undirected edges and assigns deterministic ID-based detour lanes", () => {
+  const people = ["Z", "a", "child"].map((id) => ({
+    id, name: id, photo: null, profileHref: null, badge: null, legacyRelationship: "",
+    legacyReference: null, detail: null,
+  }));
+  const relationships = [
+    { id: null, kind: "partner", from: "Z", to: "a" },
+    { id: null, kind: "partner", from: "a", to: "Z" },
+    { id: null, kind: "parent", from: "Z", to: "child" },
+    { id: null, kind: "parent", from: "a", to: "child" },
+    { id: null, kind: "parent", from: "child", to: "Z" },
+  ];
+  const render = (edges) => {
+    let capturedEdges;
+    const lanes = {};
+    const component = loadModule("app/legacy-tree/interactive-family-tree.tsx", {
+      "react/jsx-runtime": jsxRuntime,
+      react: React,
+      "next/image": { default: () => null },
+      "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, updateLegacyTreeConnection: () => {} },
+      "@/lib/legacy-tree-label": { ownerRelationshipLabel: () => "" },
+      "@/lib/legacy-tree-layout": {
+        ...treeLayout,
+        layoutFamilyTree: () => ({
+          positions: new Map([["Z", { id: "Z", x: 0, y: 0 }], ["a", { id: "a", x: 200, y: 0 }], ["child", { id: "child", x: 100, y: 500 }]]),
+          width: 400, height: 600,
+        }),
+        treeParentPath: (parent, child, lane) => { lanes[parent.id] = lane; return "M 0 0"; },
+      },
+      "@/lib/legacy-tree-navigation": {
+        ...treeNavigation,
+        treeNavigation: (ids, unique) => {
+          capturedEdges = unique;
+          return { visible: ids, generations: new Map(), unpositioned: new Set() };
+        },
+        treeFamilySides: () => ({ owner: new Set(), partner: new Set() }),
+      },
+      "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
+      "@/lib/locales/legacy-tree": legacyTreeLocale,
+    }).default;
+    renderToStaticMarkup(React.createElement(component, {
+      treeId: "tree", owner: "Z", people, relationships: edges, canEdit: false, language: "en",
+    }));
+    return { capturedEdges, lanes };
+  };
+  const first = render(relationships);
+  const reversed = render([...relationships].reverse());
+  for (const result of [first, reversed]) {
+    assert.equal(result.capturedEdges.filter((edge) => edge.kind === "partner").length, 1);
+    assert.ok(result.capturedEdges.some((edge) => edge.kind === "parent" && edge.from === "Z" && edge.to === "child"));
+    assert.ok(result.capturedEdges.some((edge) => edge.kind === "parent" && edge.from === "child" && edge.to === "Z"));
+    assert.deepEqual(result.lanes, { Z: 412, a: 420 });
+  }
+});
+
 test("tree ownership offers are associated with their own tree", async () => {
   const sql = () => ({});
   sql.transaction = async () => [

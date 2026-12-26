@@ -25,6 +25,7 @@ function loadModule(relativePath, dependencies, globals = {}) {
     process, Request, Response, console,
     require: (name) => {
       if (name === "@/lib/locales/shared-moments") return loadModule("lib/locales/shared-moments.ts", {});
+      if (name === "@/lib/locales/contributor-mute") return loadModule("lib/locales/contributor-mute.ts", {});
       if (name === "@/lib/locales/moment-edit") return loadModule("lib/locales/moment-edit.ts", {});
       if (name === "@/lib/locales/moment-detail") return loadModule("lib/locales/moment-detail.ts", {});
       if (name === "@/lib/locales/future-record") return loadModule("lib/locales/future-record.ts", {});
