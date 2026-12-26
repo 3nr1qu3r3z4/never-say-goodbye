@@ -38,7 +38,7 @@ const translations = {
     focus: "Focus Tree Here", close: "Close", tree: "Family tree, scroll to explore",
     help: "Scroll or swipe in any direction. Use the arrow keys when the tree is focused.",
     review: "Relationships to review", reviewHelp: "These people remain visible while their placement needs review.",
-    placeholder: "Family Placeholder", honored: "Honored Life™", owner: "Tree owner", partner: "Partner",
+    placeholder: "Placeholder", honored: "Honored Life™", owner: "Tree owner", partner: "Partner",
     sibling: "Sibling", parent: "Parent", grandparent: "Grandparent", child: "Child", grandchild: "Grandchild",
     inlaw: "Parent-in-law", aunt: "Aunt or uncle", greataunt: "Great-aunt or great-uncle",
     niece: "Niece or nephew", greatniece: "Great-niece or great-nephew", family: "Family member",
@@ -59,7 +59,7 @@ const translations = {
     focus: "Centrar el árbol aquí", close: "Cerrar", tree: "Árbol familiar; desplázate para explorarlo",
     help: "Desliza en cualquier dirección. Usa las flechas cuando el árbol tenga el foco.",
     review: "Relaciones por revisar", reviewHelp: "Estas personas siguen visibles mientras se revisa su ubicación.",
-    placeholder: "Marcador familiar", honored: "Honored Life™", owner: "Propietario del árbol", partner: "Pareja",
+    placeholder: "Placeholder", honored: "Honored Life™", owner: "Propietario del árbol", partner: "Pareja",
     sibling: "Hermano/a", parent: "Padre o madre", grandparent: "Abuelo/a", child: "Hijo/a", grandchild: "Nieto/a",
     inlaw: "Suegro/a", aunt: "Tío/a", greataunt: "Tío/a abuelo/a",
     niece: "Sobrino/a", greatniece: "Sobrino/a nieto/a", family: "Familiar",
@@ -246,13 +246,15 @@ export default function InteractiveFamilyTree({
               const position = positions.get(person.id)!;
               const generation = navigation.generations.get(person.id) ?? 0;
               const prominent = generation === -1 || person.id === focus || edges.some((edge) => edge.kind === "partner" && ((edge.from === focus && edge.to === person.id) || (edge.to === focus && edge.from === person.id)));
+              const placeholder = person.badge === "placeholder" && !person.anonymized;
               return (
                 <article key={person.id} style={{ position: "absolute", left: position.x, top: position.y, width: cardWidth, height: cardHeight, backgroundColor: generation === 0 ? undefined : `color-mix(in srgb, var(--nsg-background), var(--nsg-footer-text) ${Math.min(10, Math.abs(generation) * 2)}%)` }} className="rounded-2xl border border-[color:var(--nsg-border)]/10 bg-[color:var(--nsg-background)] text-center">
-                  <button type="button" ref={(element) => { if (element) personButtons.current.set(person.id, element); else personButtons.current.delete(person.id); }} aria-label={`${optionLabel(person)}${person.badge ? ` — ${person.badge === "honored" ? t.honored : t.placeholder}` : ""}`} aria-pressed={selected === person.id} onClick={() => setSelected(person.id)} className="flex h-full w-full flex-col items-center justify-center rounded-2xl p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+                  <button type="button" ref={(element) => { if (element) personButtons.current.set(person.id, element); else personButtons.current.delete(person.id); }} aria-label={`${optionLabel(person)}${person.badge === "honored" ? ` — ${t.honored}` : placeholder ? ` — ${t.placeholder}` : ""}`} aria-pressed={selected === person.id} onClick={() => setSelected(person.id)} className="flex h-full w-full flex-col items-center justify-center rounded-2xl p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
                     {person.photo ? <Image src={person.photo} alt="" width={48} height={48} unoptimized className={`${prominent ? "h-10 w-10" : "h-7 w-7"} rounded-full object-cover`} /> : <span className={`${prominent ? "h-10 w-10" : "h-7 w-7"} inline-flex items-center justify-center rounded-full border border-[color:var(--nsg-accent)]/30 text-xs text-[color:var(--nsg-accent-light)]`}>{person.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</span>}
+                    {placeholder && <span className="mt-1 text-[10px] text-[color:var(--nsg-accent-light)]">{t.placeholder}</span>}
                     <span className="mt-1 line-clamp-2 max-w-full break-words font-serif text-base leading-tight text-white">{person.name}</span>
                     <span className="mt-1 line-clamp-2 text-xs text-slate-400">{labels.get(person.id)}</span>
-                    {person.badge && <span className="mt-1 text-[10px] text-[color:var(--nsg-accent-light)]">{person.badge === "honored" ? t.honored : t.placeholder}</span>}
+                    {person.badge === "honored" && <span className="mt-1 text-[10px] text-[color:var(--nsg-accent-light)]">{t.honored}</span>}
                   </button>
                 </article>
               );
@@ -263,7 +265,7 @@ export default function InteractiveFamilyTree({
       {people.some((person) => navigation.unpositioned.has(person.id) && showPerson(person.id)) && <div className="mt-5">
         <h3 className="text-sm font-semibold text-slate-300">{t.review}</h3>
         <p className="mt-1 text-sm text-slate-400">{t.reviewHelp}</p>
-        <div className="mt-2 flex flex-wrap gap-2">{people.filter((person) => navigation.unpositioned.has(person.id) && showPerson(person.id)).map((person) => <button key={person.id} type="button" ref={(element) => { if (element) personButtons.current.set(person.id, element); else personButtons.current.delete(person.id); }} aria-pressed={selected === person.id} className={control} onClick={() => setSelected(person.id)}>{optionLabel(person)}{person.badge && ` — ${person.badge === "honored" ? t.honored : t.placeholder}`}</button>)}</div>
+        <div className="mt-2 flex flex-wrap gap-2">{people.filter((person) => navigation.unpositioned.has(person.id) && showPerson(person.id)).map((person) => <button key={person.id} type="button" ref={(element) => { if (element) personButtons.current.set(person.id, element); else personButtons.current.delete(person.id); }} aria-pressed={selected === person.id} className={control} onClick={() => setSelected(person.id)}>{person.badge === "placeholder" && !person.anonymized && <span className="block text-[10px] text-[color:var(--nsg-accent-light)]">{t.placeholder}</span>}{optionLabel(person)}{person.badge === "honored" && ` — ${t.honored}`}</button>)}</div>
       </div>}
       {selectedPerson && <section aria-label={selectedPerson.name} className="mt-4 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">

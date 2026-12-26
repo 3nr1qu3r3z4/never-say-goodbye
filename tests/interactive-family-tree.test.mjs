@@ -96,8 +96,37 @@ function tree(language = "en") {
     assert.ok(articles[occurrence], `Missing card ${name}`);
     return nodes(articles[occurrence]).find((node) => node.type === "button");
   }
-  return { render, nodes, button, card, text };
+  return { render, nodes, button, card, text, props };
 }
+
+test("placeholder labels precede names and exclude members, honored lives, and anonymous former members", () => {
+  for (const language of ["en", "es"]) {
+    const t = tree(language);
+    const prototype = t.props.people[0];
+    t.props.people.push(
+      { ...prototype, id: "member:claimed", name: "Claimed" },
+      { ...prototype, id: "placeholder:honored", name: "Remembered", badge: "honored" },
+      { ...prototype, id: "placeholder:anonymous", name: "Former Member", badge: "placeholder", anonymized: true },
+      { ...prototype, id: "placeholder:unplaced", name: "Unplaced", badge: "placeholder" },
+    );
+    for (const id of ["member:claimed", "placeholder:honored", "placeholder:anonymous"]) {
+      t.props.relationships.push({ kind: "parent", from: "member:owner", to: id, id: null });
+    }
+
+    for (const occurrence of [0, 1]) {
+      const card = renderToStaticMarkup(t.card("Same Name", occurrence));
+      assert.match(card, />Placeholder<\/span><span[^>]*>Same Name<\/span>/);
+      assert.equal((card.match(/>Placeholder<\/span>/g) ?? []).length, 1);
+    }
+    for (const name of ["Owner", "Claimed", "Remembered", "Former Member"]) {
+      assert.doesNotMatch(renderToStaticMarkup(t.card(name)), /Placeholder/);
+    }
+    assert.match(renderToStaticMarkup(t.card("Remembered")), /Honored Life™/);
+    const unplaced = t.nodes().find((node) => node.type === "button" && t.text(node).includes("Unplaced"));
+    assert.ok(unplaced);
+    assert.match(renderToStaticMarkup(unplaced), />Placeholder<\/span>Unplaced/);
+  }
+});
 
 test("tree navigation uses recorded parentage and supports focusing and generation views", () => {
   const t = tree();

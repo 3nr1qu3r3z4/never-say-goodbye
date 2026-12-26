@@ -393,7 +393,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
             profileHref: person.kind === "member"
               ? person.data.id === userId ? "/my-profile" : person.data.profileAvailable ? `/moment-maker/${encodeURIComponent(person.data.id)}` : null
               : person.kind === "placeholder" && person.data.honoredId ? `/honored-lives/${encodeURIComponent(person.data.honoredId)}` : null,
-            badge: person.kind === "placeholder" ? (person.data.isHonored ? "honored" : "placeholder") : null,
+            badge: person.kind === "placeholder" && !person.data.anonymizedTreeMember ? (person.data.isHonored ? "honored" : "placeholder") : null,
             legacyRelationship: person.relationship ?? "",
             legacyReference: treePositioningReference(person, anchor),
             anonymized: person.kind === "placeholder" && person.data.anonymizedTreeMember,
@@ -458,7 +458,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
             return (
                     <li key={`placeholder-${member.id}`} id={member.isHonored ? `honored-life-${member.id}` : undefined} className={`${cardClassName} w-40 shrink-0 scroll-mt-6 sm:w-56`}>
                       <span className="inline-flex rounded-full border border-[color:var(--nsg-accent)]/30 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">
-                        {member.isHonored ? "🕊 Honored Life™" : text("Family Placeholder")}
+                        {member.isHonored ? "🕊 Honored Life™" : "Placeholder"}
                       </span>
                       {member.isHonored && member.profilePhoto && (
                         <Image src={member.profilePhoto} alt="" width={96} height={96} unoptimized className="mt-4 h-24 w-24 rounded-full object-cover" />

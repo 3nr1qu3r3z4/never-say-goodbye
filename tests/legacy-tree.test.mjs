@@ -144,6 +144,7 @@ test("transferred tree keeps anonymous anchor private and labels relatives for i
   assert.equal(anonymous.name, "Antiguo miembro de la familia");
   assert.equal(anonymous.photo, null);
   assert.equal(anonymous.profileHref, null);
+  assert.equal(anonymous.badge, null);
   assert.match(treeDetails(props), /Antiguo miembro de la familia/);
   assert.doesNotMatch(html + treeDetails(props), /SECRET|1900|honored-lives\/secret/);
   assert.match(html, /Hermano\/a/);
@@ -309,7 +310,7 @@ test("membership maps and tree navigation remain scoped and distinguish relation
   const second = html.slice(html.indexOf('id="legacy-tree-item-second tree"'), html.indexOf('id="family-members"'));
   assert.match(first, /Owner/);
   assert.match(first, /Remembered Relative/);
-  assert.match(first, />Family Placeholder<\/span>/);
+  assert.match(first, />Placeholder<\/span>/);
   assert.doesNotMatch(first, />Moment Maker™<\/span>/);
   assert.match(first, /action="\/api\/legacy-tree\/first\/pdf"[^>]*method="post"/i);
   assert.match(first, /Include relationship labels\?/);
@@ -444,7 +445,7 @@ test("family generations retain owner-relative labels and unresolved people", as
   assert.match(html, /Mom — Parent/);
   assert.match(html, /Daughter — Child/);
   assert.match(html, /Relationships to review/);
-  assert.match(html, /Family Placeholder/);
+  assert.match(html, />Placeholder<\/span>/);
   assert.doesNotMatch(html, /stepchild/i);
 });
 
