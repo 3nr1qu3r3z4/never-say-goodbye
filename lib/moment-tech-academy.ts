@@ -1173,12 +1173,215 @@ export const academyLessons = {
       link: "Abrir Legacy Controls",
     },
   },
+  accountDeletion: {
+    href: "/my-profile/membership",
+    en: {
+      title: "Delete your account",
+      purpose: "Account deletion is permanent and cannot be undone.",
+      requirements: "Sign in. The Delete Account control is only shown when account deletion is enabled.",
+      steps: ["Open Membership & Usage and look for Danger Zone and Delete Account. If it is missing, contact support.", "Read the warnings carefully. Undelivered Cannot Open Until Moments are deleted; content already received by others may remain available to them.", "Only if you want to proceed, choose Continue, type DELETE MY ACCOUNT, continue, and enter your current password before submitting."],
+      troubleshooting: "A submitted request disables your account before cleanup finishes. If the result cannot be confirmed, do not submit again; contact support.",
+      link: "Open Membership & Usage",
+    },
+    es: {
+      title: "Eliminar tu cuenta",
+      purpose: "La eliminación de la cuenta es permanente y no se puede deshacer.",
+      requirements: "Inicia sesión. El control Eliminar cuenta solo aparece cuando la eliminación está habilitada.",
+      steps: ["Abre Membresía y uso y busca Zona de peligro y Eliminar cuenta. Si no aparece, contacta con soporte.", "Lee las advertencias. Los Momentos Cannot Open Until no entregados se eliminan; el contenido ya recibido por otras personas puede seguir disponible para ellas.", "Solo si deseas continuar, elige Continuar, escribe DELETE MY ACCOUNT, continúa e introduce tu contraseña actual antes de enviar."],
+      troubleshooting: "Una solicitud enviada desactiva la cuenta antes de que termine la eliminación. Si no se puede confirmar el resultado, no vuelvas a enviarla; contacta con soporte.",
+      link: "Abrir Membresía y uso",
+    },
+  },
+  accountDeactivation: {
+    href: "/contact-support",
+    en: {
+      title: "Account deactivation",
+      purpose: "The current member settings do not show a separate self-service deactivation control.",
+      requirements: "Deactivation and permanent deletion are different.",
+      steps: ["Open Contact & Support for help with account access or deactivation.", "Describe what you need without sending your password. Do not select Delete Account unless you intend permanent deletion."],
+      troubleshooting: "Ask support about your particular account and any billing questions.",
+      link: "Open Contact & Support",
+    },
+    es: {
+      title: "Desactivación de la cuenta",
+      purpose: "La configuración actual no muestra un control independiente de autoservicio para desactivar la cuenta.",
+      requirements: "La desactivación y la eliminación permanente son distintas.",
+      steps: ["Abre Contacto y asistencia para pedir ayuda con el acceso o la desactivación.", "Describe lo que necesitas sin enviar tu contraseña. No elijas Eliminar cuenta si no deseas eliminarla permanentemente."],
+      troubleshooting: "Consulta a soporte sobre tu cuenta y cualquier duda de facturación.",
+      link: "Abrir Contacto y asistencia",
+    },
+  },
+  usernameRecovery: {
+    href: "/forgot-username",
+    en: {
+      title: "Recover your username",
+      purpose: "Username recovery can send your username to your account email.",
+      requirements: "You need access to the email address associated with the account.",
+      steps: ["On the sign-in page, choose Forgot Username, or open the recovery link below.", "Enter your account email and choose Send Instructions. If a matching account exists, check the inbox and spam folder.", "Return to Sign In and use your username or email with your password."],
+      troubleshooting: "If you cannot access your email or need more help, contact support. Never send your password.",
+      link: "Open username recovery",
+    },
+    es: {
+      title: "Recuperar tu nombre de usuario",
+      purpose: "La recuperación puede enviar tu nombre de usuario al correo de la cuenta.",
+      requirements: "Necesitas acceso al correo asociado a la cuenta.",
+      steps: ["En la página de inicio de sesión, elige ¿Olvidaste tu nombre de usuario? o abre el enlace de recuperación.", "Introduce el correo de tu cuenta y elige Enviar instrucciones. Si existe una cuenta con ese correo, revisa la bandeja de entrada y el correo no deseado.", "Vuelve a iniciar sesión con tu usuario o correo y tu contraseña."],
+      troubleshooting: "Si no tienes acceso a tu correo o necesitas más ayuda, contacta con soporte. Nunca envíes tu contraseña.",
+      link: "Abrir recuperación de usuario",
+    },
+  },
+  accountRecovery: {
+    href: "/forgot-password",
+    en: {
+      title: "Recover account access",
+      purpose: "Use the sign-in recovery options if you cannot access your account.",
+      requirements: "Recovery instructions go to the account email when available.",
+      steps: ["On Sign In, choose Forgot Password or Forgot Username, depending on what you need.", "Enter your account email and follow the instructions you receive. Check your spam folder too.", "If you no longer have access to that email or recovery fails, open Contact & Support."],
+      troubleshooting: "Do not send your password or a recovery link to support.",
+      link: "Open password recovery",
+    },
+    es: {
+      title: "Recuperar el acceso a la cuenta",
+      purpose: "Usa las opciones de recuperación si no puedes acceder a tu cuenta.",
+      requirements: "Las instrucciones se envían al correo de la cuenta cuando están disponibles.",
+      steps: ["En Iniciar sesión, elige Olvidé mi contraseña u Olvidaste tu nombre de usuario, según lo que necesites.", "Introduce el correo de la cuenta y sigue las instrucciones recibidas. Revisa también el correo no deseado.", "Si ya no tienes acceso al correo o falla la recuperación, abre Contacto y asistencia."],
+      troubleshooting: "No envíes tu contraseña ni un enlace de recuperación a soporte.",
+      link: "Abrir recuperación de contraseña",
+    },
+  },
+  accountRestrictions: {
+    href: "/contact-support",
+    en: {
+      title: "Account access restrictions",
+      purpose: "Account or feature access can depend on permissions and account status.",
+      requirements: "The assistant cannot inspect or change your account status.",
+      steps: ["Check the message shown where access is unavailable.", "For sign-in trouble, try the appropriate recovery option. For an account restriction or an unclear message, open Contact & Support.", "Describe the message and steps without sending your password or private memories."],
+      troubleshooting: "Support can help with questions about your particular account.",
+      link: "Open Contact & Support",
+    },
+    es: {
+      title: "Restricciones de acceso a la cuenta",
+      purpose: "El acceso a la cuenta o a una función puede depender de permisos y del estado de la cuenta.",
+      requirements: "El asistente no puede consultar ni cambiar el estado de tu cuenta.",
+      steps: ["Revisa el mensaje que aparece donde no tienes acceso.", "Si no puedes iniciar sesión, prueba la opción de recuperación correspondiente. Si hay una restricción o el mensaje no está claro, abre Contacto y asistencia.", "Describe el mensaje y los pasos sin enviar tu contraseña ni recuerdos privados."],
+      troubleshooting: "Soporte puede ayudarte con preguntas sobre tu cuenta.",
+      link: "Abrir Contacto y asistencia",
+    },
+  },
+  accountEmail: {
+    href: "/email-preferences",
+    en: {
+      title: "Change your account email",
+      purpose: "When available, you can request a secure change to your account email.",
+      requirements: "Sign in. The change-email form is shown only when the feature is enabled.",
+      steps: ["Open Email Preferences and look for Change account email. If it is unavailable, contact support.", "Enter the new address and your current password, then choose Send verification link.", "Open the link sent to the new address while signed in, and confirm the change. The link expires after 30 minutes; sign in again after confirmation."],
+      troubleshooting: "Your current address is notified. If the link expires, request another. Never send your password or verification link to support.",
+      link: "Open Email Preferences",
+    },
+    es: {
+      title: "Cambiar el correo de tu cuenta",
+      purpose: "Cuando esté disponible, puedes solicitar un cambio seguro del correo de tu cuenta.",
+      requirements: "Inicia sesión. El formulario solo aparece cuando la función está habilitada.",
+      steps: ["Abre Preferencias de correo y busca Cambiar correo de la cuenta. Si no está disponible, contacta con soporte.", "Introduce la dirección nueva y tu contraseña actual; elige Enviar enlace de verificación.", "Abre el enlace enviado al correo nuevo mientras tienes sesión iniciada y confirma el cambio. Caduca en 30 minutos; inicia sesión de nuevo al confirmar."],
+      troubleshooting: "Se avisa a tu dirección actual. Si vence el enlace, solicita otro. Nunca envíes tu contraseña ni el enlace de verificación a soporte.",
+      link: "Abrir Preferencias de correo",
+    },
+  },
+  moreMoments: {
+    href: "/pricing#more-moments",
+    en: {
+      title: "About More Moments",
+      purpose: "More Moments adds video capacity to an eligible purchasing account.",
+      requirements: "Availability and eligibility depend on your account and whether purchasing is enabled.",
+      steps: ["Open the More Moments section to review the video capacity options.", "Free Legacy and Legacy Plus have different offers when eligible. Family Legacy and Legacy Forever do not have a More Moments offer.", "Check the page for current availability; Legacy Forever members do not need an upgrade prompt."],
+      troubleshooting: "A listed offer is not necessarily available to purchase. Contact support if your membership or usage looks incorrect.",
+      link: "View More Moments information",
+    },
+    es: {
+      title: "Acerca de More Moments",
+      purpose: "More Moments añade capacidad de video a una cuenta compradora elegible.",
+      requirements: "La disponibilidad y elegibilidad dependen de la cuenta y de si las compras están habilitadas.",
+      steps: ["Abre la sección More Moments para consultar las opciones de capacidad de video.", "Free Legacy y Legacy Plus tienen ofertas distintas cuando son elegibles. Family Legacy y Legacy Forever no tienen oferta de More Moments.", "Consulta la disponibilidad actual en la página; los miembros de Legacy Forever no necesitan una invitación a mejorar el plan."],
+      troubleshooting: "Una oferta mostrada no siempre está disponible para comprar. Contacta con soporte si tu membresía o uso no parecen correctos.",
+      link: "Ver información de More Moments",
+    },
+  },
+  contactSupport: {
+    href: "/contact-support",
+    en: {
+      title: "Contact support",
+      purpose: "Contact & Support provides an email link for account, technical, billing and privacy help.",
+      requirements: "You can use the support page even if you cannot sign in.",
+      steps: ["Open Contact & Support and use the email link under Contact Us.", "Describe the issue, steps and device. Include your account email and a screenshot only if appropriate.", "Do not send passwords, recovery links or private memories. Response times can vary."],
+      troubleshooting: "If an email app does not open, copy the address shown on the support page into your email app.",
+      link: "Open Contact & Support",
+    },
+    es: {
+      title: "Contactar con soporte",
+      purpose: "Contacto y asistencia ofrece un enlace de correo para ayuda con la cuenta, problemas técnicos, facturación y privacidad.",
+      requirements: "Puedes usar la página de soporte aunque no puedas iniciar sesión.",
+      steps: ["Abre Contacto y asistencia y usa el enlace de correo en Contáctanos.", "Describe el problema, los pasos y el dispositivo. Incluye el correo de tu cuenta y una captura solo si corresponde.", "No envíes contraseñas, enlaces de recuperación ni recuerdos privados. El tiempo de respuesta puede variar."],
+      troubleshooting: "Si no se abre una aplicación de correo, copia la dirección que aparece en la página de soporte.",
+      link: "Abrir Contacto y asistencia",
+    },
+  },
+  mediaHelp: {
+    href: "/contact-support",
+    en: {
+      title: "Troubleshoot media",
+      purpose: "A media problem can depend on the file, the feature or your access.",
+      requirements: "Do not send private media to support unless you choose to share it.",
+      steps: ["Read any error shown and check that the feature accepts your file type and size.", "Check your connection and account access, then try the available upload again.", "If it still fails, contact support with the error, device and steps; do not include passwords or private media."],
+      troubleshooting: "For Moment video and audio, the editor shows upload progress; wait for it to finish before continuing.",
+      link: "Open Contact & Support",
+    },
+    es: {
+      title: "Resolver problemas con archivos",
+      purpose: "Un problema con archivos puede depender del archivo, la función o tu acceso.",
+      requirements: "No envíes archivos privados a soporte salvo que elijas compartirlos.",
+      steps: ["Lee el error mostrado y comprueba que la función acepte el tipo y tamaño del archivo.", "Revisa tu conexión y acceso a la cuenta; vuelve a intentar la carga disponible.", "Si sigue fallando, contacta con soporte e indica el error, dispositivo y pasos; no incluyas contraseñas ni archivos privados."],
+      troubleshooting: "Para video y audio de Momentos, el editor muestra el progreso de carga; espera a que termine antes de continuar.",
+      link: "Abrir Contacto y asistencia",
+    },
+  },
+  helpResources: {
+    href: "/help",
+    en: {
+      title: "Find help in NSG",
+      purpose: "Help has guides for NSG features and a link to Contact & Support.",
+      requirements: "Some features and controls depend on your account and permissions.",
+      steps: ["Open Menu and choose Help.", "Choose a topic and open a question to read its answer and available steps.", "Use the topic link to visit the feature, or Contact & Support if you need more help."],
+      troubleshooting: "If a feature is missing, check its availability and your permissions; support can help.",
+      link: "Open Help",
+    },
+    es: {
+      title: "Encontrar ayuda en NSG",
+      purpose: "Ayuda contiene guías de funciones de NSG y un enlace a Contacto y asistencia.",
+      requirements: "Algunas funciones y controles dependen de tu cuenta y permisos.",
+      steps: ["Abre Menú y elige Ayuda.", "Elige un tema y abre una pregunta para leer la respuesta y los pasos disponibles.", "Usa el enlace del tema para visitar la función o Contacto y asistencia si necesitas más ayuda."],
+      troubleshooting: "Si falta una función, revisa su disponibilidad y tus permisos; soporte puede ayudarte.",
+      link: "Abrir Ayuda",
+    },
+  },
 } satisfies Record<string, Lesson>;
 
 export type AcademyLessonId = keyof typeof academyLessons;
 
 export function findAcademyLesson(question: string, pathname: string): AcademyLessonId | null {
   const text = question.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/\b(contact\w*|email|reach|contactar|contacto|escrib\w*)\b.*\b(support|assistance|soporte|asistencia)\b|\b(contact support|contacto y asistencia)\b/.test(text)) return "contactSupport";
+  const account = /\b(account|cuenta)\b/.test(text);
+  if (/\b(?:delet\w*|remov\w*|clos\w*) (?:my |the |an? |your )?account\b|\baccount (?:delet\w*|remov\w*|clos\w*)\b|\b(?:elimin\w*|borr\w*|cerrar) (?:mi |la |una )?cuenta\b|\b(?:eliminacion|borrado|cierre) de (?:mi |la )?cuenta\b/.test(text)) return "accountDeletion";
+  if (account && /\b(deactivat\w*|desactiv\w*|reactivat\w*|reactiv\w*)\b/.test(text)) return "accountDeactivation";
+  if (/\b(username|user name|nombre de usuario|usuario)\b/.test(text) &&
+      /\b(forgot|forget|recover\w*|find|olvid\w*|recuper\w*|encontr\w*)\b/.test(text)) return "usernameRecovery";
+  if (/\b(email|e-mail|correo)\b/.test(text) &&
+      /\b(chang\w*|updat\w*|cambi\w*|actualiz\w*)\b/.test(text) &&
+      !/\b(preference\w*|preferencia\w*|notification\w*|notificacion\w*)\b/.test(text)) return "accountEmail";
+  if (account && (/\b(recover\w*|recovery|regain|recuper\w*)\b/.test(text) ||
+      (/\b(can'?t|cannot|unable|no puedo)\b/.test(text) && /\b(access|log in|sign in|acceder|entrar|iniciar sesion)\b/.test(text))) &&
+      !/\b(password|passcode|contrasena|clave|username|nombre de usuario|usuario)\b/.test(text)) return "accountRecovery";
+  if (account && /\b(restrict\w*|suspend\w*|lock\w*|blocked|banned|restric\w*|bloquead\w*)\b/.test(text)) return "accountRestrictions";
   const mentionsPassword = /\b(password|passcode|contrasena|clave)\b/.test(text);
   if (mentionsPassword && /\b(forgot|forget|reset|recover\w*|change|olvid\w*|restablec\w*|recuper\w*|cambi\w*)\b/.test(text)) return "password";
   if (/\b(verif\w*|confirm\w*)\b/.test(text) && /\b(email|e-mail|correo)\b/.test(text)) return "emailVerification";
@@ -1197,6 +1400,13 @@ export function findAcademyLesson(question: string, pathname: string): AcademyLe
     if (/\b(manag\w*|edit\w*|find|where|list|archiv\w*|delete|release (now|early)|administr\w*|gestion\w*|encontr\w*|donde|elimin\w*|liberar (ahora|antes))\b/.test(text)) return "capsuleManage";
     return "capsuleCreate";
   }
+  if (/\bmore moments\b/.test(text)) return "moreMoments";
+  if (!capsule && /\b(video\w*|photo\w*|picture\w*|audio|media|upload\w*|archivo\w*|foto\w*|imagen\w*|carga\w*)\b/.test(text) &&
+      /\b(fail\w*|problem\w*|error\w*|trouble\w*|not working|won'?t|cannot|can'?t|fall\w*|problema\w*|no funciona|no puedo)\b/.test(text)) return "mediaHelp";
+  if (/\b(help center|help page|help guides?|centro de ayuda|pagina de ayuda|guias? de ayuda)\b/.test(text) ||
+      /\b(where|find|donde|encontr\w*)\b.*\b(help|ayuda)\b/.test(text) ||
+      (/\b(feature|features|funcion|funciones)\b/.test(text) &&
+       /\b(unavailable|missing|not available|no (?:esta )?disponible|no aparece|falta\w*)\b/.test(text))) return "helpResources";
   const invitation = /\b(invit\w*|invita\w*)\b/.test(text);
   if (invitation) {
     if (/\b(accept\w*|declin\w*|receiv\w*|respond\w*|acept\w*|rechaz\w*|recib\w*|respond\w*|recibi)\b/.test(text)) return "respondInvitation";
@@ -1226,6 +1436,8 @@ export function findAcademyLesson(question: string, pathname: string): AcademyLe
     return "familyActivity";
   }
   if (/\b(family feed|actividad familiar)\b/.test(text)) return "familyActivity";
+  if (/\b(privacy settings|account privacy|profile privacy|profile visibility|who can (?:see|view) my profile|configuracion de privacidad|ajustes de privacidad|privacidad (?:de (?:mi |la )?)?(?:cuenta|perfil)|visibilidad (?:de (?:mi |el )?)?perfil|quien puede ver mi perfil)\b/.test(text) &&
+      !/\b(moment\w*|momento\w*|family|familia|tree|arbol)\b/.test(text)) return "legacyPrivacy";
   if (/\b(family|familia|familiar(?:es)?)\b/.test(text) &&
       /\b(privacy|private|visibility|permissions?|who can (see|view)|privacidad|privad\w*|visibilidad|permisos?|quien (puede )?ver)\b/.test(text)) return "familyPrivacy";
   if (/\b(connected lives|family connections?|conexion(?:es)? familiar(?:es)?)\b/.test(text) &&

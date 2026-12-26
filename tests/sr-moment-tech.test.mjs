@@ -185,6 +185,51 @@ test("Lesson 4 states actual reminder, calendar and invitation limitations", () 
   assert.equal(academy.findAcademyLesson("ayuda", "/email-preferences"), "notificationPreferences");
 });
 
+test("Lesson 5 matches bilingual account and support questions and links to real routes", () => {
+  for (const [id, english, spanish] of [
+    ["accountDeletion", "How do I delete my account?", "¿Cómo elimino mi cuenta?"],
+    ["accountDeactivation", "How can I deactivate my account?", "¿Cómo desactivo mi cuenta?"],
+    ["usernameRecovery", "I forgot my username", "Olvidé mi nombre de usuario"],
+    ["accountRecovery", "How do I recover my account?", "¿Cómo recupero mi cuenta?"],
+    ["accountRecovery", "I can't access my account", "No puedo acceder a mi cuenta"],
+    ["accountRestrictions", "Why is my account suspended?", "¿Por qué está suspendida mi cuenta?"],
+    ["accountEmail", "How do I change my account email?", "¿Cómo cambio el correo de mi cuenta?"],
+    ["moreMoments", "What is More Moments?", "¿Qué es More Moments?"],
+    ["contactSupport", "How do I contact support?", "¿Cómo contacto con soporte?"],
+    ["mediaHelp", "Why can't I upload my video?", "¿Por qué no puedo subir mi video?"],
+    ["helpResources", "Where can I find help?", "¿Dónde encuentro ayuda?"],
+    ["helpResources", "Why is a feature not available?", "¿Por qué una función no está disponible?"],
+    ["legacyPrivacy", "Who can see my profile?", "¿Quién puede ver mi perfil?"],
+  ]) {
+    for (const question of [english, spanish]) assert.equal(academy.findAcademyLesson(question, "/dashboard"), id, question);
+    const lesson = academy.academyLessons[id];
+    for (const language of ["en", "es"]) {
+      for (const field of ["title", "purpose", "requirements", "troubleshooting", "link"]) assert.ok(lesson[language][field], `${id}.${language}.${field}`);
+      assert.ok(lesson[language].steps.length > 0);
+    }
+    assert.ok(fs.existsSync(path.join(root, "app", ...lesson.href.split("#")[0].slice(1).split("/"), "page.tsx")), id);
+  }
+});
+
+test("Lesson 5 explains account safety and respects feature availability", () => {
+  for (const language of ["en", "es"]) {
+    const removal = academy.academyLessons.accountDeletion[language];
+    assert.match(removal.requirements, language === "en" ? /only shown when/ : /solo aparece cuando/);
+    assert.match(removal.steps.join(" "), /DELETE MY ACCOUNT/);
+    assert.match(removal.steps.join(" "), language === "en" ? /Undelivered.*deleted.*already received.*may remain/ : /no entregados se eliminan.*ya recibido.*puede seguir/);
+    assert.match(removal.troubleshooting, language === "en" ? /do not submit again/ : /no vuelvas a enviarla/);
+    assert.match(academy.academyLessons.accountEmail[language].requirements, language === "en" ? /only when.*enabled/ : /solo aparece cuando.*habilitada/);
+    assert.match(academy.academyLessons.contactSupport[language].steps.join(" "), language === "en" ? /Do not send passwords/ : /No envíes contraseñas/);
+  }
+  assert.equal(academy.findAcademyLesson("How do I delete my Personal Moment from my account?", "/dashboard"), "deleteOwnMoment");
+  assert.equal(academy.findAcademyLesson("How do I sign out of my account?", "/dashboard"), "signOut");
+  assert.equal(academy.findAcademyLesson("¿Cómo cerrar sesión en mi cuenta?", "/dashboard"), "signOut");
+  assert.equal(academy.findAcademyLesson("Where is my Family Calendar?", "/my-profile"), "familyCalendar");
+  assert.equal(academy.findAcademyLesson("How do I change notification settings?", "/dashboard"), "notificationPreferences");
+  assert.equal(academy.findAcademyLesson("Why can't I upload my video?", "/legacy-tree"), "mediaHelp");
+  assert.equal(academy.findAcademyLesson("How do I fix my bicycle?", "/dashboard"), null);
+});
+
 test("page context helps only ambiguous questions and never overrides explicit requests", () => {
   for (const [question, route, expected] of [
     ["help here", "/my-profile", "profile"],
@@ -283,6 +328,22 @@ function elements(tree) {
   if (!React.isValidElement(tree)) return [];
   return [tree, ...elements(tree.props.children)];
 }
+
+test("Lesson 5 answers account deletion questions in both languages in the compact panel", () => {
+  for (const [language, question] of [["en", "How do I delete my account?"], ["es", "¿Cómo elimino mi cuenta?"]]) {
+    const render = assistantHarness(language, true);
+    const copy = exports.momentTechCopy[language];
+    elements(render()).find((element) => element.props["aria-label"] === copy.open).props.onClick();
+    let panel = elements(render());
+    panel.find((element) => element.type === "input").props.onChange({ target: { value: question } });
+    panel = elements(render());
+    panel.find((element) => element.type === "form").props.onSubmit({ preventDefault() {} });
+    panel = elements(render());
+    assert.ok(panel.some((element) => element.type === "h2" && element.props.children === academy.academyLessons.accountDeletion[language].title));
+    assert.ok(panel.some((element) => element.props.href === "/my-profile/membership"));
+    assert.ok(!panel.some((element) => element.type === "input" || element.type === "form"));
+  }
+});
 
 test("Lesson 4 renders bilingual guidance in the existing compact panel", () => {
   for (const [language, question] of [["en", "How do birthday reminders work?"], ["es", "¿Cómo funcionan los recordatorios de cumpleaños?"]]) {
