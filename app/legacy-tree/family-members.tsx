@@ -279,6 +279,12 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
   const transferRows = (transfers ?? []) as TreeTransferOffer[];
   const treeOptions = treeRows.map((tree) => {
     const anchor = treePositioningAnchor(tree);
+    const names = new Map<string, string>([
+      [`member:${tree.ownerId}`, tree.ownerName],
+      ...memberRows.filter((person) => person.treeId === tree.id).map((person): [string, string] => [`member:${person.id}`, person.displayName]),
+      ...futureRows.filter((person) => person.treeId === tree.id).map((person): [string, string] => [`future:${person.id}`, person.name]),
+      ...placeholderRows.filter((person) => person.treeId === tree.id).map((person): [string, string] => [`placeholder:${person.id}`, person.name]),
+    ]);
     const visiblePeople = new Set([
       `member:${tree.ownerId}`,
       ...memberRows.filter((person) => person.treeId === tree.id).map((person) => `member:${person.id}`),
@@ -295,7 +301,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
       identityHint: ownerRelationshipLabel({
         id: `${type}:${id}`, legacyRelationship: relationship,
         legacyReference: line.linePartnerType && line.linePartnerId ? `${line.linePartnerType}:${line.linePartnerId}` : anchor,
-      }, `member:${tree.ownerId}`, edges, language),
+      }, `member:${tree.ownerId}`, edges, language, names),
     });
     return {
       ...tree,
@@ -383,10 +389,12 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
           ).map((edge) => ({
             id: edge.id, from: `${edge.fromKind}:${edge.fromId}`, to: `${edge.toKind}:${edge.toId}`, kind: edge.kind,
           }));
-          const displayPeople: TreeDisplayPerson[] = [
+          const layoutPeople = [
             ...layout.generations.flatMap((generation) => generation.members),
             ...layout.unpositioned,
-          ].map((person) => ({
+          ];
+          const names = new Map(layoutPeople.map((person) => [`${person.kind}:${person.data.id}`, person.name]));
+          const displayPeople: TreeDisplayPerson[] = layoutPeople.map((person) => ({
             id: `${person.kind}:${person.data.id}`,
             name: person.name,
             photo: person.kind === "member" || person.kind === "placeholder" ? person.data.profilePhoto ?? null : null,
@@ -425,7 +433,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
               id: `${person.kind}:${person.data.id}`,
               legacyRelationship: person.relationship ?? "",
               legacyReference: treePositioningReference(person, anchor),
-            }, `member:${tree.ownerId}`, treeRelationships, language);
+            }, `member:${tree.ownerId}`, treeRelationships, language, names);
             if (person.kind === "member") {
               const member = person.data;
               return (

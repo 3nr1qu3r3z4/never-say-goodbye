@@ -26,8 +26,19 @@ export function ownerRelationshipLabel(
   owner: string,
   edges: readonly FamilyRelationship[],
   language: Language,
+  names?: ReadonlyMap<string, string>,
 ) {
   const t = words[language];
+  if (person.id === owner) return t.owner;
+  const recorded = person.legacyRelationship?.trim() ?? "";
+  if (recorded && recorded.toLowerCase() !== "family member") {
+    const reference = person.legacyReference ?? owner;
+    if (reference === owner) return legacyTreeText(language, recorded);
+    const referenceName = names?.get(reference);
+    if (referenceName && reference !== person.id) {
+      return `${legacyTreeText(language, recorded)} ${language === "es" ? "de" : "of"} ${referenceName}`;
+    }
+  }
   const relation = relationshipToOwner(edges, owner, person.id);
   if (relation.kind === "owner") return t.owner;
   if (relation.kind === "partner") return t.partner;

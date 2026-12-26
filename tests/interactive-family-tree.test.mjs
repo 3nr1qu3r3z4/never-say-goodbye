@@ -152,6 +152,31 @@ test("tree navigation uses recorded parentage and supports focusing and generati
   assert.doesNotMatch(renderToStaticMarkup(t.render()), /Return to My Tree/);
 });
 
+test("tree labels show the selected relationship and its reference person", () => {
+  for (const [language, expected] of [["en", "Sister of Partner"], ["es", "Hermana de Partner"]]) {
+    const t = tree(language);
+    t.props.people.push({
+      ...t.props.people[0], id: "member:sister", name: "Sister Person",
+      legacyRelationship: "Sister", legacyReference: "member:partner",
+    });
+    t.props.relationships.push({ kind: "sibling", from: "member:sister", to: "member:partner", id: null });
+    assert.ok(renderToStaticMarkup(t.card("Sister Person")).includes(expected));
+    t.card("Sister Person").props.onClick();
+    assert.ok(renderToStaticMarkup(t.render()).includes(expected));
+  }
+});
+
+test("tree labels use recorded owner relationships and do not guess a missing reference", () => {
+  const t = tree();
+  t.props.people.push(
+    { ...t.props.people[0], id: "member:daughter", name: "Daughter Person", legacyRelationship: "Daughter", legacyReference: "member:owner" },
+    { ...t.props.people[0], id: "member:unknown", name: "Unknown Person", legacyRelationship: "Sister", legacyReference: "member:missing" },
+  );
+  t.props.relationships.push({ kind: "parent", from: "member:owner", to: "member:daughter", id: null });
+  assert.match(renderToStaticMarkup(t.card("Daughter Person")), />Daughter<\/span>/);
+  assert.equal(labels.ownerRelationshipLabel(t.props.people.at(-1), "member:owner", [], "en", new Map()), "Family member");
+});
+
 test("collapsing branches and hiding a family side never hide the central children", () => {
   const t = tree();
   t.card("Same Name", 0).props.onClick();

@@ -146,7 +146,10 @@ export default function InteractiveFamilyTree({
   const showPerson = (id: string) => id === focus ||
     !((!showMine && sides.owner.has(id) && (!sides.partner.has(id) || !showPartner)) ||
       (!showPartner && sides.partner.has(id) && (!sides.owner.has(id) || !showMine)));
-  const labels = useMemo(() => new Map(people.map((person) => [person.id, ownerRelationshipLabel(person, owner, edges, language)])), [people, owner, edges, language]);
+  const labels = useMemo(() => {
+    const names = new Map(people.map((person) => [person.id, person.name]));
+    return new Map(people.map((person) => [person.id, ownerRelationshipLabel(person, owner, edges, language, names)]));
+  }, [people, owner, edges, language]);
   const { positions, width, height } = layoutFamilyTree(
     people.filter((person) => showPerson(person.id) && navigation.visible.has(person.id))
       .map((person) => ({ id: person.id, name: person.name, generation: navigation.generations.get(person.id) ?? 0 })),

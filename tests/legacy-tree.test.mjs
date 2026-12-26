@@ -172,7 +172,7 @@ test("tree ownership offers are associated with their own tree", async () => {
   assert.deepEqual(Array.from(transfers[1].members, (member) => member.id), ["other", "viewer"]);
 });
 
-test("transferred tree keeps anonymous anchor private and labels relatives for its current owner", async () => {
+test("transferred tree keeps anonymous anchor private and labels recorded relationships", async () => {
   const sql = () => ({});
   sql.transaction = async () => [
     [{ id: "tree", name: "Tree", ownerId: "owner", ownerName: "Owner", anchorPlaceholderId: "anchor" }],
@@ -202,7 +202,7 @@ test("transferred tree keeps anonymous anchor private and labels relatives for i
   assert.equal(anonymous.badge, null);
   assert.match(treeDetails(props), /Antiguo miembro de la familia/);
   assert.doesNotMatch(html + treeDetails(props), /SECRET|1900|honored-lives\/secret/);
-  assert.match(html, /Hermano\/a/);
+  assert.match(html, /Hijo\/a de Antiguo miembro de la familia/);
 });
 
 test("add and edit store current owner explicitly when the positioning anchor differs", async () => {
@@ -468,7 +468,7 @@ test("date shortcuts appear only for people the viewer can manage", async () => 
   assert.doesNotMatch(details, /Edit dates for Private/);
 });
 
-test("family generations retain owner-relative labels and unresolved people", async () => {
+test("family generations retain selected labels and unresolved people", async () => {
   const sql = () => ({});
   sql.transaction = async () => [
     [{ id: "tree", name: "Family", ownerId: "owner", ownerName: "Owner" }],
@@ -496,9 +496,9 @@ test("family generations retain owner-relative labels and unresolved people", as
   ];
   const html = await renderFamily(familyComponent({ id: "brother" }, sql));
   for (const name of ["Grandma", "Mom", "Brother", "Owner", "Wife", "Sister", "Daughter", "Grandchild", "Cousin"]) assert.ok(html.includes(name));
-  assert.match(html, /Wife — Partner/);
-  assert.match(html, /Mom — Parent/);
-  assert.match(html, /Daughter — Child/);
+  assert.match(html, /Wife — Wife/);
+  assert.match(html, /Mom — Mom/);
+  assert.match(html, /Daughter — Daughter/);
   assert.match(html, /Relationships to review/);
   assert.match(html, />Placeholder<\/span>/);
   assert.doesNotMatch(html, /stepchild/i);
@@ -561,8 +561,8 @@ test("parent and grandparent lines retain their owner or specific partner", asyn
   ];
   const captured = [];
   const html = await renderFamily(familyComponent({ id: "owner" }, sql, "en", captured));
-  assert.match(html, /Partner Mother — Parent-in-law/);
-  assert.match(html, /Partner Father — Parent-in-law/);
+  assert.match(html, /Partner Mother — Mother of Sam/);
+  assert.match(html, /Partner Father — Father of Sam/);
   assert.match(html, /Partner Grandparent/);
   assert.match(html, /Relationships to review[\s\S]*?Other Parent/);
   const details = treeDetails(captured[0]);

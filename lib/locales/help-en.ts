@@ -73,7 +73,7 @@ export const englishGuides = [
       },
       {
         question: "How are family relationships displayed?",
-        answer: "Recognized relationships, such as parent, child, or spouse, position people in generations relative to the selected family member. Relationships that cannot be positioned appear under Relationships to review. Adding someone to a tree does not create a Connected Lives™ connection.",
+        answer: "Cards show the recorded relationship and, when it is relative to someone other than the tree owner, that person's name. Recognized relationships, such as parent, child, or spouse, position people in generations relative to the selected family member. Relationships that cannot be positioned appear under Relationships to review. Adding someone to a tree does not create a Connected Lives™ connection.",
       },
       {
         question: "How do I explore a large family tree?",
