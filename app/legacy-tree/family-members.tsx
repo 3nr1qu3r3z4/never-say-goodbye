@@ -1,17 +1,18 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Fragment } from "react";
 import { createLegacyTree } from "@/app/actions/family-tree";
 import { getCurrentUser } from "@/lib/auth";
 import { getGuestLanguage } from "@/lib/request-language";
 import type { Language } from "@/lib/language";
-import { legacyTreeSectionTitle, legacyTreeTemplate, legacyTreeText } from "@/lib/locales/legacy-tree";
+import { legacyTreeTemplate, legacyTreeText } from "@/lib/locales/legacy-tree";
 import { getSql } from "@/lib/db";
-import { groupTreeGeneration, orderTreePeople, positionRelationship, treeReferenceKey } from "@/lib/tree-positioning";
+import { orderTreePeople, positionRelationship, treeReferenceKey } from "@/lib/tree-positioning";
+import { ownerRelationshipLabel } from "@/lib/legacy-tree-label";
 import FamilyMemberForm from "./family-member-form";
 import FamilyDateLink from "./family-date-link";
 import PrintTreeButton from "./print-tree-button";
 import TreeMilestonesPanel from "./tree-milestones-panel";
+import InteractiveFamilyTree, { type TreeDisplayPerson, type TreeDisplayRelationship } from "./interactive-family-tree";
 
 type FamilyTree = { id: string; name: string; ownerId: string; ownerName: string };
 type FamilyLine = { linePartnerType: string | null; linePartnerId: string | null };
@@ -22,6 +23,8 @@ type TreeMember = FamilyLine & {
   relationship: string;
   role: string;
   allowAdmin: boolean;
+  profilePhoto: string | null;
+  profileAvailable: boolean;
 };
 type FutureMomentMaker = FamilyLine & {
   id: string;
@@ -39,6 +42,7 @@ type FamilyPlaceholder = FamilyLine & {
   deathYear: number | null;
   notes: string | null;
   isHonored: boolean;
+  honoredId: string | null;
   birthDate: string | null;
   passingDate: string | null;
   shortStory: string | null;
@@ -51,6 +55,15 @@ type LinkedMoment = {
   story: string | null;
   writtenMessage: string | null;
   restricted: boolean;
+};
+type TreeRelationshipRow = {
+  treeId: string;
+  id: string | null;
+  fromKind: string;
+  fromId: string;
+  toKind: string;
+  toId: string;
+  kind: "parent" | "partner" | "sibling";
 };
 
 const cardClassName =
@@ -157,7 +170,7 @@ export default async function FamilyMembers() {
 async function FamilyMembersForUser({ userId, language }: { userId: string; language: Language }) {
   const text = (value: string) => legacyTreeText(language, value);
   const sql = getSql();
-  const [trees, members, futureMakers, placeholders, linkedMoments] =
+  const [trees, members, futureMakers, placeholders, linkedMoments, relationships] =
     await sql.transaction([
       sql`
         SELECT lt.id, lt.name, lt.owner_user_id AS "ownerId", owner.display_name AS "ownerName"
@@ -170,7 +183,10 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
       sql`
         SELECT u.id, ltm.tree_id AS "treeId", u.display_name AS "displayName",
                ltm.relationship AS relationship, ltm.role, ltm.allow_milestone_admin AS "allowAdmin",
-               ltm.line_partner_type AS "linePartnerType", ltm.line_partner_id AS "linePartnerId"
+               ltm.line_partner_type AS "linePartnerType", ltm.line_partner_id AS "linePartnerId",
+               CASE WHEN u.id = ${userId} OR (u.public_profile_photo AND u.discoverability IN ('searchable', 'public'))
+                 THEN NULLIF(u.profile_photo_data, '') ELSE NULL END AS "profilePhoto",
+               (u.id = ${userId} OR u.discoverability IN ('searchable', 'public')) AS "profileAvailable"
         FROM legacy_tree_members AS ltm
         JOIN legacy_trees AS lt ON lt.id = ltm.tree_id
         JOIN users AS u ON u.id = ltm.user_id
@@ -194,7 +210,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
         SELECT fp.id, fp.legacy_tree_id AS "treeId", fp.name, fp.relationship,
                fp.line_partner_type AS "linePartnerType", fp.line_partner_id AS "linePartnerId",
                fp.birth_year AS "birthYear", fp.death_year AS "deathYear",
-               fp.notes, (honored.family_placeholder_id IS NOT NULL) AS "isHonored",
+               fp.notes, (honored.family_placeholder_id IS NOT NULL) AS "isHonored", honored.id AS "honoredId",
                fp.birth_date::text AS "birthDate", honored.passing_date::text AS "passingDate",
                honored.short_story AS "shortStory", honored.profile_photo_data AS "profilePhoto"
         FROM family_placeholders AS fp
@@ -219,6 +235,16 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
           AND family_placeholder_id IS NOT NULL
         ORDER BY created_at DESC
       `,
+      sql`
+        SELECT tree_id AS "treeId", id, from_kind AS "fromKind", from_id AS "fromId",
+               to_kind AS "toKind", to_id AS "toId", kind
+        FROM legacy_tree_relationships
+        WHERE tree_id IN (SELECT tree_id FROM legacy_tree_members WHERE user_id = ${userId})
+        UNION ALL
+        SELECT tree_id, NULL, from_kind, from_id, to_kind, to_id, kind
+        FROM legacy_tree_implicit_relationships
+        WHERE tree_id IN (SELECT tree_id FROM legacy_tree_members WHERE user_id = ${userId})
+      `,
     ]);
 
   const treeRows = trees as FamilyTree[];
@@ -228,23 +254,38 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
   const futureRows = futureMakers as FutureMomentMaker[];
   const placeholderRows = placeholders as FamilyPlaceholder[];
   const momentRows = linkedMoments as LinkedMoment[];
-  const treeOptions = treeRows.map((tree) => ({
-    ...tree,
-    people: [
-      ...memberRows.filter((member) => member.treeId === tree.id && member.id !== tree.ownerId).map((member) => ({
-        type: "member", id: member.id, name: member.displayName,
-        isPartner: !member.linePartnerType && Boolean(positionRelationship(member.relationship)?.partner),
-      })),
-      ...futureRows.filter((member) => member.treeId === tree.id).map((member) => ({
-        type: "future", id: member.id, name: member.name,
-        isPartner: !member.linePartnerType && Boolean(positionRelationship(member.relationship)?.partner),
-      })),
-      ...placeholderRows.filter((member) => member.treeId === tree.id).map((member) => ({
-        type: "placeholder", id: member.id, name: member.name,
-        isPartner: !member.linePartnerType && Boolean(positionRelationship(member.relationship)?.partner),
-      })),
-    ],
-  }));
+  const relationshipRows = (relationships ?? []) as TreeRelationshipRow[];
+  const treeOptions = treeRows.map((tree) => {
+    const visiblePeople = new Set([
+      `member:${tree.ownerId}`,
+      ...memberRows.filter((person) => person.treeId === tree.id).map((person) => `member:${person.id}`),
+      ...futureRows.filter((person) => person.treeId === tree.id).map((person) => `future:${person.id}`),
+      ...placeholderRows.filter((person) => person.treeId === tree.id).map((person) => `placeholder:${person.id}`),
+    ]);
+    const edges = relationshipRows.filter((edge) => edge.treeId === tree.id &&
+      visiblePeople.has(`${edge.fromKind}:${edge.fromId}`) && visiblePeople.has(`${edge.toKind}:${edge.toId}`)).map((edge) => ({
+      from: `${edge.fromKind}:${edge.fromId}`, to: `${edge.toKind}:${edge.toId}`, kind: edge.kind,
+    }));
+    const option = (type: "member" | "future" | "placeholder", id: string, name: string, relationship: string, line: FamilyLine) => ({
+      type, id, name,
+      isPartner: !line.linePartnerType && Boolean(positionRelationship(relationship)?.partner),
+      identityHint: ownerRelationshipLabel({
+        id: `${type}:${id}`, legacyRelationship: relationship,
+        legacyReference: line.linePartnerType && line.linePartnerId ? `${line.linePartnerType}:${line.linePartnerId}` : null,
+      }, `member:${tree.ownerId}`, edges, language),
+    });
+    return {
+      ...tree,
+      people: [
+      ...memberRows.filter((member) => member.treeId === tree.id && member.id !== tree.ownerId).map((member) =>
+        option("member", member.id, member.displayName, member.relationship, member)),
+      ...futureRows.filter((member) => member.treeId === tree.id).map((member) =>
+        option("future", member.id, member.name, member.relationship, member)),
+      ...placeholderRows.filter((member) => member.treeId === tree.id).map((member) =>
+        option("placeholder", member.id, member.name, member.relationship, member)),
+      ],
+    };
+  });
   const momentsByPlaceholder = new Map<string, LinkedMoment[]>();
   for (const moment of momentRows) {
     const linked = momentsByPlaceholder.get(moment.familyPlaceholderId) ?? [];
@@ -280,7 +321,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
           const isAdmin = ownMembership?.role === "owner" || ownMembership?.role === "admin";
           const owner = treeMembers.find((member) => member.id === tree.ownerId) ?? {
             id: tree.ownerId, treeId: tree.id, displayName: tree.ownerName,
-            relationship: "", role: "owner", allowAdmin: false, linePartnerType: null, linePartnerId: null,
+            relationship: "", role: "owner", allowAdmin: false, profilePhoto: null, profileAvailable: tree.ownerId === userId, linePartnerType: null, linePartnerId: null,
           };
           const layout = orderTreePeople([
             ...[owner, ...treeMembers.filter((member) => member.id !== tree.ownerId)].map((member) => ({
@@ -296,19 +337,6 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
               relationship: member.relationship, isOwner: false,
             })),
           ]);
-          const household = layout.generations.find((group) => group.generation === 0)?.members.filter((person) => person.isOwner || !treeReferenceKey(person)) ?? [];
-          const ownerIndex = household.findIndex((person) => person.isOwner);
-          const partners = household.filter((person) => !person.isOwner && positionRelationship(person.relationship)?.partner);
-          const hasHouseholdConnector = partners.length === 1 && ownerIndex >= 0 &&
-            household[ownerIndex + 1] === partners[0];
-          const hasChildren = layout.generations.some((group) => group.generation === -1 && group.members.some((person) => !treeReferenceKey(person)));
-          const leftCount = hasHouseholdConnector ? ownerIndex : 0;
-          const rightCount = hasHouseholdConnector ? household.length - ownerIndex - 2 : 0;
-          const namesByPerson = new Map<string, string>([
-            ...treeMembers.map((member) => [`member:${member.id}`, member.displayName] as const),
-            ...treeFutureMakers.map((member) => [`future:${member.id}`, member.name] as const),
-            ...treePlaceholders.map((member) => [`placeholder:${member.id}`, member.name] as const),
-          ]);
           const people = [
             ...treeMembers.map((member) => ({
               id: member.id, type: "user" as const, name: member.displayName,
@@ -321,6 +349,31 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
               id: member.id, type: "future" as const, name: member.name, canEdit: isAdmin,
             })),
           ];
+          const visiblePeople = new Set([
+            ...treeMembers.map((person) => `member:${person.id}`), `member:${tree.ownerId}`,
+            ...treeFutureMakers.map((person) => `future:${person.id}`),
+            ...treePlaceholders.map((person) => `placeholder:${person.id}`),
+          ]);
+          const treeRelationships: TreeDisplayRelationship[] = relationshipRows.filter((edge) =>
+            edge.treeId === tree.id && visiblePeople.has(`${edge.fromKind}:${edge.fromId}`) && visiblePeople.has(`${edge.toKind}:${edge.toId}`)
+          ).map((edge) => ({
+            id: edge.id, from: `${edge.fromKind}:${edge.fromId}`, to: `${edge.toKind}:${edge.toId}`, kind: edge.kind,
+          }));
+          const displayPeople: TreeDisplayPerson[] = [
+            ...layout.generations.flatMap((generation) => generation.members),
+            ...layout.unpositioned,
+          ].map((person) => ({
+            id: `${person.kind}:${person.data.id}`,
+            name: person.name,
+            photo: person.kind === "member" || person.kind === "placeholder" ? person.data.profilePhoto ?? null : null,
+            profileHref: person.kind === "member"
+              ? person.data.id === userId ? "/my-profile" : person.data.profileAvailable ? `/moment-maker/${encodeURIComponent(person.data.id)}` : null
+              : person.kind === "placeholder" && person.data.honoredId ? `/honored-lives/${encodeURIComponent(person.data.honoredId)}` : null,
+            badge: person.kind === "placeholder" ? (person.data.isHonored ? "honored" : "placeholder") : null,
+            legacyRelationship: person.relationship ?? "",
+            legacyReference: treeReferenceKey(person),
+            detail: renderPerson(person),
+          }));
           return (
             <section key={tree.id} id={`legacy-tree-item-${tree.id}`} aria-label={tree.name} className="scroll-mt-6">
               <nav aria-label={legacyTreeTemplate(language, "{name} actions", { name: tree.name })} className="flex w-fit max-w-full flex-col gap-3">
@@ -332,110 +385,28 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
                 <h2 className="mt-2 break-words font-serif text-2xl text-white sm:text-3xl">{tree.name}</h2>
               </div>
               <div aria-hidden="true" className="mx-auto h-8 w-px bg-[color:var(--nsg-accent)]/50" />
-              <div className="rounded-3xl border border-[color:var(--nsg-accent)]/25 bg-slate-950/20 p-4 sm:p-6">
-                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={text("Family generations")}>
-                  <div className="w-max min-w-full">
-                    {layout.generations.map(({ generation, members }, index) => {
-                      const { ownerGroup, relativeGroups } = groupTreeGeneration(generation, members);
-                      const renderRelativeGroups = () => relativeGroups.size > 0 && (
-                        <div className="mx-auto mt-4 flex w-max items-start gap-6">
-                          {Array.from(relativeGroups.entries()).sort(([a, first], [b, second]) =>
-                            Number(Boolean(first.reference)) - Number(Boolean(second.reference)) || a.localeCompare(b)
-                          ).map(([key, group]) => (
-                            <div key={key}>
-                              <h3 className="text-center text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">
-                                {legacyTreeSectionTitle(language, `${group.reference ? namesByPerson.get(group.reference) ?? text("Family member") : tree.ownerName}'s ${group.label}`)}
-                              </h3>
-                              <ul className="mt-3 flex w-max gap-3">
-                                {group.people.map((person) => renderPerson(person, false))}
-                              </ul>
-                            </div>
-                          ))}
-                        </div>
-                      );
-                      const renderOwnerGroup = () => ownerGroup.length > 0 && (
-                          <>
-                            <h3 className={`${generation === -1 && hasHouseholdConnector ? "" : "mt-4 "}text-center text-xs font-semibold uppercase tracking-[0.12em] text-slate-400`}>
-                              {text(generation === 0 ? "Your household" : generation === -1 ? "Children" : "Grandchildren")}
-                            </h3>
-                            {generation === -1 && hasHouseholdConnector && <div aria-hidden="true" className="mx-auto h-3 w-px bg-[color:var(--nsg-accent)]/40" />}
-                            <ul className={`mx-auto ${generation === -1 && hasHouseholdConnector ? "" : "mt-3 "}flex w-max gap-3`}>
-                              {generation === 0 && hasHouseholdConnector && Array.from({ length: Math.max(0, rightCount - leftCount) }, (_, i) => (
-                                <li key={`left-spacer-${i}`} aria-hidden="true" className="w-40 shrink-0 sm:w-56" />
-                              ))}
-                              {ownerGroup.map((person, memberIndex) => (
-                                <Fragment key={`${person.kind}-${person.data.id}`}>
-                                  {generation === 0 && hasHouseholdConnector && memberIndex === ownerIndex + 1 && (
-                                    <li data-tree-connector="household" aria-hidden="true" className="relative w-0 shrink-0">
-                                      <span className="absolute -left-3 -right-3 top-1/2 h-px bg-[color:var(--nsg-accent)]/40" />
-                                      {hasChildren && <span data-tree-connector="children" className="absolute bottom-0 left-0 top-1/2 w-px bg-[color:var(--nsg-accent)]/40" />}
-                                    </li>
-                                  )}
-                                  {renderPerson(person, false)}
-                                </Fragment>
-                              ))}
-                              {generation === 0 && hasHouseholdConnector && Array.from({ length: Math.max(0, leftCount - rightCount) }, (_, i) => (
-                                <li key={`right-spacer-${i}`} aria-hidden="true" className="w-40 shrink-0 sm:w-56" />
-                              ))}
-                            </ul>
-                          </>
-                      );
-                      return (
-                        <div key={generation}>
-                          {index > 0 && <div aria-hidden="true" className="mx-auto h-6 w-px bg-[color:var(--nsg-accent)]/40" />}
-                          {generation === 0 && relativeGroups.size > 0 ? (
-                            <div className="grid w-max min-w-full grid-cols-[1fr_auto_1fr] items-end">
-                              <div>{renderRelativeGroups()}</div>
-                              <div>{renderOwnerGroup()}</div>
-                              <div aria-hidden="true" />
-                            </div>
-                          ) : (
-                            <>
-                              {renderOwnerGroup()}
-                              {renderRelativeGroups()}
-                            </>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-                {layout.unpositioned.length > 0 && (
-                  <div className="mt-8">
-                    <h3 className="text-center text-sm font-semibold text-slate-300">{text("Relationships to review")}</h3>
-                    <p className="mt-2 text-center text-sm text-slate-400">{text("These labels could not be positioned confidently. Everyone remains visible here.")}</p>
-                    <ul className="mt-3 flex flex-wrap justify-center gap-3">
-                      {layout.unpositioned.map((person) => renderPerson(person, true))}
-                    </ul>
-                  </div>
-                )}
-                {treeMembers.every((member) => member.id === userId) && !treeFutureMakers.length && !treePlaceholders.length && (
-                  <p className="mt-4 text-sm text-slate-400">{text("Add family members to begin building this tree.")}</p>
-                )}
-              </div>
+              <InteractiveFamilyTree treeId={tree.id} owner={`member:${tree.ownerId}`} people={displayPeople} relationships={treeRelationships} canEdit={isAdmin} language={language} />
+              {treeMembers.every((member) => member.id === userId) && !treeFutureMakers.length && !treePlaceholders.length && (
+                <p className="mt-4 text-sm text-slate-400">{text("Add family members to begin building this tree.")}</p>
+              )}
               <TreeMilestonesPanel treeId={tree.id} userId={userId} people={people} isAdmin={isAdmin} allowAdmin={ownMembership?.allowAdmin ?? false} language={language} />
             </section>
           );
 
-          function renderPerson(person: (typeof layout.generations)[number]["members"][number], needsReview: boolean) {
-            const autoNotice = !person.isOwner && !needsReview && (
-              <p className="mt-1 text-xs text-slate-400">{text("Auto Placed")}</p>
-            );
-            const reviewNotice = !person.isOwner && needsReview && (
-              <p className="mt-3 text-xs leading-5 text-slate-400">
-                {text("Relationship needs review.")}
-              </p>
-            );
+          function renderPerson(person: (typeof layout.generations)[number]["members"][number]) {
+            const label = ownerRelationshipLabel({
+              id: `${person.kind}:${person.data.id}`,
+              legacyRelationship: person.relationship ?? "",
+              legacyReference: treeReferenceKey(person),
+            }, `member:${tree.ownerId}`, treeRelationships, language);
             if (person.kind === "member") {
               const member = person.data;
               return (
                     <li key={`member-${member.treeId}-${member.id}`} className={`${cardClassName} w-40 shrink-0 sm:w-56`}>
                       <p className="font-serif text-lg text-white">{member.displayName}</p>
                       <p className="mt-1 text-sm text-slate-400">
-                        {person.isOwner ? (member.id === userId ? text("Tree owner · You") : text("Tree owner")) : member.id === userId ? `${text("You")} · ${text(member.relationship || "Family Member")}` : text(member.relationship || "Family Member")}
+                        {person.isOwner && member.id === userId ? text("Tree owner · You") : member.id === userId ? `${text("You")} · ${label}` : label}
                       </p>
-                      {autoNotice}
-                      {reviewNotice}
                       {(member.id === userId || (isAdmin && member.allowAdmin)) && <FamilyDateLink treeId={tree.id} type="user" id={member.id} name={member.displayName} language={language} />}
                     </li>
               );
@@ -445,12 +416,10 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
               return (
                     <li key={`future-${member.id}`} className={`${cardClassName} w-40 shrink-0 sm:w-56`}>
                       <p className="font-serif text-lg text-white">{member.name}</p>
-                      <p className="mt-1 text-sm text-slate-400">{text(member.relationship)}</p>
-                      {autoNotice}
+                      <p className="mt-1 text-sm text-slate-400">{label}</p>
                       <p className="mt-2 text-xs text-[color:var(--nsg-accent-light)]">
                         {text(member.status === "claimed" ? "Claimed" : "Awaiting Claim")}
                       </p>
-                      {reviewNotice}
                       {isAdmin && <FamilyDateLink treeId={tree.id} type="future" id={member.id} name={member.name} language={language} />}
                     </li>
               );
@@ -466,11 +435,10 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
                       )}
                       <p className="mt-3 font-serif text-lg text-white">{member.name}</p>
                       <p className="mt-1 text-sm text-slate-300">
-                        {text(member.relationship)}
+                        {label}
                         {member.birthYear || member.deathYear
                           ? ` · ${member.birthYear ?? "?"}–${member.deathYear ?? "?"}` : ""}
                       </p>
-                      {autoNotice}
                       {member.isHonored && (member.birthDate || member.passingDate) && (
                         <p className="mt-2 text-sm text-slate-400">
                           {member.birthDate && `${text("Born:")} ${readableDate(member.birthDate, language)}`}
@@ -502,7 +470,6 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
                       <Link href="/create-moment" className="mt-2 inline-block text-xs font-medium text-[color:var(--nsg-accent-light)] underline decoration-[color:var(--nsg-accent)]/40 underline-offset-4 hover:text-white">
                         {text("Create a moment")}
                       </Link>
-                      {reviewNotice}
                       {isAdmin && <FamilyDateLink treeId={tree.id} type="placeholder" id={member.id} name={member.name} language={language} />}
                     </li>
             );

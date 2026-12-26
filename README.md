@@ -12,6 +12,14 @@ questions. Video delivery guidance is shown only when the existing Cannot Open
 Until entitlement is enabled. A future AI integration requires a separate
 provider, privacy, and cost decision.
 
+## My Legacy Tree relationships
+
+Apply migrations through [`078_legacy_tree_relationships.sql`](db/migrations/078_legacy_tree_relationships.sql)
+before deploying the tree upgrade: the application reads its relationship table
+and view. Verify the database target and a backup first. Existing family records
+and their recorded relationships remain in place; additional connections are
+stored separately.
+
 ## Removing a Connected Life
 
 Apply `055_remove_connected_life.sql` before deploying this feature. Either

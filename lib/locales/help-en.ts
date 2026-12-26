@@ -76,6 +76,14 @@ export const englishGuides = [
         answer: "Recognized relationships, such as parent, child, or spouse, position people in generations relative to the selected family member. Relationships that cannot be positioned appear under Relationships to review. Adding someone to a tree does not create a Connected Lives™ connection.",
       },
       {
+        question: "How do I explore a large family tree?",
+        answer: "Choose Generation View to limit the generations shown. Select a person and choose Focus Tree Here to explore their family, then Return to My Tree to return. You can collapse or expand a branch without deleting anyone, use the family-side controls, and zoom or scroll to explore.",
+      },
+      {
+        question: "Can a person have more than one family connection?",
+        answer: "Yes. A tree owner or administrator can select a person and add another recorded connection. Existing relationships remain in place. Choose the specific family member by their record, even when names are the same.",
+      },
+      {
         question: "Are Family Placeholders available?",
         answer: "Yes. You can add a Family Placeholder™ with a name and relationship, plus optional years and notes. Placeholders are not accounts: they cannot sign in or receive notifications. Additional placeholder capabilities may come later.",
       },
