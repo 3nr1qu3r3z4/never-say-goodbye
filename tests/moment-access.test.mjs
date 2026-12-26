@@ -25,6 +25,7 @@ function loadModule(relativePath, dependencies, globals = {}) {
     process, Request, Response, console,
     require: (name) => {
       if (name === "@/lib/locales/shared-moments") return loadModule("lib/locales/shared-moments.ts", {});
+      if (name === "@/lib/locales/contributor-mute") return loadModule("lib/locales/contributor-mute.ts", {});
       if (name === "@/lib/locales/moment-edit") return loadModule("lib/locales/moment-edit.ts", {});
       if (name === "@/lib/locales/moment-detail") return loadModule("lib/locales/moment-detail.ts", {});
       if (name === "@/lib/locales/future-record") return loadModule("lib/locales/future-record.ts", {});
@@ -372,6 +373,8 @@ test("video previews load the authorized first frame near the viewport", () => {
   assert.equal(loaded.props.src, "/api/moments/video%2Fid/video#t=0.001");
   assert.equal(loaded.props.preload, "metadata");
   assert.equal(loaded.props.muted, true);
+  assert.equal(loaded.props["aria-hidden"], "true");
+  assert.equal(loaded.props.tabIndex, -1);
   cleanup();
 });
 

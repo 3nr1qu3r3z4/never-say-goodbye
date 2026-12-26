@@ -780,6 +780,10 @@ test("global Family Feed appears on signed-in routes but not public or example p
     pathname = path;
     assert.equal(globalFeed({ language: "en" }), null, path);
   }
+  pathname = `/family-calendar${"/".repeat(20000)}`;
+  assert.match(renderToStaticMarkup(globalFeed({ language: "en" })), /data-owned="true"/);
+  pathname = `/${"/".repeat(20000)}not-public`;
+  assert.match(renderToStaticMarkup(globalFeed({ language: "en" })), /Family Feed™/);
 });
 
 test("shared layout mounts Family Feed only for authenticated users", async () => {
@@ -793,10 +797,12 @@ test("shared layout mounts Family Feed only for authenticated users", async () =
     "./account-activity-tracker": { default: () => null },
     "./account-time-zone": { default: () => null },
     "./current-theme": { default: () => null },
+    "./sr-moment-tech": { default: () => null },
     "./language-navigation": { default: () => null },
     "./error-language": { ErrorLanguageProvider: ({ children }) => children },
     "./global-family-feed": { default: () => React.createElement("button", null, "Family Feed™") },
     "@/lib/auth": { getCurrentUser: async () => user },
+    "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
     "@/lib/request-language": { getRequestLanguage: async () => "en" },
     "@/lib/translations": { getTranslations: () => ({ homepage: { connection: "Connection Beyond Goodbye", legacy: "Where Moments Become Legacy" }, navigation: { footerNavigation: "Footer navigation", pricing: "Pricing", help: "Help", language: "Language" } }) },
     "./globals.css": {},
