@@ -66,13 +66,13 @@ async function HomepageContent() {
 
         <h1>
           <Image
-            src="/logo.png"
+            src="/images/nsg-wordmark-ivory.png"
             alt="Never Say Goodbye"
-            width={271}
-            height={276}
+            width={302}
+            height={156}
             preload
             unoptimized
-            className="h-auto w-[15.25rem] sm:w-[19rem]"
+            className="h-auto w-[17rem] sm:w-[21.25rem]"
           />
         </h1>
         <div className="mt-2 font-serif font-normal text-slate-200">
