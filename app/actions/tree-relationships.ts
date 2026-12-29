@@ -455,6 +455,78 @@ export async function deleteTreePlaceholder(
   };
 }
 
+export async function deleteTreeHonoredLife(
+  _previous: TreeRelationshipState,
+  formData: FormData,
+): Promise<TreeRelationshipState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in to manage family-tree members." };
+
+  const treeId = formData.get("treeId");
+  const selected = person(formData.get("person"));
+  if (typeof treeId !== "string" || !treeId || treeId.length > 200 ||
+      !selected || selected.kind !== "placeholder" || selected.id.length > 200) {
+    return { error: "Choose a valid Honored Life to delete." };
+  }
+
+  const sql = getSql();
+  let result: { authorized: boolean; blocked: boolean; deletedId: string | null };
+  try {
+    [result] = await sql`
+      WITH authorized AS MATERIALIZED (
+        SELECT life.id
+        FROM legacy_trees tree
+        JOIN legacy_tree_members actor ON actor.tree_id = tree.id
+          AND actor.user_id = ${user.id} AND actor.role = 'owner'
+        JOIN family_placeholders target ON target.legacy_tree_id = tree.id
+          AND target.id = ${selected.id}
+        JOIN honored_lives life ON life.family_placeholder_id = target.id
+          AND life.contributor_user_id = ${user.id}
+        WHERE tree.id = ${treeId} AND tree.owner_user_id = ${user.id}
+        FOR UPDATE OF tree, actor, target, life
+      ), safety AS MATERIALIZED (
+        SELECT
+          to_regclass('honored_life_grants') IS NOT NULL OR
+          EXISTS (SELECT 1 FROM pg_catalog.pg_constraint
+            WHERE contype = 'f' AND confrelid = 'honored_lives'::regclass) OR
+          EXISTS (SELECT 1 FROM pg_catalog.pg_trigger
+            WHERE tgrelid = 'honored_lives'::regclass AND NOT tgisinternal
+              AND (tgtype & 8) <> 0) OR
+          EXISTS (
+            SELECT 1 FROM pg_catalog.pg_attribute a
+            JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = ANY (current_schemas(FALSE))
+              AND c.relkind IN ('r', 'p') AND NOT a.attisdropped
+              AND a.attname IN ('honored_life_id', 'honored_lives_id')
+          ) AS blocked
+      ), deleted AS (
+        DELETE FROM honored_lives life USING authorized, safety
+        WHERE life.id = authorized.id AND NOT safety.blocked
+        RETURNING life.id
+      )
+      SELECT EXISTS (SELECT 1 FROM authorized) AS authorized,
+             (SELECT blocked FROM safety) AS blocked,
+             (SELECT id FROM deleted) AS "deletedId"
+    ` as { authorized: boolean; blocked: boolean; deletedId: string | null }[];
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "23503") {
+      return { error: "This Honored Life cannot be deleted because dependent content cannot be safely preserved." };
+    }
+    throw error;
+  }
+  if (!result?.authorized) {
+    return { error: "This Honored Life is unavailable or you are not the tree owner who created it." };
+  }
+  if (result.blocked || !result.deletedId) {
+    return { error: "This Honored Life cannot be deleted because dependent content cannot be safely preserved." };
+  }
+  for (const path of ["/legacy-tree", "/honored-lives", `/honored-lives/${encodeURIComponent(result.deletedId)}`, "/family-calendar", "/moments", "/moments-for-us", "/dashboard", "/create-moment", "/cannot-open-until"]) {
+    revalidatePath(path);
+  }
+  return { success: "Honored Life deleted. The Family Placeholder and linked content remain saved." };
+}
+
 export async function updateLegacyTreeConnection(
   _previous: TreeRelationshipState,
   formData: FormData,

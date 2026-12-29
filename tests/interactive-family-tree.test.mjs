@@ -56,7 +56,7 @@ function tree(language = "en", isTreeOwner = true) {
     "react/jsx-runtime": jsxRuntime,
     react: ReactHooks,
     "next/image": { default: (props) => React.createElement("img", props) },
-    "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, removeTreeMemberFromTree: () => {}, removeFamilyPlaceholderFromTree: () => {}, deleteTreePlaceholder: () => {}, updateLegacyTreeConnection: () => {} },
+    "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, removeTreeMemberFromTree: () => {}, removeFamilyPlaceholderFromTree: () => {}, deleteTreePlaceholder: () => {}, deleteTreeHonoredLife: () => {}, updateLegacyTreeConnection: () => {} },
     "@/lib/legacy-tree-label": labels,
     "@/lib/legacy-tree-layout": layout,
     "@/lib/legacy-tree-navigation": navigation,
@@ -269,6 +269,23 @@ test("tree owners can detach placeholders and permanently delete only their own 
   admin.card("Created Placeholder").props.onClick();
   html = renderToStaticMarkup(admin.render());
   assert.doesNotMatch(html, /Remove from Legacy Tree|Permanently delete Family Placeholder/);
+});
+
+test("tree owners can delete their own Honored Life without deleting another person's placeholder", () => {
+  const t = tree();
+  const person = t.props.people.find((item) => item.id === "placeholder:second");
+  person.badge = "honored";
+  person.canPermanentlyDeleteHonoredLife = true;
+  t.card("Same Name", 1).props.onClick();
+  const html = renderToStaticMarkup(t.render());
+  assert.match(html, /Permanently delete Honored Life/);
+  assert.match(html, /The Family Placeholder, its tree connections, and other people/);
+  assert.doesNotMatch(html, /Permanently delete Family Placeholder/);
+
+  const other = tree();
+  other.props.people.find((item) => item.id === "placeholder:second").badge = "honored";
+  other.card("Same Name", 1).props.onClick();
+  assert.doesNotMatch(renderToStaticMarkup(other.render()), /Permanently delete Honored Life/);
 });
 
 test("tree member removal is authorized and preserves the account and Connected Lives", async () => {

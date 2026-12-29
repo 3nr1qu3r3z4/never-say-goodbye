@@ -34,6 +34,14 @@ Deleting a shared tree is blocked until its ownership transfer is accepted.
 Where migration 086 is part of the target history, apply it before 089; do not
 apply 086 afterwards without reconciling its account-deletion wrapper.
 
+Apply `090_detachable_family_placeholders.sql` before deploying the removal
+choices, after verifying the target database, migration history, and backup.
+On the tree, the owner can remove a person without deleting an independent
+account. A placeholder's creator can permanently delete that placeholder
+only while they own the tree; an attached Honored Life is preserved. The tree
+owner can separately delete an Honored Life they contributed, without
+deleting its placeholder or other members' content.
+
 ## Removing a Connected Life
 
 Apply `055_remove_connected_life.sql` before deploying this feature. Either

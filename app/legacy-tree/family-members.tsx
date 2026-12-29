@@ -40,6 +40,7 @@ type FamilyPlaceholder = FamilyLine & {
   id: string;
   treeId: string;
   canDeleteAsCreator: boolean;
+  canDeleteHonoredLife: boolean;
   name: string;
   relationship: string;
   birthYear: number | null;
@@ -217,6 +218,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
       sql`
         SELECT fp.id, fp.legacy_tree_id AS "treeId",
                COALESCE(fp.created_by_user_id = ${userId}, FALSE) AS "canDeleteAsCreator",
+               COALESCE(honored.contributor_user_id = ${userId}, FALSE) AS "canDeleteHonoredLife",
                CASE WHEN NOT fp.anonymized_tree_member THEN fp.name END AS name,
                fp.anonymized_tree_member AS "anonymizedTreeMember", fp.relationship,
                fp.line_partner_type AS "linePartnerType", fp.line_partner_id AS "linePartnerId", fp.line_reference_unavailable AS "lineReferenceUnavailable",
@@ -425,6 +427,8 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
             anonymized: person.kind === "placeholder" && person.data.anonymizedTreeMember,
             canPermanentlyDeletePlaceholder: person.kind === "placeholder" &&
               tree.ownerId === userId && person.data.canDeleteAsCreator,
+            canPermanentlyDeleteHonoredLife: person.kind === "placeholder" &&
+              tree.ownerId === userId && person.data.canDeleteHonoredLife,
             detail: renderPerson(person),
           }));
           return (

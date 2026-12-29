@@ -8,6 +8,7 @@ import {
   removeTreeMemberFromTree,
   removeFamilyPlaceholderFromTree,
   deleteTreePlaceholder,
+  deleteTreeHonoredLife,
   updateLegacyTreeConnection,
   type TreeRelationshipState,
 } from "@/app/actions/tree-relationships";
@@ -30,6 +31,7 @@ export type TreeDisplayPerson = {
   legacyReferenceUnavailable?: boolean;
   anonymized?: boolean;
   canPermanentlyDeletePlaceholder?: boolean;
+  canPermanentlyDeleteHonoredLife?: boolean;
   detail: ReactNode;
 };
 
@@ -61,7 +63,7 @@ const translations = {
     removalPlaceholderTitle: "Choose what to do with this placeholder",
     removalPlaceholderOnlyTitle: "Remove this placeholder from the Legacy Tree?",
     removalMemberIntro: "This action affects only this Legacy Tree, not the person's account.",
-    removalPlaceholderIntro: "Choose whether to detach this placeholder from the tree or permanently delete it.",
+    removalPlaceholderIntro: "Choose whether to remove this person from the tree or permanently delete an item you created.",
     removalPlaceholderOnlyIntro: "You can remove this placeholder from the tree, but only its creator can permanently delete it.",
     removingMember: "Removing…",
     removePlaceholder: "Remove from Legacy Tree",
@@ -70,6 +72,8 @@ const translations = {
     deletePlaceholder: "Permanently delete Family Placeholder",
     deletePlaceholderWarning: "This permanently deletes the placeholder and its tree milestones. Any attached Honored Life is preserved separately, and linked Moments remain in your account but are unlinked. Only the tree owner who created the placeholder can choose this option. Placeholders used as Cannot Open Until recipients cannot be deleted.",
     deletingPlaceholder: "Deleting…",
+    deleteHonoredLife: "Permanently delete Honored Life",
+    deleteHonoredLifeWarning: "This permanently deletes your Honored Life. The Family Placeholder, its tree connections, and other people's content remain.",
     cancel: "Cancel",
   },
   es: {
@@ -97,7 +101,7 @@ const translations = {
     removalPlaceholderTitle: "Elige qué hacer con este marcador",
     removalPlaceholderOnlyTitle: "¿Quitar este marcador del Árbol Familiar?",
     removalMemberIntro: "Esta acción solo afecta a este Árbol Familiar, no a la cuenta de la persona.",
-    removalPlaceholderIntro: "Elige si quieres separar este marcador del árbol o eliminarlo permanentemente.",
+    removalPlaceholderIntro: "Elige si quieres quitar a esta persona del árbol o eliminar permanentemente un elemento que creaste.",
     removalPlaceholderOnlyIntro: "Puedes quitar este marcador del árbol, pero solo su creador puede eliminarlo permanentemente.",
     removingMember: "Quitando…",
     removePlaceholder: "Quitar del Árbol Familiar",
@@ -106,6 +110,8 @@ const translations = {
     deletePlaceholder: "Eliminar permanentemente el Marcador Familiar",
     deletePlaceholderWarning: "Esto elimina permanentemente el marcador y sus hitos del árbol. Cualquier Honored Life asociado se conserva por separado y los Momentos vinculados permanecen en tu cuenta, pero se desvinculan. Solo el propietario del árbol que creó el marcador puede elegir esta opción. No se pueden eliminar marcadores usados como destinatarios de Cannot Open Until.",
     deletingPlaceholder: "Eliminando…",
+    deleteHonoredLife: "Eliminar Honored Life permanentemente",
+    deleteHonoredLifeWarning: "Esto elimina permanentemente tu Honored Life. El Marcador Familiar, sus conexiones del árbol y el contenido de otras personas se conservan.",
     cancel: "Cancelar",
   },
 } as const;
@@ -122,6 +128,10 @@ const actionMessages: Record<string, string> = {
   "Choose a valid family placeholder to delete.": "Elige un marcador familiar válido para eliminar.",
   "This placeholder cannot be deleted. Only the tree owner who created it can delete it, and it cannot be a Cannot Open Until recipient.": "No se puede eliminar este marcador. Solo el propietario del árbol que lo creó puede eliminarlo y no puede ser destinatario de Cannot Open Until.",
   "Family Placeholder deleted. Any attached Honored Life is preserved separately, and linked Moments remain in your account but are unlinked.": "El Marcador Familiar se eliminó. Cualquier Honored Life asociado se conserva por separado y los Momentos vinculados permanecen en tu cuenta, pero se desvinculan.",
+  "Choose a valid Honored Life to delete.": "Elige un Honored Life válido para eliminar.",
+  "This Honored Life is unavailable or you are not the tree owner who created it.": "Este Honored Life no está disponible o no eres el propietario del árbol que lo creó.",
+  "This Honored Life cannot be deleted because dependent content cannot be safely preserved.": "No se puede eliminar este Honored Life porque no se puede conservar de forma segura su contenido dependiente.",
+  "Honored Life deleted. The Family Placeholder and linked content remain saved.": "Se eliminó el Honored Life. El Marcador Familiar y el contenido vinculado se conservan.",
   "Choose two family members and a relationship.": "Elige dos familiares y una relación.",
   "Only a tree owner or admin can manage these relationships.": "Solo el propietario o administrador puede administrar estas relaciones.",
   "This relationship already exists.": "Esta relación ya existe.",
@@ -162,13 +172,14 @@ export default function InteractiveFamilyTree({
   const [zoom, setZoom] = useState(0.8);
   const [showMine, setShowMine] = useState(true);
   const [showPartner, setShowPartner] = useState(true);
-  const [actionScope, setActionScope] = useState<{ person: string; kind: "add" | "remove" | "remove-member" | "remove-placeholder" | "delete-placeholder" | "update" } | null>(null);
+  const [actionScope, setActionScope] = useState<{ person: string; kind: "add" | "remove" | "remove-member" | "remove-placeholder" | "delete-placeholder" | "delete-honored" | "update" } | null>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
   const [addState, addAction, adding] = useActionState<TreeRelationshipState, FormData>(addTreeRelationship, {});
   const [removeState, removeAction, removing] = useActionState<TreeRelationshipState, FormData>(removeTreeRelationship, {});
   const [memberRemovalState, memberRemovalAction, removingMember] = useActionState<TreeRelationshipState, FormData>(removeTreeMemberFromTree, {});
   const [placeholderRemovalState, placeholderRemovalAction, removingPlaceholder] = useActionState<TreeRelationshipState, FormData>(removeFamilyPlaceholderFromTree, {});
   const [placeholderDeletionState, placeholderDeletionAction, deletingPlaceholder] = useActionState<TreeRelationshipState, FormData>(deleteTreePlaceholder, {});
+  const [honoredDeletionState, honoredDeletionAction, deletingHonored] = useActionState<TreeRelationshipState, FormData>(deleteTreeHonoredLife, {});
   const [updateState, updateAction, updating] = useActionState<TreeRelationshipState, FormData>(updateLegacyTreeConnection, {});
   const viewport = useRef<HTMLDivElement>(null);
   const personButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -247,13 +258,13 @@ export default function InteractiveFamilyTree({
   const canRemoveSelectedMember = canEdit && selectedIsIndependentMember;
   const canManageSelectedPlaceholder = isTreeOwner && selectedIsPlaceholder;
   const canOpenRemovalDialog = canRemoveSelectedMember || canManageSelectedPlaceholder;
-  const removalPending = removingMember || removingPlaceholder || deletingPlaceholder;
+  const removalPending = removingMember || removingPlaceholder || deletingPlaceholder || deletingHonored;
   const isRemovalAction = actionScope?.person === selected &&
-    (actionScope.kind === "remove-member" || actionScope.kind === "remove-placeholder" || actionScope.kind === "delete-placeholder");
+    (actionScope.kind === "remove-member" || actionScope.kind === "remove-placeholder" || actionScope.kind === "delete-placeholder" || actionScope.kind === "delete-honored");
   const branchCount = selected ? hiddenBranchCount(ids, edges, focus, selected, legacyLinks) : 0;
   const selectedEdges = selected ? edges.filter((edge) => edge.from === selected || edge.to === selected) : [];
   const currentState = actionScope?.person === selected
-    ? actionScope.kind === "add" ? addState : actionScope.kind === "remove" ? removeState : actionScope.kind === "remove-member" ? memberRemovalState : actionScope.kind === "remove-placeholder" ? placeholderRemovalState : actionScope.kind === "delete-placeholder" ? placeholderDeletionState : updateState
+    ? actionScope.kind === "add" ? addState : actionScope.kind === "remove" ? removeState : actionScope.kind === "remove-member" ? memberRemovalState : actionScope.kind === "remove-placeholder" ? placeholderRemovalState : actionScope.kind === "delete-placeholder" ? placeholderDeletionState : actionScope.kind === "delete-honored" ? honoredDeletionState : updateState
     : {};
   const actionMessage = (message?: string) => message && (language === "es" ? actionMessages[message] ?? message : message);
   const nameFor = (id: string) => byId.get(id)?.name ?? t.family;
@@ -412,12 +423,12 @@ export default function InteractiveFamilyTree({
         >
           <h2 id={removalTitleId} className="font-serif text-2xl text-white">
             {selectedIsPlaceholder
-              ? selectedPerson.canPermanentlyDeletePlaceholder ? t.removalPlaceholderTitle : t.removalPlaceholderOnlyTitle
+              ? selectedPerson.canPermanentlyDeletePlaceholder || selectedPerson.canPermanentlyDeleteHonoredLife ? t.removalPlaceholderTitle : t.removalPlaceholderOnlyTitle
               : t.removalMemberTitle}
           </h2>
           <p id={removalMessageId} className="mt-3 text-sm leading-6 text-slate-300">
             {selectedIsPlaceholder
-              ? selectedPerson.canPermanentlyDeletePlaceholder ? t.removalPlaceholderIntro : t.removalPlaceholderOnlyIntro
+              ? selectedPerson.canPermanentlyDeletePlaceholder || selectedPerson.canPermanentlyDeleteHonoredLife ? t.removalPlaceholderIntro : t.removalPlaceholderOnlyIntro
               : t.removalMemberIntro}
           </p>
           {canRemoveSelectedMember && <form action={memberRemovalAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "remove-member" })} className="mt-5 rounded-xl border border-rose-300/20 p-4">
@@ -440,6 +451,13 @@ export default function InteractiveFamilyTree({
               <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
               <button type="submit" className="mt-3 min-h-11 rounded-full bg-red-800 px-5 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50" disabled={removalPending}>
                 {deletingPlaceholder ? t.deletingPlaceholder : t.deletePlaceholder}
+              </button>
+            </form>}
+            {selectedPerson.canPermanentlyDeleteHonoredLife && <form action={honoredDeletionAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "delete-honored" })} className="rounded-xl border border-red-500/30 p-4">
+              <p className="text-sm leading-6 text-rose-100/80">{t.deleteHonoredLifeWarning}</p>
+              <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
+              <button type="submit" className="mt-3 min-h-11 rounded-full bg-red-800 px-5 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50" disabled={removalPending}>
+                {deletingHonored ? t.deletingPlaceholder : t.deleteHonoredLife}
               </button>
             </form>}
           </div>}

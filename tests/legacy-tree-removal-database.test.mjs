@@ -9,6 +9,107 @@ import ts from "typescript";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
+test("Honored Life deletion checks both owners and preserves all other tree content", {
+  skip: process.env.LEGACY_TREE_TEST_PGLITE ? false : "Set LEGACY_TREE_TEST_PGLITE to an installed PGlite package path.",
+}, async () => {
+  const { PGlite } = createRequire(import.meta.url)(process.env.LEGACY_TREE_TEST_PGLITE);
+  const db = new PGlite();
+  try {
+    await db.exec(fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8"));
+    await db.exec(`
+      INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
+      VALUES ('owner', 'owner@example.test', 'hash', 'Owner', 'Test', 'Owner', 'full-name', 'free', '2026', '2026'),
+             ('other', 'other@example.test', 'hash', 'Other', 'Test', 'Other', 'full-name', 'free', '2026', '2026');
+      INSERT INTO legacy_trees (id, owner_user_id, name, created_at, updated_at)
+      VALUES ('tree', 'owner', 'Family', '2026', '2026'), ('other-tree', 'other', 'Other', '2026', '2026');
+      INSERT INTO legacy_tree_members (tree_id, user_id, role, joined_at)
+      VALUES ('tree', 'owner', 'owner', '2026'), ('tree', 'other', 'admin', '2026'),
+             ('other-tree', 'other', 'owner', '2026');
+      INSERT INTO family_placeholders (id, legacy_tree_id, created_by_user_id, name, relationship, created_at, updated_at)
+      VALUES ('target', 'tree', 'other', 'Target', 'Family Member', '2026', '2026'),
+             ('theirs', 'tree', 'owner', 'Theirs', 'Family Member', '2026', '2026'),
+             ('other-target', 'other-tree', 'other', 'Other', 'Family Member', '2026', '2026'),
+             ('relative', 'tree', 'other', 'Relative', 'Family Member', '2026', '2026');
+      INSERT INTO honored_lives (id, family_placeholder_id, contributor_user_id, name, relationship, short_story)
+      VALUES ('life', 'target', 'owner', 'Target', 'Family Member', 'Owned story'),
+             ('their-life', 'theirs', 'other', 'Theirs', 'Family Member', 'Their story'),
+             ('other-tree-life', 'other-target', 'owner', 'Other', 'Family Member', 'Other tree'),
+             ('independent', NULL, 'owner', 'Independent', 'Family Member', 'Keep me');
+      INSERT INTO moments (id, user_id, kind, title, family_placeholder_id, created_at, updated_at)
+      VALUES ('moment', 'other', 'shared', 'Their moment', 'target', '2026', '2026');
+      INSERT INTO family_tree_milestones (id, tree_id, placeholder_id, kind, title)
+      VALUES ('milestone', 'tree', 'target', 'custom', 'Their date');
+      INSERT INTO legacy_tree_relationships (id, tree_id, from_kind, from_id, kind, to_kind, to_id)
+      VALUES ('edge', 'tree', 'placeholder', 'target', 'sibling', 'placeholder', 'relative');
+    `);
+    let user = null;
+    const invalidated = [];
+    const sql = (strings, ...values) => db.query(
+      strings.reduce((result, part, index) => result + (index ? `$${index}` : "") + part, ""), values,
+    ).then((result) => result.rows);
+    const dependencies = {
+      "node:crypto": { randomUUID: () => "unused" },
+      "next/cache": { revalidatePath: (path) => invalidated.push(path) },
+      "@/lib/auth": { getCurrentUser: async () => user },
+      "@/lib/db": { getSql: () => sql },
+    };
+    const actions = {};
+    const source = fs.readFileSync(path.join(root, "app", "actions", "tree-relationships.ts"), "utf8");
+    vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } }).outputText, {
+      exports: actions, require: (name) => {
+        if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
+        return dependencies[name];
+      },
+    });
+    const form = (person, treeId = "tree") => ({ get: (name) => ({ treeId, person })[name] ?? null });
+    const remove = (person, treeId) => actions.deleteTreeHonoredLife({}, form(person, treeId));
+    const count = async (text) => Number((await db.query(text)).rows[0].n);
+    const unavailable = "This Honored Life is unavailable or you are not the tree owner who created it.";
+    const blocked = "This Honored Life cannot be deleted because dependent content cannot be safely preserved.";
+
+    assert.equal((await remove("placeholder:target")).error, "Sign in to manage family-tree members.");
+    user = { id: "other" };
+    assert.equal((await remove("placeholder:target")).error, unavailable);
+    user = { id: "owner" };
+    assert.equal((await remove("member:target")).error, "Choose a valid Honored Life to delete.");
+    assert.equal((await remove("placeholder:theirs")).error, unavailable);
+    assert.equal((await remove("placeholder:other-target", "other-tree")).error, unavailable);
+    assert.equal((await remove("placeholder:other-target")).error, unavailable);
+    assert.equal((await remove("placeholder:missing")).error, unavailable);
+
+    await db.exec(`
+      CREATE TABLE dependent_content (id TEXT PRIMARY KEY, ref TEXT REFERENCES honored_lives(id) ON DELETE CASCADE);
+      INSERT INTO dependent_content VALUES ('dependent', 'life');
+    `);
+    assert.equal((await remove("placeholder:target")).error, blocked);
+    assert.equal(await count("SELECT count(*) AS n FROM dependent_content WHERE id = 'dependent'"), 1);
+    assert.equal(await count("SELECT count(*) AS n FROM honored_lives WHERE id = 'life'"), 1);
+    await db.exec("DROP TABLE dependent_content; CREATE TABLE unlinked_content (honored_life_id TEXT);");
+    assert.equal((await remove("placeholder:target")).error, blocked);
+    await db.exec(`
+      DROP TABLE unlinked_content;
+      CREATE FUNCTION unexpected_life_delete() RETURNS TRIGGER LANGUAGE plpgsql AS $$ BEGIN RETURN OLD; END $$;
+      CREATE TRIGGER unexpected_life_delete BEFORE DELETE ON honored_lives FOR EACH ROW EXECUTE FUNCTION unexpected_life_delete();
+    `);
+    assert.equal((await remove("placeholder:target")).error, blocked);
+    await db.exec("DROP TRIGGER unexpected_life_delete ON honored_lives; CREATE TABLE honored_life_grants (id TEXT);");
+    assert.equal((await remove("placeholder:target")).error, blocked);
+    await db.exec("DROP TABLE honored_life_grants;");
+
+    assert.equal((await remove("placeholder:target")).success, "Honored Life deleted. The Family Placeholder and linked content remain saved.");
+    assert.equal(await count("SELECT count(*) AS n FROM honored_lives WHERE id = 'life'"), 0);
+    assert.equal(await count("SELECT count(*) AS n FROM honored_lives WHERE id IN ('their-life', 'other-tree-life', 'independent')"), 3);
+    assert.equal(await count("SELECT count(*) AS n FROM family_placeholders WHERE id = 'target' AND created_by_user_id = 'other' AND legacy_tree_id = 'tree'"), 1);
+    assert.equal(await count("SELECT count(*) AS n FROM moments WHERE id = 'moment' AND family_placeholder_id = 'target' AND user_id = 'other'"), 1);
+    assert.equal(await count("SELECT count(*) AS n FROM family_tree_milestones WHERE id = 'milestone' AND placeholder_id = 'target'"), 1);
+    assert.equal(await count("SELECT count(*) AS n FROM legacy_tree_relationships WHERE id = 'edge'"), 1);
+    assert.ok(invalidated.includes("/honored-lives") && invalidated.includes("/legacy-tree") && invalidated.includes("/honored-lives/life"));
+    assert.equal((await remove("placeholder:target")).error, unavailable);
+  } finally {
+    await db.close();
+  }
+});
+
 test("Legacy Tree removal preserves records and enforces ownership in PostgreSQL", {
   skip: process.env.LEGACY_TREE_TEST_PGLITE ? false : "Set LEGACY_TREE_TEST_PGLITE to an installed PGlite package path.",
 }, async () => {
