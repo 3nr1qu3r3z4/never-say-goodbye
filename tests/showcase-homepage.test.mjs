@@ -959,6 +959,9 @@ test("signup starts with Free Legacy and explains paid plans are available after
     assert.match(input, /disabled=""/);
   }
   assert.match(html, /purchase a paid plan after signing in/);
+  assert.match(html, /Legacy Forever/);
+  assert.match(html, /\$299 One-Time/);
+  assert.doesNotMatch(html, /Every account receives Legacy Forever|Legacy Forever access is granted automatically/);
   assert.match(html, /Available after signup/);
   assert.doesNotMatch(html, /Paid plans are coming soon/);
   const stopped = renderToStaticMarkup(React.createElement(Signup, { checkoutEnabled: false, language: "en" }));
@@ -969,6 +972,7 @@ test("signup starts with Free Legacy and explains paid plans are available after
   assert.match(spanish, /Las compras de pago no están disponibles temporalmente/);
   assert.match(spanish, /Tu año de nacimiento permanece privado/);
   assert.match(spanish, /Gratis para siempre/);
+  assert.doesNotMatch(spanish, /Cada cuenta recibe Legacy Forever|Legacy Forever se concede automáticamente/);
 });
 
 test("signup page passes the server checkout setting to the form", async () => {
