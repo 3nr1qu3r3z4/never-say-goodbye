@@ -49,6 +49,8 @@ function loadPage(relativePath, user = null, overrides = {}, globals = {}, allEx
     "@/lib/translations": { getTranslations: () => loadLocale("en").en },
     "@/lib/locales/about": loadLocale("about"),
     "@/lib/locales/auth": loadLocale("auth"),
+    "@/lib/locales/signup-verification": loadLocale("signup-verification"),
+    "@/app/verify-email/verification-form": { PendingVerification: () => null },
     "@/lib/locales/connected-lives-invitation": loadLocale("connected-lives-invitation"),
     "@/lib/locales/signup": loadLocale("signup"),
     "@/lib/locales/searchability": loadLocale("searchability"),

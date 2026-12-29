@@ -10,7 +10,8 @@ export const englishGuides = [
         question: "How do I create an account?",
         steps: [
           "Choose Create Your Legacy, enter your account details, and choose a display name.",
-          "Choose your profile visibility, select Free Legacy, accept the required agreements, and create your account.",
+          "Choose your profile visibility, select Free Legacy, accept the required agreements, and submit your registration.",
+          "Open the verification email and confirm the link using your registration password before signing in. You can request another link if needed.",
         ],
       },
       {

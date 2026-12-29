@@ -7,6 +7,10 @@
   },
   "crons": [
     {
+      "path": "/api/cron/pending-signups",
+      "schedule": "45 1 * * *"
+    },
+    {
       "path": "/api/cron/profile-visits",
       "schedule": "0 0 * * *"
     },

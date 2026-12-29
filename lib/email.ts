@@ -33,7 +33,7 @@ export async function sendEmail(
   to: string,
   subject: string,
   text: string,
-  logPrefix: "account-recovery" | "connected-lives-invitation" | "inactivity-release" | "account-email-change",
+  logPrefix: "account-recovery" | "connected-lives-invitation" | "inactivity-release" | "account-email-change" | "signup-verification",
   idempotencyKey?: string,
 ) {
   let response: Response;
