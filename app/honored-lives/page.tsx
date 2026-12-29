@@ -38,7 +38,7 @@ export default async function HonoredLivesPage() {
     sql`
       SELECT h.id, h.name, h.relationship,
              CASE WHEN member.user_id IS NOT NULL THEN t.name END AS "treeName",
-             h.show_on_tree AS "showOnTree", (p.id IS NOT NULL) AS "hasTreeEntry"
+             h.show_on_tree AS "showOnTree", (p.legacy_tree_id IS NOT NULL) AS "hasTreeEntry"
       FROM honored_lives h
       LEFT JOIN family_placeholders p ON p.id = h.family_placeholder_id
       LEFT JOIN legacy_trees t ON t.id = p.legacy_tree_id

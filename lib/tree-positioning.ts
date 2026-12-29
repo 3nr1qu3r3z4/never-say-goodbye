@@ -29,7 +29,7 @@ export function anonymizedTreeRelationship(relationship: string): string {
 
 export type PositionedPerson = {
   kind: string;
-  data: { id: string; linePartnerType?: string | null; linePartnerId?: string | null };
+  data: { id: string; linePartnerType?: string | null; linePartnerId?: string | null; lineReferenceUnavailable?: boolean };
   name: string;
   isOwner: boolean;
   relationship: string | null;
@@ -49,8 +49,8 @@ export function treePositioningAnchor(tree: { ownerId: string; anchorUserId?: st
     tree.anchorUserId ? `member:${tree.anchorUserId}` : `member:${tree.ownerId}`;
 }
 
-export function treePositioningReference(person: PositionedPerson, anchor: string): string {
-  return treeReferenceKey(person) ?? anchor;
+export function treePositioningReference(person: PositionedPerson, anchor: string): string | null {
+  return person.data.lineReferenceUnavailable ? null : treeReferenceKey(person) ?? anchor;
 }
 
 export function groupTreeGeneration<T extends PositionedPerson>(generation: number, members: T[]) {
@@ -78,7 +78,7 @@ export function orderTreePeople<T extends PositionedPerson>(people: T[]) {
   const childrenByReference = new Map<string, T[]>();
   const resolved = new Set<string>();
   for (const person of people) {
-    if (person.isOwner || !owner) continue;
+    if (person.isOwner || !owner || person.data.lineReferenceUnavailable) continue;
     const reference = treeReferenceKey(person) ?? treePersonKey(owner);
     const children = childrenByReference.get(reference) ?? [];
     children.push(person);

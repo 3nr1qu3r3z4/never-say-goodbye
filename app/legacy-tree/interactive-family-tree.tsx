@@ -1,10 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   addTreeRelationship,
   removeTreeRelationship,
+  removeTreeMemberFromTree,
+  removeFamilyPlaceholderFromTree,
+  deleteTreePlaceholder,
   updateLegacyTreeConnection,
   type TreeRelationshipState,
 } from "@/app/actions/tree-relationships";
@@ -24,7 +27,9 @@ export type TreeDisplayPerson = {
   badge: "placeholder" | "honored" | null;
   legacyRelationship: string;
   legacyReference: string | null;
+  legacyReferenceUnavailable?: boolean;
   anonymized?: boolean;
+  canPermanentlyDeletePlaceholder?: boolean;
   detail: ReactNode;
 };
 
@@ -50,7 +55,22 @@ const translations = {
     parentOf: "Parent of", childOf: "Child of", partnerOf: "Partner of", siblingOf: "Sibling of",
     hideMine: "Hide My Family", showMine: "Show My Family", hidePartner: "Hide Partner's Family", showPartner: "Show Partner's Family",
     edit: "Edit recorded relationship", update: "Save relationship", choose: "Choose a relationship",
-    profile: "View profile",
+    profile: "View profile", delete: "Delete", removeMember: "Remove from Legacy Tree",
+    removeMemberWarning: "This removes the selected person and their recorded family-tree relationships from this Legacy Tree. It does not delete their account or separate Connected Lives connection. Their tree milestones are kept but hidden while they are not a member.",
+    removalMemberTitle: "Remove this account from the Legacy Tree?",
+    removalPlaceholderTitle: "Choose what to do with this placeholder",
+    removalPlaceholderOnlyTitle: "Remove this placeholder from the Legacy Tree?",
+    removalMemberIntro: "This action affects only this Legacy Tree, not the person's account.",
+    removalPlaceholderIntro: "Choose whether to detach this placeholder from the tree or permanently delete it.",
+    removalPlaceholderOnlyIntro: "You can remove this placeholder from the tree, but only its creator can permanently delete it.",
+    removingMember: "Removing…",
+    removePlaceholder: "Remove from Legacy Tree",
+    removePlaceholderWarning: "This removes the Family Placeholder from this tree and clears its recorded tree connections. The placeholder, any attached Honored Life, tree milestones, and linked Moments remain saved. Find it under Removed Family Placeholders to restore it.",
+    removingPlaceholder: "Removing…",
+    deletePlaceholder: "Permanently delete Family Placeholder",
+    deletePlaceholderWarning: "This permanently deletes the placeholder and its tree milestones. Any attached Honored Life is preserved separately, and linked Moments remain in your account but are unlinked. Only the tree owner who created the placeholder can choose this option. Placeholders used as Cannot Open Until recipients cannot be deleted.",
+    deletingPlaceholder: "Deleting…",
+    cancel: "Cancel",
   },
   es: {
     controls: "Controles del árbol", zoomOut: "Alejar", zoomIn: "Acercar", generation: "Vista de generaciones",
@@ -71,12 +91,37 @@ const translations = {
     parentOf: "Padre o madre de", childOf: "Hijo/a de", partnerOf: "Pareja de", siblingOf: "Hermano/a de",
     hideMine: "Ocultar mi familia", showMine: "Mostrar mi familia", hidePartner: "Ocultar familia de mi pareja", showPartner: "Mostrar familia de mi pareja",
     edit: "Editar relación registrada", update: "Guardar relación", choose: "Elige una relación",
-    profile: "Ver perfil",
+    profile: "Ver perfil", delete: "Eliminar", removeMember: "Quitar del Árbol Familiar",
+    removeMemberWarning: "Esto quita a la persona seleccionada y sus relaciones familiares registradas de este Árbol Familiar. No elimina su cuenta ni su conexión separada de Connected Lives. Sus hitos del árbol se conservan, pero permanecen ocultos mientras no sea miembro.",
+    removalMemberTitle: "¿Quitar esta cuenta del Árbol Familiar?",
+    removalPlaceholderTitle: "Elige qué hacer con este marcador",
+    removalPlaceholderOnlyTitle: "¿Quitar este marcador del Árbol Familiar?",
+    removalMemberIntro: "Esta acción solo afecta a este Árbol Familiar, no a la cuenta de la persona.",
+    removalPlaceholderIntro: "Elige si quieres separar este marcador del árbol o eliminarlo permanentemente.",
+    removalPlaceholderOnlyIntro: "Puedes quitar este marcador del árbol, pero solo su creador puede eliminarlo permanentemente.",
+    removingMember: "Quitando…",
+    removePlaceholder: "Quitar del Árbol Familiar",
+    removePlaceholderWarning: "Esto quita el Marcador Familiar de este árbol y elimina sus conexiones registradas. El marcador, cualquier Honored Life asociado, los hitos del árbol y los Momentos vinculados se conservan. Puedes restaurarlo desde Marcadores familiares retirados.",
+    removingPlaceholder: "Quitando…",
+    deletePlaceholder: "Eliminar permanentemente el Marcador Familiar",
+    deletePlaceholderWarning: "Esto elimina permanentemente el marcador y sus hitos del árbol. Cualquier Honored Life asociado se conserva por separado y los Momentos vinculados permanecen en tu cuenta, pero se desvinculan. Solo el propietario del árbol que creó el marcador puede elegir esta opción. No se pueden eliminar marcadores usados como destinatarios de Cannot Open Until.",
+    deletingPlaceholder: "Eliminando…",
+    cancel: "Cancelar",
   },
 } as const;
 
 const actionMessages: Record<string, string> = {
   "Sign in to manage family relationships.": "Inicia sesión para administrar las relaciones familiares.",
+  "Sign in to manage family-tree members.": "Inicia sesión para administrar los familiares del árbol.",
+  "Choose a valid family member to remove.": "Elige un familiar válido para eliminar.",
+  "This family member could not be removed from the tree. Check your tree administrator access and that they are not the tree owner.": "No se pudo quitar a este familiar del árbol. Verifica que seas propietario o administrador y que no sea el propietario del árbol.",
+  "Family member removed from this Legacy Tree. Their account and Connected Lives connection remain.": "El familiar se quitó de este Árbol Familiar. Su cuenta y conexión de Connected Lives permanecen.",
+  "Choose a valid family placeholder to remove.": "Elige un marcador familiar válido para quitar.",
+  "This family placeholder could not be removed from the tree. Only the tree owner can remove it.": "No se pudo quitar este marcador familiar del árbol. Solo el propietario del árbol puede hacerlo.",
+  "Family Placeholder removed from this Legacy Tree. Its Honored Life, milestones, and linked Moments remain saved.": "El Marcador Familiar se quitó de este Árbol Familiar. Su Honored Life, hitos y Momentos vinculados se conservan.",
+  "Choose a valid family placeholder to delete.": "Elige un marcador familiar válido para eliminar.",
+  "This placeholder cannot be deleted. Only the tree owner who created it can delete it, and it cannot be a Cannot Open Until recipient.": "No se puede eliminar este marcador. Solo el propietario del árbol que lo creó puede eliminarlo y no puede ser destinatario de Cannot Open Until.",
+  "Family Placeholder deleted. Any attached Honored Life is preserved separately, and linked Moments remain in your account but are unlinked.": "El Marcador Familiar se eliminó. Cualquier Honored Life asociado se conserva por separado y los Momentos vinculados permanecen en tu cuenta, pero se desvinculan.",
   "Choose two family members and a relationship.": "Elige dos familiares y una relación.",
   "Only a tree owner or admin can manage these relationships.": "Solo el propietario o administrador puede administrar estas relaciones.",
   "This relationship already exists.": "Esta relación ya existe.",
@@ -98,7 +143,7 @@ const legacyRelationships = ["Parent", "Mother", "Father", "Sibling", "Brother",
 const compareIds = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
 export default function InteractiveFamilyTree({
-  treeId, owner, anchor = owner, people, relationships, canEdit, language,
+  treeId, owner, anchor = owner, people, relationships, canEdit, isTreeOwner, language,
 }: {
   treeId: string;
   owner: string;
@@ -106,6 +151,7 @@ export default function InteractiveFamilyTree({
   people: TreeDisplayPerson[];
   relationships: TreeDisplayRelationship[];
   canEdit: boolean;
+  isTreeOwner: boolean;
   language: Language;
 }) {
   const t = translations[language];
@@ -116,13 +162,21 @@ export default function InteractiveFamilyTree({
   const [zoom, setZoom] = useState(0.8);
   const [showMine, setShowMine] = useState(true);
   const [showPartner, setShowPartner] = useState(true);
-  const [actionScope, setActionScope] = useState<{ person: string; kind: "add" | "remove" | "update" } | null>(null);
+  const [actionScope, setActionScope] = useState<{ person: string; kind: "add" | "remove" | "remove-member" | "remove-placeholder" | "delete-placeholder" | "update" } | null>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
   const [addState, addAction, adding] = useActionState<TreeRelationshipState, FormData>(addTreeRelationship, {});
   const [removeState, removeAction, removing] = useActionState<TreeRelationshipState, FormData>(removeTreeRelationship, {});
+  const [memberRemovalState, memberRemovalAction, removingMember] = useActionState<TreeRelationshipState, FormData>(removeTreeMemberFromTree, {});
+  const [placeholderRemovalState, placeholderRemovalAction, removingPlaceholder] = useActionState<TreeRelationshipState, FormData>(removeFamilyPlaceholderFromTree, {});
+  const [placeholderDeletionState, placeholderDeletionAction, deletingPlaceholder] = useActionState<TreeRelationshipState, FormData>(deleteTreePlaceholder, {});
   const [updateState, updateAction, updating] = useActionState<TreeRelationshipState, FormData>(updateLegacyTreeConnection, {});
   const viewport = useRef<HTMLDivElement>(null);
   const personButtons = useRef(new Map<string, HTMLButtonElement>());
+  const removalDialog = useRef<HTMLDialogElement>(null);
+  const removalButton = useRef<HTMLButtonElement>(null);
+  const removalDialogId = useId();
+  const removalTitleId = useId();
+  const removalMessageId = useId();
   const byId = useMemo(() => new Map(people.map((person) => [person.id, person])), [people]);
   const ids = useMemo(() => new Set(byId.keys()), [byId]);
   const edges = useMemo(() => {
@@ -137,6 +191,7 @@ export default function InteractiveFamilyTree({
   }, [relationships, ids]);
   const legacyLinks = useMemo(() => people.flatMap((person) => {
     const position = positionRelationship(person.legacyRelationship);
+    if (person.legacyReferenceUnavailable) return [];
     const reference = person.legacyReference ?? anchor;
     if (!position || Math.abs(position.generation) < 2 || person.id === reference) return [];
     return [{ person: person.id, reference, generation: position.generation }];
@@ -187,10 +242,18 @@ export default function InteractiveFamilyTree({
     viewport.current.scrollTop = Math.max(0, (focusY + cardHeight / 2) * zoom - viewport.current.clientHeight / 2);
   }, [focus, focusX, focusY, zoom, leftInset]);
   const selectedPerson = selected ? byId.get(selected) : undefined;
+  const selectedIsIndependentMember = Boolean(selectedPerson?.id.startsWith("member:") && selectedPerson.id !== owner);
+  const selectedIsPlaceholder = Boolean(selectedPerson?.id.startsWith("placeholder:") && !selectedPerson.anonymized);
+  const canRemoveSelectedMember = canEdit && selectedIsIndependentMember;
+  const canManageSelectedPlaceholder = isTreeOwner && selectedIsPlaceholder;
+  const canOpenRemovalDialog = canRemoveSelectedMember || canManageSelectedPlaceholder;
+  const removalPending = removingMember || removingPlaceholder || deletingPlaceholder;
+  const isRemovalAction = actionScope?.person === selected &&
+    (actionScope.kind === "remove-member" || actionScope.kind === "remove-placeholder" || actionScope.kind === "delete-placeholder");
   const branchCount = selected ? hiddenBranchCount(ids, edges, focus, selected, legacyLinks) : 0;
   const selectedEdges = selected ? edges.filter((edge) => edge.from === selected || edge.to === selected) : [];
   const currentState = actionScope?.person === selected
-    ? actionScope.kind === "add" ? addState : actionScope.kind === "remove" ? removeState : updateState
+    ? actionScope.kind === "add" ? addState : actionScope.kind === "remove" ? removeState : actionScope.kind === "remove-member" ? memberRemovalState : actionScope.kind === "remove-placeholder" ? placeholderRemovalState : actionScope.kind === "delete-placeholder" ? placeholderDeletionState : updateState
     : {};
   const actionMessage = (message?: string) => message && (language === "es" ? actionMessages[message] ?? message : message);
   const nameFor = (id: string) => byId.get(id)?.name ?? t.family;
@@ -281,6 +344,19 @@ export default function InteractiveFamilyTree({
         <div className="mt-3 flex flex-wrap gap-2">
           {selected !== focus && <button type="button" className={control} onClick={() => changeFocus(selectedPerson.id)}>{t.focus}</button>}
           {selectedPerson.profileHref && <a className={control} href={selectedPerson.profileHref}>{t.profile}</a>}
+          {canOpenRemovalDialog && <button
+            ref={removalButton}
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls={removalDialogId}
+            onClick={() => {
+              setActionScope(null);
+              removalDialog.current?.showModal();
+            }}
+            className={`${control} border-rose-300/50 text-rose-200 hover:bg-rose-300/10`}
+          >
+            {t.delete}
+          </button>}
           {branchCount > 0 && <button type="button" className={control} aria-expanded={!collapsed.has(selectedPerson.id)} onClick={() => setCollapsed((previous) => {
             const next = new Set(previous);
             if (next.has(selectedPerson.id)) next.delete(selectedPerson.id); else next.add(selectedPerson.id);
@@ -303,7 +379,7 @@ export default function InteractiveFamilyTree({
           <form action={updateAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "update" })} className="mt-3 flex flex-wrap items-end gap-3">
             <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
             <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relatedTo}
-              <select name="relatedTo" required defaultValue={selectedPerson.legacyReference ?? anchor} className={field}>
+              <select name="relatedTo" required defaultValue={selectedPerson.legacyReferenceUnavailable ? "" : selectedPerson.legacyReference ?? anchor} className={field}>
                 <option value="" disabled>{t.select}</option>{people.filter((person) => person.id !== selectedPerson.id).map((person) => <option key={person.id} value={person.id}>{optionLabel(person)}</option>)}
               </select>
             </label>
@@ -325,8 +401,58 @@ export default function InteractiveFamilyTree({
           <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relation}<select name="relation" className={field}><option value="parent">{t.parentOf}</option><option value="child">{t.childOf}</option><option value="partner">{t.partnerOf}</option><option value="sibling">{t.siblingOf}</option></select></label>
           <button type="submit" className={control} disabled={adding}>{adding ? t.saving : t.save}</button>
         </form>}
-        {currentState.error && <p role="alert" className="mt-2 text-sm text-rose-300">{actionMessage(currentState.error)}</p>}
-        {currentState.success && <p role="status" className="mt-2 text-sm text-[color:var(--nsg-accent-light)]">{actionMessage(currentState.success)}</p>}
+        {canOpenRemovalDialog && <dialog
+          ref={removalDialog}
+          id={removalDialogId}
+          aria-labelledby={removalTitleId}
+          aria-describedby={removalMessageId}
+          onCancel={(event) => { if (removalPending) event.preventDefault(); }}
+          onClose={() => removalButton.current?.focus()}
+          className="fixed inset-0 m-auto max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-rose-300/30 bg-[color:var(--nsg-background)] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/80"
+        >
+          <h2 id={removalTitleId} className="font-serif text-2xl text-white">
+            {selectedIsPlaceholder
+              ? selectedPerson.canPermanentlyDeletePlaceholder ? t.removalPlaceholderTitle : t.removalPlaceholderOnlyTitle
+              : t.removalMemberTitle}
+          </h2>
+          <p id={removalMessageId} className="mt-3 text-sm leading-6 text-slate-300">
+            {selectedIsPlaceholder
+              ? selectedPerson.canPermanentlyDeletePlaceholder ? t.removalPlaceholderIntro : t.removalPlaceholderOnlyIntro
+              : t.removalMemberIntro}
+          </p>
+          {canRemoveSelectedMember && <form action={memberRemovalAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "remove-member" })} className="mt-5 rounded-xl border border-rose-300/20 p-4">
+            <p className="text-sm leading-6 text-rose-100/80">{t.removeMemberWarning}</p>
+            <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
+            <button type="submit" className="mt-3 min-h-11 rounded-full bg-rose-800 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50" disabled={removalPending}>
+              {removingMember ? t.removingMember : t.removeMember}
+            </button>
+          </form>}
+          {canManageSelectedPlaceholder && <div className="mt-5 space-y-4">
+            <form action={placeholderRemovalAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "remove-placeholder" })} className="rounded-xl border border-rose-300/20 p-4">
+              <p className="text-sm leading-6 text-rose-100/80">{t.removePlaceholderWarning}</p>
+              <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
+              <button type="submit" className="mt-3 min-h-11 rounded-full bg-rose-800 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50" disabled={removalPending}>
+                {removingPlaceholder ? t.removingPlaceholder : t.removeMember}
+              </button>
+            </form>
+            {selectedPerson.canPermanentlyDeletePlaceholder && <form action={placeholderDeletionAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "delete-placeholder" })} className="rounded-xl border border-red-500/30 p-4">
+              <p className="text-sm leading-6 text-rose-100/80">{t.deletePlaceholderWarning}</p>
+              <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
+              <button type="submit" className="mt-3 min-h-11 rounded-full bg-red-800 px-5 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50" disabled={removalPending}>
+                {deletingPlaceholder ? t.deletingPlaceholder : t.deletePlaceholder}
+              </button>
+            </form>}
+          </div>}
+          {isRemovalAction && currentState.error && <p role="alert" className="mt-4 text-sm text-rose-300">{actionMessage(currentState.error)}</p>}
+          {isRemovalAction && currentState.success && <p role="status" className="mt-4 text-sm text-[color:var(--nsg-accent-light)]">{actionMessage(currentState.success)}</p>}
+          <div className="mt-6 flex justify-end">
+            <button type="button" className="min-h-11 rounded-full border border-[color:var(--nsg-border)]/15 px-5 text-sm font-semibold text-slate-300 disabled:opacity-50" disabled={removalPending} onClick={() => removalDialog.current?.close()}>
+              {t.cancel}
+            </button>
+          </div>
+        </dialog>}
+        {!isRemovalAction && currentState.error && <p role="alert" className="mt-2 text-sm text-rose-300">{actionMessage(currentState.error)}</p>}
+        {!isRemovalAction && currentState.success && <p role="status" className="mt-2 text-sm text-[color:var(--nsg-accent-light)]">{actionMessage(currentState.success)}</p>}
       </section>}
     </div>
   );

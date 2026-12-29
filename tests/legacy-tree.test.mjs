@@ -42,7 +42,7 @@ const interactiveTree = loadModule("app/legacy-tree/interactive-family-tree.tsx"
   "react/jsx-runtime": jsxRuntime,
   react: React,
   "next/image": { default: (props) => React.createElement("img", props) },
-  "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, updateLegacyTreeConnection: () => {} },
+  "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, removeTreeMemberFromTree: () => {}, removeFamilyPlaceholderFromTree: () => {}, deleteTreePlaceholder: () => {}, updateLegacyTreeConnection: () => {} },
   "@/lib/legacy-tree-label": treeLabels,
   "@/lib/legacy-tree-layout": treeLayout,
   "@/lib/legacy-tree-navigation": treeNavigation,
@@ -81,6 +81,7 @@ function familyComponent(user, sql, guestLanguage = "en", captured = [], transfe
     "./print-tree-button": loadModule("app/legacy-tree/print-tree-button.tsx", { "react/jsx-runtime": jsxRuntime, react: React }),
     "./tree-milestones-panel": { default: ({ treeId }) => React.createElement("div", null, `Milestones for ${treeId}`) },
     "./tree-transfer": { default: (props) => { transferCaptured.push(props); return null; } },
+    "./restore-placeholder": { default: ({ id }) => React.createElement("div", { "data-restore-id": id }) },
   }).default;
 }
 
@@ -115,7 +116,7 @@ test("tree deduplicates undirected edges and assigns deterministic ID-based deto
       "react/jsx-runtime": jsxRuntime,
       react: React,
       "next/image": { default: () => null },
-      "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, updateLegacyTreeConnection: () => {} },
+      "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, removeTreeMemberFromTree: () => {}, removeFamilyPlaceholderFromTree: () => {}, deleteTreePlaceholder: () => {}, updateLegacyTreeConnection: () => {} },
       "@/lib/legacy-tree-label": { ownerRelationshipLabel: () => "" },
       "@/lib/legacy-tree-layout": {
         ...treeLayout,
@@ -382,6 +383,26 @@ test("membership maps and tree navigation remain scoped and distinguish relation
   assert.match(second, /Future Relative/);
   assert.match(second, /action="\/api\/legacy-tree\/second%20tree\/pdf"[^>]*method="post"/i);
   assert.doesNotMatch(second, /Remembered Relative/);
+});
+
+test("removed placeholders remain visible to the authorized viewer and only the tree owner gets restore controls", async () => {
+  const sql = () => ({});
+  sql.transaction = async () => [
+    [{ id: "tree", name: "Family", ownerId: "owner", ownerName: "Owner" }],
+    [{ id: "owner", treeId: "tree", displayName: "Owner", relationship: "Family Member", role: "owner" },
+     { id: "creator", treeId: "tree", displayName: "Creator", relationship: "Family Member", role: "member" }],
+    [], [], [], [], [],
+    [{ id: "removed", treeId: "tree", name: "Saved Relative", relationship: "Grandmother", notes: "Family note", honoredId: "life" }],
+  ];
+  const owner = await renderFamily(familyComponent({ id: "owner", preferredLanguage: "en" }, sql));
+  assert.match(owner, /Removed Family Placeholders/);
+  assert.match(owner, /Saved Relative/);
+  assert.match(owner, /Family note/);
+  assert.match(owner, /href="\/honored-lives\/life"/);
+  assert.match(owner, /data-restore-id="removed"/);
+  const creator = await renderFamily(familyComponent({ id: "creator", preferredLanguage: "en" }, sql));
+  assert.match(creator, /Saved Relative/);
+  assert.doesNotMatch(creator, /data-restore-id="removed"/);
 });
 
 test("Spanish Help tree controls and print dialog match their destinations", async () => {

@@ -35,7 +35,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     `,
     sql`
       SELECT 'member' AS kind, u.id, u.display_name AS name, m.relationship,
-             m.line_partner_type AS "linePartnerType", m.line_partner_id AS "linePartnerId"
+             m.line_partner_type AS "linePartnerType", m.line_partner_id AS "linePartnerId", m.line_reference_unavailable AS "lineReferenceUnavailable"
       FROM legacy_tree_members m JOIN users u ON u.id = m.user_id
       JOIN legacy_tree_members viewer ON viewer.tree_id = m.tree_id AND viewer.user_id = ${user.id}
       WHERE m.tree_id = ${id}
@@ -45,7 +45,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
              CASE WHEN NOT p.anonymized_tree_member THEN p.name END AS name,
              p.anonymized_tree_member AS "anonymizedTreeMember",
              p.relationship,
-             p.line_partner_type AS "linePartnerType", p.line_partner_id AS "linePartnerId",
+             p.line_partner_type AS "linePartnerType", p.line_partner_id AS "linePartnerId", p.line_reference_unavailable AS "lineReferenceUnavailable",
              CASE WHEN NOT p.anonymized_tree_member THEN COALESCE(p.birth_year, EXTRACT(YEAR FROM p.birth_date)::int) END AS "birthYear",
              CASE WHEN NOT p.anonymized_tree_member THEN COALESCE(p.death_year, EXTRACT(YEAR FROM h.passing_date)::int) END AS "deathYear",
              (h.family_placeholder_id IS NOT NULL) AS "isHonored"
@@ -56,7 +56,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     `,
     sql`
       SELECT 'future' AS kind, f.id, f.name, f.relationship,
-             f.line_partner_type AS "linePartnerType", f.line_partner_id AS "linePartnerId"
+             f.line_partner_type AS "linePartnerType", f.line_partner_id AS "linePartnerId", f.line_reference_unavailable AS "lineReferenceUnavailable"
       FROM future_moment_makers f
       JOIN legacy_tree_members viewer ON viewer.tree_id = f.legacy_tree_id AND viewer.user_id = ${user.id}
       WHERE f.legacy_tree_id = ${id} AND f.status <> 'archived' AND f.archived_at IS NULL
@@ -70,6 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   type PersonRow = {
     kind: ExportPerson["kind"]; id: string; name: string; relationship: string;
     linePartnerType: string | null; linePartnerId: string | null;
+    lineReferenceUnavailable?: boolean;
     birthYear?: number | null; deathYear?: number | null; isHonored?: boolean;
     anonymizedTreeMember?: boolean;
   };
@@ -81,10 +82,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const owner = `member:${tree.ownerId}`;
   const [anchorKind, anchorId] = [anchor.slice(0, anchor.indexOf(":")), anchor.slice(anchor.indexOf(":") + 1)];
   const people: ExportPerson[] = rows.map((row) => {
-    const useAnchor = anchor !== owner && !row.linePartnerType && !row.linePartnerId;
+    const useAnchor = !row.lineReferenceUnavailable && anchor !== owner && !row.linePartnerType && !row.linePartnerId;
     return {
       kind: row.kind,
-      data: { id: row.id, linePartnerType: useAnchor ? anchorKind : row.linePartnerType, linePartnerId: useAnchor ? anchorId : row.linePartnerId },
+      data: { id: row.id, linePartnerType: useAnchor ? anchorKind : row.linePartnerType, linePartnerId: useAnchor ? anchorId : row.linePartnerId, lineReferenceUnavailable: row.lineReferenceUnavailable },
       name: row.anonymizedTreeMember ? text("Former family member") : row.name,
       relationship: row.anonymizedTreeMember ? anonymizedTreeRelationship(row.relationship) : row.relationship,
       isOwner: row.kind === "member" && row.id === tree.ownerId,

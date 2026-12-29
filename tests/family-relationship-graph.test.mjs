@@ -331,6 +331,7 @@ test("relationship migration preserves legacy data and enforces graph integrity"
     await assert.rejects(insert("legacy-cycle", "placeholder", "legacy", "parent", "member", "owner"), /circular ancestry/);
     await insert("partner", "placeholder", "child", "partner", "placeholder", "grandchild");
     await assert.rejects(insert("duplicate", "placeholder", "grandchild", "partner", "placeholder", "child"), /unique constraint/);
+    await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "090_detachable_family_placeholders.sql"), "utf8"));
     let user = { id: "owner" };
     let sequence = 0;
     const sql = (strings, ...values) => db.query(
@@ -446,6 +447,7 @@ for (const historical of [false, true]) {
       const migration = fs.readFileSync(path.join(migrations, "089_legacy_tree_relationships.sql"), "utf8");
       await db.exec(migration);
       await db.exec(migration);
+      await db.exec(fs.readFileSync(path.join(migrations, "090_detachable_family_placeholders.sql"), "utf8"));
       await db.exec(`
         INSERT INTO users (id, username, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
         SELECT id, id, id || '@example.test', 'hash', 'Same', 'Name', 'Same Name', 'full-name', 'free', '2026', '2026'

@@ -23,17 +23,19 @@ export default async function HonoredLifePage({ params }: { params: Promise<{ id
            CASE WHEN member.user_id IS NOT NULL THEN t.name END AS "treeName",
            h.birth_date::text AS "birthDate", h.birth_year AS "birthYear",
            h.death_year AS "deathYear", h.memorial_date::text AS "memorialDate",
-           CASE WHEN member.user_id IS NOT NULL THEN p.notes
+           CASE WHEN member.user_id IS NOT NULL OR (p.legacy_tree_id IS NULL AND p.created_by_user_id = ${user.id}) THEN p.notes
                 WHEN p.id IS NULL AND h.detached_notes_visible THEN h.detached_notes END AS notes,
            CASE WHEN member.user_id IS NOT NULL THEN p.line_partner_type END AS "linePartnerType",
            CASE WHEN member.user_id IS NOT NULL THEN p.line_partner_id END AS "linePartnerId",
+           CASE WHEN member.user_id IS NOT NULL THEN p.line_reference_unavailable ELSE FALSE END AS "lineReferenceUnavailable",
            h.passing_date::text AS "passingDate", h.short_story AS story, h.profile_photo_data AS photo,
            h.show_on_tree AS "showOnTree", h.created_at::text AS "createdAt",
            contributor.display_name AS "contributorName",
            COALESCE(h.contributor_user_id = ${user.id}, FALSE) AS "canEdit",
            (member.user_id IS NOT NULL) AS "canManagePosition",
-           (p.id IS NOT NULL) AS "hasTreeEntry",
-           (member.user_id IS NOT NULL OR (p.id IS NULL AND h.detached_notes_visible)) AS "canEditNotes"
+           (p.legacy_tree_id IS NOT NULL) AS "hasTreeEntry",
+           (member.user_id IS NOT NULL OR (p.legacy_tree_id IS NULL AND p.created_by_user_id = ${user.id})
+             OR (p.id IS NULL AND h.detached_notes_visible)) AS "canEditNotes"
     FROM honored_lives h
     LEFT JOIN family_placeholders p ON p.id = h.family_placeholder_id
     LEFT JOIN legacy_trees t ON t.id = p.legacy_tree_id

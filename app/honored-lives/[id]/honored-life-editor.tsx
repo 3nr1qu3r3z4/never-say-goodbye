@@ -14,7 +14,7 @@ export type HonoredLifeDetails = {
   id: string; name: string; relationship: string; treeName: string | null;
   birthDate: string | null; birthYear: number | null; deathYear: number | null; passingDate: string | null;
   memorialDate: string | null; notes: string | null; story: string; photo: string | null;
-  linePartnerType: string | null; linePartnerId: string | null; showOnTree: boolean;
+  linePartnerType: string | null; linePartnerId: string | null; lineReferenceUnavailable: boolean; showOnTree: boolean;
   createdAt: string; contributorName: string | null; canEdit: boolean; canManagePosition: boolean;
   hasTreeEntry: boolean; canEditNotes: boolean;
 };
@@ -31,7 +31,7 @@ export default function HonoredLifeEditor({ life, options, language }: { life: H
     birthYear: life.birthYear?.toString() ?? "", passingDate: life.passingDate ?? "",
     deathYear: life.deathYear?.toString() ?? "", memorialDate: life.memorialDate ?? "",
     story: life.story, notes: life.notes ?? "",
-    relationshipTo: life.linePartnerType && life.linePartnerId ? `${life.linePartnerType}:${life.linePartnerId}` : "owner",
+    relationshipTo: life.lineReferenceUnavailable ? "unavailable" : life.linePartnerType && life.linePartnerId ? `${life.linePartnerType}:${life.linePartnerId}` : "owner",
     showOnTree: life.showOnTree,
   });
   function setValue(name: keyof typeof values, value: string | boolean) {
@@ -118,7 +118,7 @@ export default function HonoredLifeEditor({ life, options, language }: { life: H
     if (input.current) input.current.value = "";
   }
   const selectedReference = values.relationshipTo;
-  const missingReference = selectedReference !== "owner" && !options.some((option) => option.value === selectedReference);
+  const missingReference = selectedReference !== "owner" && selectedReference !== "unavailable" && !options.some((option) => option.value === selectedReference);
   return <form action={action} onReset={(event) => event.preventDefault()} className="mt-8 space-y-5 rounded-2xl border border-[color:var(--nsg-border)]/10 bg-white/[0.03] p-5 sm:p-7">
     {!life.canEdit && <p className="text-sm leading-6 text-slate-400">{text.shared}</p>}
     <input type="hidden" name="id" value={life.id} />
@@ -127,6 +127,7 @@ export default function HonoredLifeEditor({ life, options, language }: { life: H
       <label className="block text-sm font-medium">{common.relationship}<input name="relationship" value={values.relationship} onChange={(event) => { event.currentTarget.setCustomValidity(""); setValue("relationship", event.target.value); }} onInvalid={(event) => event.currentTarget.setCustomValidity(common.requiredRelationship)} required maxLength={80} className={fieldClass} /></label>
       {life.canManagePosition ? <label className="block text-sm font-medium">{text.relationshipTo}
         <select name="relationshipTo" value={selectedReference} onChange={(event) => setValue("relationshipTo", event.target.value)} className={fieldClass}>
+          {life.lineReferenceUnavailable && <option value="unavailable">{language === "es" ? "Parentesco por revisar" : "Relationship needs review"}</option>}
           <option value="owner">{text.owner}</option>
           {missingReference && <option value={selectedReference}>{text.previous}</option>}
           {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}

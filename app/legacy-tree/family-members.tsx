@@ -14,10 +14,11 @@ import PrintTreeButton from "./print-tree-button";
 import TreeMilestonesPanel from "./tree-milestones-panel";
 import InteractiveFamilyTree, { type TreeDisplayPerson, type TreeDisplayRelationship } from "./interactive-family-tree";
 import TreeTransfer from "./tree-transfer";
+import RestorePlaceholder from "./restore-placeholder";
 
 type FamilyTree = { id: string; name: string; ownerId: string; ownerName: string; anchorUserId: string | null; anchorPlaceholderId: string | null };
 type TreeTransferOffer = { id: string; treeId: string; ownerId: string; ownerName: string; recipientId: string; recipientName: string };
-type FamilyLine = { linePartnerType: string | null; linePartnerId: string | null };
+type FamilyLine = { linePartnerType: string | null; linePartnerId: string | null; lineReferenceUnavailable?: boolean };
 type TreeMember = FamilyLine & {
   id: string;
   treeId: string;
@@ -38,6 +39,7 @@ type FutureMomentMaker = FamilyLine & {
 type FamilyPlaceholder = FamilyLine & {
   id: string;
   treeId: string;
+  canDeleteAsCreator: boolean;
   name: string;
   relationship: string;
   birthYear: number | null;
@@ -59,6 +61,7 @@ type LinkedMoment = {
   writtenMessage: string | null;
   restricted: boolean;
 };
+type RemovedPlaceholder = { id: string; treeId: string; name: string; relationship: string; notes: string | null; honoredId: string | null };
 type TreeRelationshipRow = {
   treeId: string;
   id: string | null;
@@ -173,7 +176,7 @@ export default async function FamilyMembers() {
 async function FamilyMembersForUser({ userId, language }: { userId: string; language: Language }) {
   const text = (value: string) => legacyTreeText(language, value);
   const sql = getSql();
-  const [trees, members, futureMakers, placeholders, linkedMoments, relationships, transfers] =
+  const [trees, members, futureMakers, placeholders, linkedMoments, relationships, transfers, removedPlaceholders] =
     await sql.transaction([
       sql`
         SELECT lt.id, lt.name, lt.owner_user_id AS "ownerId", owner.display_name AS "ownerName",
@@ -188,7 +191,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
       sql`
         SELECT u.id, ltm.tree_id AS "treeId", u.display_name AS "displayName",
                ltm.relationship AS relationship, ltm.role, ltm.allow_milestone_admin AS "allowAdmin",
-               ltm.line_partner_type AS "linePartnerType", ltm.line_partner_id AS "linePartnerId",
+               ltm.line_partner_type AS "linePartnerType", ltm.line_partner_id AS "linePartnerId", ltm.line_reference_unavailable AS "lineReferenceUnavailable",
                CASE WHEN u.id = ${userId} OR (u.public_profile_photo AND u.discoverability IN ('searchable', 'public'))
                  THEN NULLIF(u.profile_photo_data, '') ELSE NULL END AS "profilePhoto",
                (u.id = ${userId} OR u.discoverability IN ('searchable', 'public')) AS "profileAvailable"
@@ -202,7 +205,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
       `,
       sql`
         SELECT fmm.id, fmm.legacy_tree_id AS "treeId", fmm.name, fmm.relationship, fmm.status,
-               fmm.line_partner_type AS "linePartnerType", fmm.line_partner_id AS "linePartnerId"
+               fmm.line_partner_type AS "linePartnerType", fmm.line_partner_id AS "linePartnerId", fmm.line_reference_unavailable AS "lineReferenceUnavailable"
         FROM future_moment_makers AS fmm
         WHERE fmm.legacy_tree_id IN (
           SELECT tree_id FROM legacy_tree_members WHERE user_id = ${userId}
@@ -213,9 +216,10 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
       `,
       sql`
         SELECT fp.id, fp.legacy_tree_id AS "treeId",
+               COALESCE(fp.created_by_user_id = ${userId}, FALSE) AS "canDeleteAsCreator",
                CASE WHEN NOT fp.anonymized_tree_member THEN fp.name END AS name,
                fp.anonymized_tree_member AS "anonymizedTreeMember", fp.relationship,
-               fp.line_partner_type AS "linePartnerType", fp.line_partner_id AS "linePartnerId",
+               fp.line_partner_type AS "linePartnerType", fp.line_partner_id AS "linePartnerId", fp.line_reference_unavailable AS "lineReferenceUnavailable",
                CASE WHEN NOT fp.anonymized_tree_member THEN fp.birth_year END AS "birthYear",
                CASE WHEN NOT fp.anonymized_tree_member THEN fp.death_year END AS "deathYear",
                CASE WHEN NOT fp.anonymized_tree_member THEN fp.notes END AS notes,
@@ -261,6 +265,17 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
         FROM legacy_tree_ownership_transfers
         WHERE status = 'pending' AND (${userId} = original_owner_user_id OR ${userId} = new_owner_user_id)
       `,
+      sql`
+        SELECT p.id, p.former_tree_id AS "treeId", p.name, p.relationship, p.notes,
+               CASE WHEN h.contributor_user_id = ${userId} THEN h.id END AS "honoredId"
+        FROM family_placeholders p
+        JOIN legacy_trees t ON t.id = p.former_tree_id
+        JOIN legacy_tree_members member ON member.tree_id = t.id AND member.user_id = ${userId}
+        LEFT JOIN honored_lives h ON h.family_placeholder_id = p.id
+        WHERE p.legacy_tree_id IS NULL AND NOT p.anonymized_tree_member
+          AND (t.owner_user_id = ${userId} OR p.created_by_user_id = ${userId})
+        ORDER BY p.name, p.id
+      `,
     ]);
 
   const treeRows = trees as FamilyTree[];
@@ -277,6 +292,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
   const momentRows = linkedMoments as LinkedMoment[];
   const relationshipRows = (relationships ?? []) as TreeRelationshipRow[];
   const transferRows = (transfers ?? []) as TreeTransferOffer[];
+  const removedRows = (removedPlaceholders ?? []) as RemovedPlaceholder[];
   const treeOptions = treeRows.map((tree) => {
     const anchor = treePositioningAnchor(tree);
     const names = new Map<string, string>([
@@ -297,10 +313,11 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
     }));
     const option = (type: "member" | "future" | "placeholder", id: string, name: string, relationship: string, line: FamilyLine) => ({
       type, id, name,
-      isPartner: (line.linePartnerType && line.linePartnerId ? `${line.linePartnerType}:${line.linePartnerId}` : anchor) === `member:${tree.ownerId}` && Boolean(positionRelationship(relationship)?.partner),
+      isPartner: !line.lineReferenceUnavailable && (line.linePartnerType && line.linePartnerId ? `${line.linePartnerType}:${line.linePartnerId}` : anchor) === `member:${tree.ownerId}` && Boolean(positionRelationship(relationship)?.partner),
       identityHint: ownerRelationshipLabel({
         id: `${type}:${id}`, legacyRelationship: relationship,
         legacyReference: line.linePartnerType && line.linePartnerId ? `${line.linePartnerType}:${line.linePartnerId}` : anchor,
+        legacyReferenceUnavailable: line.lineReferenceUnavailable,
       }, `member:${tree.ownerId}`, edges, language, names),
     });
     return {
@@ -404,7 +421,10 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
             badge: person.kind === "placeholder" && !person.data.anonymizedTreeMember ? (person.data.isHonored ? "honored" : "placeholder") : null,
             legacyRelationship: person.relationship ?? "",
             legacyReference: treePositioningReference(person, anchor),
+            legacyReferenceUnavailable: person.data.lineReferenceUnavailable,
             anonymized: person.kind === "placeholder" && person.data.anonymizedTreeMember,
+            canPermanentlyDeletePlaceholder: person.kind === "placeholder" &&
+              tree.ownerId === userId && person.data.canDeleteAsCreator,
             detail: renderPerson(person),
           }));
           return (
@@ -418,7 +438,23 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
                 <h2 className="mt-2 break-words font-serif text-2xl text-white sm:text-3xl">{tree.name}</h2>
               </div>
               <div aria-hidden="true" className="mx-auto h-8 w-px bg-[color:var(--nsg-accent)]/50" />
-              <InteractiveFamilyTree treeId={tree.id} owner={`member:${tree.ownerId}`} anchor={anchor} people={displayPeople} relationships={treeRelationships} canEdit={isAdmin} language={language} />
+              <InteractiveFamilyTree treeId={tree.id} owner={`member:${tree.ownerId}`} anchor={anchor} people={displayPeople} relationships={treeRelationships} canEdit={isAdmin} isTreeOwner={tree.ownerId === userId} language={language} />
+              {removedRows.some((person) => person.treeId === tree.id) && <details className="mt-6 rounded-2xl border border-white/10 p-5">
+                <summary className="cursor-pointer font-serif text-xl text-white">{text("Removed Family Placeholders")}</summary>
+                <p className="mt-3 text-sm text-slate-400">{text("These records are saved outside the tree. Restoring one requires choosing its relationship reference; other connections must be added again.")}</p>
+                <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {removedRows.filter((person) => person.treeId === tree.id).map((person) => <li key={person.id} className={cardClassName}>
+                    <p className="break-words font-serif text-lg text-white">{person.name}</p>
+                    <p className="mt-1 text-sm text-slate-400">{person.relationship}</p>
+                    {person.notes && <p className="mt-3 whitespace-pre-wrap text-sm text-slate-400">{person.notes}</p>}
+                    {person.honoredId && <Link href={`/honored-lives/${encodeURIComponent(person.honoredId)}`} className="mt-3 inline-block text-sm text-[color:var(--nsg-accent-light)] underline">{text("View Honored Life")}</Link>}
+                    {tree.ownerId === userId && <RestorePlaceholder treeId={tree.id} id={person.id} language={language}
+                      options={displayPeople.filter((item) => !item.anonymized).map((item) => ({
+                        value: item.id, label: `${item.name}${item.legacyRelationship ? ` — ${item.legacyRelationship}` : ""}`,
+                      }))} />}
+                  </li>)}
+                </ul>
+              </details>}
               {treeMembers.every((member) => member.id === userId) && !treeFutureMakers.length && !treePlaceholders.length && (
                 <p className="mt-4 text-sm text-slate-400">{text("Add family members to begin building this tree.")}</p>
               )}
@@ -433,6 +469,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
               id: `${person.kind}:${person.data.id}`,
               legacyRelationship: person.relationship ?? "",
               legacyReference: treePositioningReference(person, anchor),
+              legacyReferenceUnavailable: person.data.lineReferenceUnavailable,
             }, `member:${tree.ownerId}`, treeRelationships, language, names);
             if (person.kind === "member") {
               const member = person.data;

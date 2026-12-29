@@ -28,9 +28,11 @@ const positions = load("lib/tree-positioning.ts");
 const locale = load("lib/locales/legacy-tree.ts");
 const labels = load("lib/legacy-tree-label.ts", { "./family-relationship-graph": graph, "./locales/legacy-tree": locale });
 
-function tree(language = "en") {
+function tree(language = "en", isTreeOwner = true) {
   const values = [];
   let index = 0;
+  let refIndex = 0;
+  const modal = { opens: 0, showModal() { this.opens += 1; }, close() {} };
   const ReactHooks = {
     ...React,
     useState(initial) {
@@ -39,7 +41,14 @@ function tree(language = "en") {
       return [values[current], (next) => { values[current] = typeof next === "function" ? next(values[current]) : next; }];
     },
     useMemo: (callback) => callback(),
-    useRef: (initial) => ({ current: initial }),
+    useRef(initial) {
+      const current = refIndex++;
+      if (current === 0) return { current: { scrollLeft: 0, scrollTop: 0, clientWidth: 0, clientHeight: 0, focus() {} } };
+      if (current === 2) return { current: modal };
+      if (current === 3) return { current: { focus() {} } };
+      return { current: initial };
+    },
+    useId: () => `test-id-${index++}`,
     useEffect: () => {},
     useActionState: () => [{}, () => {}, false],
   };
@@ -47,7 +56,7 @@ function tree(language = "en") {
     "react/jsx-runtime": jsxRuntime,
     react: ReactHooks,
     "next/image": { default: (props) => React.createElement("img", props) },
-    "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, updateLegacyTreeConnection: () => {} },
+    "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, removeTreeMemberFromTree: () => {}, removeFamilyPlaceholderFromTree: () => {}, deleteTreePlaceholder: () => {}, updateLegacyTreeConnection: () => {} },
     "@/lib/legacy-tree-label": labels,
     "@/lib/legacy-tree-layout": layout,
     "@/lib/legacy-tree-navigation": navigation,
@@ -59,12 +68,12 @@ function tree(language = "en") {
     detail: React.createElement("li", null, `Details: ${name}`), ...extra,
   });
   const props = {
-    treeId: "tree", owner: "member:owner", canEdit: true, language,
+    treeId: "tree", owner: "member:owner", canEdit: true, isTreeOwner, language,
     people: [
       person("member:owner", "Owner"),
       person("member:partner", "Partner"),
       person("placeholder:partner-parent", "Parent", { badge: "placeholder" }),
-      person("placeholder:first", "Same Name", { badge: "placeholder" }),
+      person("placeholder:first", "Same Name", { badge: "placeholder", canPermanentlyDeletePlaceholder: true }),
       person("placeholder:second", "Same Name", { badge: "placeholder" }),
       person("placeholder:grandchild", "Grandchild", { badge: "placeholder" }),
     ],
@@ -76,7 +85,7 @@ function tree(language = "en") {
       { kind: "parent", from: "placeholder:first", to: "placeholder:grandchild", id: "grandchild" },
     ],
   };
-  function render() { index = 0; return Component(props); }
+  function render() { index = 0; refIndex = 0; return Component(props); }
   function nodes(node = render()) {
     if (!React.isValidElement(node)) return [];
     return [node, ...React.Children.toArray(node.props.children).flatMap(nodes)];
@@ -96,7 +105,7 @@ function tree(language = "en") {
     assert.ok(articles[occurrence], `Missing card ${name}`);
     return nodes(articles[occurrence]).find((node) => node.type === "button");
   }
-  return { render, nodes, button, card, text, props };
+  return { render, nodes, button, card, text, props, modal };
 }
 
 test("placeholder labels precede names and exclude members, honored lives, and anonymous former members", () => {
@@ -177,6 +186,26 @@ test("tree labels use recorded owner relationships and do not guess a missing re
   assert.equal(labels.ownerRelationshipLabel(t.props.people.at(-1), "member:owner", [], "en", new Map()), "Family member");
 });
 
+test("an unavailable relationship stays unpositioned until a reference is chosen", () => {
+  const t = tree();
+  t.props.people.push({
+    ...t.props.people[0], id: "placeholder:review", name: "Needs Review", badge: "placeholder",
+    legacyRelationship: "Grandmother", legacyReference: null, legacyReferenceUnavailable: true,
+  });
+  const unpositioned = t.nodes().find((node) => node.type === "button" && t.text(node).includes("Needs Review"));
+  assert.ok(unpositioned);
+  assert.match(t.text(unpositioned), /Grandmother · relationship needs review/);
+  unpositioned.props.onClick();
+  const selector = t.nodes().find((node) => node.type === "select" && node.props.name === "relatedTo");
+  assert.equal(selector.props.defaultValue, "");
+  const people = [
+    { kind: "member", data: { id: "owner" }, name: "Owner", isOwner: true, relationship: "" },
+    { kind: "placeholder", data: { id: "review", lineReferenceUnavailable: true }, name: "Needs Review", isOwner: false, relationship: "Mother" },
+  ];
+  assert.equal(positions.orderTreePeople(people).unpositioned[0].name, "Needs Review");
+  assert.equal(positions.treePositioningReference(people[1], "member:owner"), null);
+});
+
 test("collapsing branches and hiding a family side never hide the central children", () => {
   const t = tree();
   t.card("Same Name", 0).props.onClick();
@@ -190,6 +219,158 @@ test("collapsing branches and hiding a family side never hide the central childr
   t.button("Hide Partner's Family").props.onClick();
   assert.ok(!t.nodes().some((node) => node.type === "article" && t.text(node).startsWith("Parent")));
   assert.equal(t.nodes().filter((node) => node.type === "article" && t.text(node).includes("Same Name")).length, 2);
+});
+
+test("selected non-owner account members have a warned, tree-only removal control", () => {
+  const admin = tree();
+  admin.card("Partner").props.onClick();
+  let html = renderToStaticMarkup(admin.render());
+  assert.match(html, /aria-haspopup="dialog"/);
+  assert.match(html, />Delete</);
+  assert.match(html, /Remove from Legacy Tree/);
+  assert.match(html, /does not delete their account or separate Connected Lives connection/);
+  assert.match(html, /Remove this account from the Legacy Tree\?/);
+  assert.doesNotMatch(html, /Permanently delete Family Placeholder/);
+  admin.button("Delete").props.onClick();
+  assert.equal(admin.modal.opens, 1);
+
+  const owner = tree();
+  owner.card("Owner").props.onClick();
+  html = renderToStaticMarkup(owner.render());
+  assert.doesNotMatch(html, /Confirm removal from Legacy Tree/);
+});
+
+test("tree owners can detach placeholders and permanently delete only their own placeholders", () => {
+  const created = tree();
+  created.props.people.find((person) => person.id === "placeholder:first").name = "Created Placeholder";
+  created.props.people.find((person) => person.id === "placeholder:second").name = "Other Placeholder";
+  created.card("Created Placeholder").props.onClick();
+  let html = renderToStaticMarkup(created.render());
+  assert.match(html, /Choose what to do with this placeholder/);
+  assert.match(html, />Delete</);
+  assert.match(html, /Remove from Legacy Tree/);
+  assert.match(html, /placeholder, any attached Honored Life, tree milestones, and linked Moments remain saved/);
+  assert.match(html, /Permanently delete Family Placeholder/);
+  assert.match(html, /Honored Life is preserved separately/);
+
+  const notCreated = tree();
+  notCreated.props.people.find((person) => person.id === "placeholder:first").name = "Created Placeholder";
+  notCreated.props.people.find((person) => person.id === "placeholder:second").name = "Other Placeholder";
+  notCreated.card("Other Placeholder").props.onClick();
+  html = renderToStaticMarkup(notCreated.render());
+  assert.match(html, /Remove from Legacy Tree/);
+  assert.match(html, /Remove this placeholder from the Legacy Tree\?/);
+  assert.match(html, /only its creator can permanently delete it/);
+  assert.doesNotMatch(html, /Choose whether to detach this placeholder/);
+  assert.doesNotMatch(html, /Permanently delete Family Placeholder/);
+
+  const admin = tree("en", false);
+  admin.props.people.find((person) => person.id === "placeholder:first").name = "Created Placeholder";
+  admin.card("Created Placeholder").props.onClick();
+  html = renderToStaticMarkup(admin.render());
+  assert.doesNotMatch(html, /Remove from Legacy Tree|Permanently delete Family Placeholder/);
+});
+
+test("tree member removal is authorized and preserves the account and Connected Lives", async () => {
+  const calls = [];
+  const revalidated = [];
+  const actions = load("app/actions/tree-relationships.ts", {
+    "node:crypto": { randomUUID: () => "unused" },
+    "next/cache": { revalidatePath: (path) => revalidated.push(path) },
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "owner" }) },
+    "@/lib/db": {
+      getSql: () => async (strings, ...values) => {
+        calls.push({ text: strings.join("?"), values });
+        return [{ removed: true }];
+      },
+    },
+  });
+  const formData = new FormData();
+  formData.set("treeId", "tree");
+  formData.set("person", "member:healoha");
+
+  const result = await actions.removeTreeMemberFromTree({}, formData);
+  assert.match(result.success, /account and Connected Lives connection remain/);
+  assert.match(calls[0].text, /actor\.role IN \('owner', 'admin'\)/);
+  assert.match(calls[0].text, /target\.user_id <> tree\.owner_user_id/);
+  assert.match(calls[0].text, /DELETE FROM legacy_tree_members/);
+  assert.match(calls[0].text, /clear_member_references/);
+  assert.match(calls[0].text, /reset_anchor/);
+  assert.doesNotMatch(calls[0].text, /DELETE FROM (users|connected_lives)/);
+  assert.ok(calls[0].values.includes("owner"));
+  assert.ok(calls[0].values.includes("healoha"));
+  assert.ok(calls[0].values.includes("tree"));
+  assert.deepEqual(revalidated, [
+    "/legacy-tree",
+    "/family-calendar",
+    "/connected-lives",
+    "/moments",
+    "/moments-for-us",
+    "/dashboard",
+    "/create-moment",
+  ]);
+});
+
+test("placeholder removal detaches without deleting its record or related content", async () => {
+  let queries;
+  const revalidated = [];
+  const sql = (strings, ...values) => ({ text: strings.join("?"), values });
+  sql.transaction = async (statements) => {
+    queries = statements;
+    return statements.map((_, index) => index === statements.length - 1 ? [{ id: "placeholder" }] : []);
+  };
+  const actions = load("app/actions/tree-relationships.ts", {
+    "node:crypto": { randomUUID: () => "unused" },
+    "next/cache": { revalidatePath: (path) => revalidated.push(path) },
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "owner" }) },
+    "@/lib/db": { getSql: () => sql },
+  });
+  const formData = new FormData();
+  formData.set("treeId", "tree");
+  formData.set("person", "placeholder:created");
+
+  const result = await actions.removeFamilyPlaceholderFromTree({}, formData);
+  const finalQuery = queries[queries.length - 1].text;
+  assert.match(finalQuery, /UPDATE family_placeholders AS target/);
+  assert.match(finalQuery, /legacy_tree_id = NULL/);
+  assert.doesNotMatch(finalQuery, /DELETE FROM/);
+  assert.match(result.success, /Honored Life, milestones, and linked Moments remain saved/);
+  assert.deepEqual(revalidated, [
+    "/legacy-tree",
+    "/family-calendar",
+    "/honored-lives",
+    "/moments-for-us",
+    "/dashboard",
+    "/create-moment",
+    "/cannot-open-until",
+  ]);
+});
+
+test("permanent placeholder deletion is owner-and-creator gated", async () => {
+  let queries;
+  const sql = (strings, ...values) => ({ text: strings.join("?"), values });
+  sql.transaction = async (statements) => {
+    queries = statements;
+    return statements.map((_, index) => index === statements.length - 1 ? [{ id: "placeholder" }] : []);
+  };
+  const actions = load("app/actions/tree-relationships.ts", {
+    "node:crypto": { randomUUID: () => "unused" },
+    "next/cache": { revalidatePath: () => {} },
+    "@/lib/auth": { getCurrentUser: async () => ({ id: "owner" }) },
+    "@/lib/db": { getSql: () => sql },
+  });
+  const formData = new FormData();
+  formData.set("treeId", "tree");
+  formData.set("person", "placeholder:created");
+
+  const result = await actions.deleteTreePlaceholder({}, formData);
+  assert.match(queries[1].text, /tree\.owner_user_id = \?/);
+  assert.match(queries[1].text, /target\.created_by_user_id = \?/);
+  assert.doesNotMatch(queries.map((query) => query.text).join("\n"), /contributor_user_id/);
+  assert.match(queries[queries.length - 1].text, /DELETE FROM family_placeholders AS target/);
+  assert.match(queries[queries.length - 1].text, /target\.created_by_user_id = \?/);
+  assert.doesNotMatch(queries.map((query) => query.text).join("\n"), /DELETE FROM (users|connected_lives)/);
+  assert.match(result.success, /Honored Life is preserved separately/);
 });
 
 test("Spanish tree controls and explicit identity choices remain distinct", () => {

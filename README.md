@@ -1131,6 +1131,26 @@ revoked sharing and removed membership take effect immediately. Expected births
 are one-time events. Reminder settings are saved for future integration; no
 reminder notifications are sent.
 
+Tree owners and admins can remove a non-owner account member from the selected
+person panel. This removes that person's membership and recorded family
+relationships from the tree, but preserves their account and separate
+Connected Lives connection. Their tree milestones remain saved and are hidden
+while they are not a member.
+
+Tree owners can remove Family Placeholders from the selected person panel
+without deleting them; this preserves attached Honored Lives, milestones, and
+linked Moments. Only the tree owner may permanently delete a placeholder, and
+only if they created the placeholder. Deletion
+preserves any attached Honored Life as a separate record and unlinks associated
+Moments. Placeholders assigned to Cannot Open Until deliveries cannot be
+permanently deleted. Removed placeholders can be restored by the tree owner
+from Removed Family Placeholders by selecting their relationship reference;
+other removed connections must be added again. When a removed person's former
+position was used by others, those relationships are marked for review rather
+than reassigned. Edit each recorded relationship to select a new reference.
+Apply `090_detachable_family_placeholders.sql` after the prerequisite migrations
+and a verified backup, before deploying this functionality.
+
 Migration 015 must be applied before deploying the Connected Lives™ directory.
 Existing relationship types and connection dates are not backfilled. New
 acceptances record an acceptance timestamp; older connections without one show

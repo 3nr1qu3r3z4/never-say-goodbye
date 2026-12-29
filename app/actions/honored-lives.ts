@@ -138,15 +138,15 @@ export async function updateHonoredLife(
   const changeNotes = form.has("notes");
   const photo = field(form, "photoData");
   const reference = field(form, "relationshipTo");
-  const changePosition = form.has("relationshipTo");
+  const changePosition = form.has("relationshipTo") && reference !== "unavailable";
   const showOnTree = form.get("showOnTree") === "on";
   const separator = reference.indexOf(":");
-  const referenceType = reference && reference !== "owner" ? reference.slice(0, separator) : null;
+  const referenceType = changePosition && reference && reference !== "owner" ? reference.slice(0, separator) : null;
   const referenceId = referenceType ? reference.slice(separator + 1) : null;
   if (!id || !name || name.length > 120 || !relationship || relationship.length > 80 || story.length > 1000 || notes.length > 2000) {
     return { error: text.invalidFields };
   }
-  if (reference && reference !== "owner" && (separator < 0 || !referenceType || !["member", "placeholder", "future"].includes(referenceType) || !referenceId || (referenceType === "placeholder" && referenceId === id))) {
+  if (changePosition && reference && reference !== "owner" && (separator < 0 || !referenceType || !["member", "placeholder", "future"].includes(referenceType) || !referenceId || (referenceType === "placeholder" && referenceId === id))) {
     return { error: text.invalidRelationship };
   }
   const validYear = (value: string) => !value || (/^\d{4}$/.test(value) && Number(value) >= 1000);
@@ -200,14 +200,16 @@ export async function updateHonoredLife(
           notes = CASE WHEN ${changeNotes} THEN ${notes || null} ELSE fp.notes END,
           line_partner_type = CASE WHEN ${changePosition} THEN ${referenceType} ELSE fp.line_partner_type END,
           line_partner_id = CASE WHEN ${changePosition} THEN ${referenceId} ELSE fp.line_partner_id END,
+          line_reference_unavailable = CASE WHEN ${changePosition} THEN FALSE ELSE fp.line_reference_unavailable END,
           updated_at = ${new Date().toISOString()}
       FROM honored_lives original
       WHERE original.id = ${id} AND original.contributor_user_id = ${user.id}
         AND fp.id = original.family_placeholder_id
+        AND (fp.legacy_tree_id IS NOT NULL OR fp.created_by_user_id = ${user.id})
         AND (NOT (${changePosition} OR ${changeNotes}) OR EXISTS (
           SELECT 1 FROM legacy_tree_members member
           WHERE member.tree_id = fp.legacy_tree_id AND member.user_id = ${user.id}
-        ))
+        ) OR (fp.legacy_tree_id IS NULL AND fp.created_by_user_id = ${user.id} AND NOT ${changePosition}))
         AND (NOT ${changePosition} OR
           (${referenceType}::text IS NOT DISTINCT FROM fp.line_partner_type AND ${referenceId}::text IS NOT DISTINCT FROM fp.line_partner_id) OR
           ${referenceType}::text IS NULL OR EXISTS (
@@ -257,7 +259,10 @@ export async function updateHonoredLife(
     WHERE h.id = ${id} AND h.contributor_user_id = ${user.id}
       AND (EXISTS (SELECT 1 FROM updated WHERE updated.id = h.family_placeholder_id) OR
         (h.family_placeholder_id IS NULL AND NOT ${showOnTree} AND NOT ${changePosition}
-         AND (NOT ${changeNotes} OR h.detached_notes_visible)))
+         AND (NOT ${changeNotes} OR h.detached_notes_visible)) OR
+        (NOT ${showOnTree} AND NOT ${changePosition} AND NOT ${changeNotes} AND EXISTS (
+          SELECT 1 FROM family_placeholders fp WHERE fp.id = h.family_placeholder_id AND fp.legacy_tree_id IS NULL
+        )))
     RETURNING h.id
     ` as { id: string }[];
   } catch (error) {

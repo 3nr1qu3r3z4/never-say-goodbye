@@ -82,6 +82,379 @@ export async function removeTreeRelationship(
   return { success: "Family relationship removed." };
 }
 
+export async function removeTreeMemberFromTree(
+  _previous: TreeRelationshipState,
+  formData: FormData,
+): Promise<TreeRelationshipState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in to manage family-tree members." };
+
+  const treeId = formData.get("treeId");
+  const selected = person(formData.get("person"));
+  if (
+    typeof treeId !== "string" ||
+    !treeId ||
+    treeId.length > 200 ||
+    !selected ||
+    selected.kind !== "member" ||
+    selected.id.length > 200
+  ) {
+    return { error: "Choose a valid family member to remove." };
+  }
+
+  const sql = getSql();
+  const now = new Date().toISOString();
+  const [result] = await sql`
+    WITH authorized AS MATERIALIZED (
+      SELECT tree.id AS tree_id, target.user_id AS target_user_id,
+             (tree.positioning_anchor_user_id = target.user_id) AS was_anchor
+      FROM legacy_trees AS tree
+      JOIN legacy_tree_members AS actor ON actor.tree_id = tree.id
+        AND actor.user_id = ${user.id} AND actor.role IN ('owner', 'admin')
+      JOIN legacy_tree_members AS target ON target.tree_id = tree.id
+        AND target.user_id = ${selected.id}
+      WHERE tree.id = ${treeId}
+        AND target.user_id <> tree.owner_user_id
+      FOR UPDATE OF tree, actor, target
+    ),
+    reset_anchor AS (
+      UPDATE legacy_trees AS tree
+      SET positioning_anchor_user_id = tree.owner_user_id,
+          positioning_anchor_placeholder_id = NULL
+      FROM authorized
+      WHERE tree.id = authorized.tree_id
+        AND tree.positioning_anchor_user_id = authorized.target_user_id
+      RETURNING tree.id
+    ),
+    clear_member_references AS (
+      UPDATE legacy_tree_members AS related
+      SET line_partner_type = NULL, line_partner_id = NULL, line_reference_unavailable = TRUE
+      FROM authorized
+      WHERE related.tree_id = authorized.tree_id
+        AND related.user_id <> authorized.target_user_id
+        AND ((related.line_partner_type = 'member' AND related.line_partner_id = authorized.target_user_id)
+          OR (authorized.was_anchor AND related.line_partner_type IS NULL))
+      RETURNING related.user_id
+    ),
+    clear_placeholder_references AS (
+      UPDATE family_placeholders AS related
+      SET line_partner_type = NULL, line_partner_id = NULL, line_reference_unavailable = TRUE, updated_at = ${now}
+      FROM authorized
+      WHERE related.legacy_tree_id = authorized.tree_id
+        AND ((related.line_partner_type = 'member' AND related.line_partner_id = authorized.target_user_id)
+          OR (authorized.was_anchor AND related.line_partner_type IS NULL))
+      RETURNING related.id
+    ),
+    clear_future_references AS (
+      UPDATE future_moment_makers AS related
+      SET line_partner_type = NULL, line_partner_id = NULL, line_reference_unavailable = TRUE, updated_at = ${now}
+      FROM authorized
+      WHERE related.legacy_tree_id = authorized.tree_id
+        AND ((related.line_partner_type = 'member' AND related.line_partner_id = authorized.target_user_id)
+          OR (authorized.was_anchor AND related.line_partner_type IS NULL))
+      RETURNING related.id
+    ),
+    removed AS (
+      DELETE FROM legacy_tree_members AS target
+      USING authorized
+      WHERE target.tree_id = authorized.tree_id
+        AND target.user_id = authorized.target_user_id
+      RETURNING target.user_id
+    )
+    SELECT EXISTS (SELECT 1 FROM removed) AS removed
+  ` as { removed: boolean }[];
+
+  if (!result?.removed) {
+    return {
+      error: "This family member could not be removed from the tree. Check your tree administrator access and that they are not the tree owner.",
+    };
+  }
+
+  revalidatePath("/legacy-tree");
+  revalidatePath("/family-calendar");
+  revalidatePath("/connected-lives");
+  revalidatePath("/moments");
+  revalidatePath("/moments-for-us");
+  revalidatePath("/dashboard");
+  revalidatePath("/create-moment");
+  return {
+    success: "Family member removed from this Legacy Tree. Their account and Connected Lives connection remain.",
+  };
+}
+
+async function changePlaceholderTreeMembership(
+  userId: string,
+  treeId: string,
+  placeholderId: string,
+  operation: "detach" | "delete",
+) {
+  const sql = getSql();
+  const requireCreator = operation === "delete";
+  const results = await sql.transaction([
+    sql`SELECT pg_advisory_xact_lock(hashtext('legacy-tree-relationships'), hashtext(${treeId}))`,
+    sql`
+      SELECT target.id
+      FROM legacy_trees AS tree
+      JOIN legacy_tree_members AS actor ON actor.tree_id = tree.id
+        AND actor.user_id = ${userId} AND actor.role = 'owner'
+      JOIN family_placeholders AS target ON target.legacy_tree_id = tree.id
+        AND target.id = ${placeholderId}
+      WHERE tree.id = ${treeId} AND tree.owner_user_id = ${userId}
+        AND NOT target.anonymized_tree_member
+        AND (${requireCreator} = FALSE OR (target.created_by_user_id = ${userId}
+          AND NOT EXISTS (SELECT 1 FROM cannot_open_until_settings WHERE placeholder_recipient_id = target.id)
+          AND NOT EXISTS (SELECT 1 FROM cannot_open_until_recipient_bindings WHERE recipient_kind = 'placeholder' AND recipient_id = target.id)
+          AND NOT EXISTS (SELECT 1 FROM cannot_open_until_claims WHERE recipient_kind = 'placeholder' AND recipient_id = target.id AND status IN ('open', 'pending', 'approved'))))
+      FOR UPDATE OF tree, actor, target
+    `,
+    sql`
+      UPDATE legacy_tree_members AS related
+      SET line_partner_type = NULL, line_partner_id = NULL, line_reference_unavailable = TRUE
+      WHERE related.tree_id = ${treeId}
+        AND EXISTS (
+          SELECT 1 FROM legacy_trees AS tree
+          JOIN legacy_tree_members AS actor ON actor.tree_id = tree.id
+          JOIN family_placeholders AS target ON target.legacy_tree_id = tree.id
+          WHERE tree.id = ${treeId} AND tree.owner_user_id = ${userId}
+            AND actor.user_id = ${userId} AND actor.role = 'owner'
+            AND target.id = ${placeholderId} AND NOT target.anonymized_tree_member
+            AND ((related.line_partner_type = 'placeholder' AND related.line_partner_id = target.id)
+              OR (related.line_partner_type IS NULL AND tree.positioning_anchor_placeholder_id = target.id))
+            AND (${requireCreator} = FALSE OR (target.created_by_user_id = ${userId}
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_settings WHERE placeholder_recipient_id = target.id)
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_recipient_bindings WHERE recipient_kind = 'placeholder' AND recipient_id = target.id)
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_claims WHERE recipient_kind = 'placeholder' AND recipient_id = target.id AND status IN ('open', 'pending', 'approved'))))
+        )
+    `,
+    sql`
+      UPDATE family_placeholders AS related
+      SET line_partner_type = NULL, line_partner_id = NULL, line_reference_unavailable = TRUE, updated_at = ${new Date().toISOString()}
+      WHERE related.legacy_tree_id = ${treeId} AND related.id <> ${placeholderId}
+        AND EXISTS (
+          SELECT 1 FROM legacy_trees AS tree
+          JOIN legacy_tree_members AS actor ON actor.tree_id = tree.id
+          JOIN family_placeholders AS target ON target.legacy_tree_id = tree.id
+          WHERE tree.id = ${treeId} AND tree.owner_user_id = ${userId}
+            AND actor.user_id = ${userId} AND actor.role = 'owner'
+            AND target.id = ${placeholderId} AND NOT target.anonymized_tree_member
+            AND ((related.line_partner_type = 'placeholder' AND related.line_partner_id = target.id)
+              OR (related.line_partner_type IS NULL AND tree.positioning_anchor_placeholder_id = target.id))
+            AND (${requireCreator} = FALSE OR (target.created_by_user_id = ${userId}
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_settings WHERE placeholder_recipient_id = target.id)
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_recipient_bindings WHERE recipient_kind = 'placeholder' AND recipient_id = target.id)
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_claims WHERE recipient_kind = 'placeholder' AND recipient_id = target.id AND status IN ('open', 'pending', 'approved'))))
+        )
+    `,
+    sql`
+      UPDATE future_moment_makers AS related
+      SET line_partner_type = NULL, line_partner_id = NULL, line_reference_unavailable = TRUE, updated_at = ${new Date().toISOString()}
+      WHERE related.legacy_tree_id = ${treeId}
+        AND EXISTS (
+          SELECT 1 FROM legacy_trees AS tree
+          JOIN legacy_tree_members AS actor ON actor.tree_id = tree.id
+          JOIN family_placeholders AS target ON target.legacy_tree_id = tree.id
+          WHERE tree.id = ${treeId} AND tree.owner_user_id = ${userId}
+            AND actor.user_id = ${userId} AND actor.role = 'owner'
+            AND target.id = ${placeholderId} AND NOT target.anonymized_tree_member
+            AND ((related.line_partner_type = 'placeholder' AND related.line_partner_id = target.id)
+              OR (related.line_partner_type IS NULL AND tree.positioning_anchor_placeholder_id = target.id))
+            AND (${requireCreator} = FALSE OR (target.created_by_user_id = ${userId}
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_settings WHERE placeholder_recipient_id = target.id)
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_recipient_bindings WHERE recipient_kind = 'placeholder' AND recipient_id = target.id)
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_claims WHERE recipient_kind = 'placeholder' AND recipient_id = target.id AND status IN ('open', 'pending', 'approved'))))
+        )
+    `,
+    sql`
+      UPDATE legacy_trees AS tree
+      SET positioning_anchor_user_id = tree.owner_user_id,
+          positioning_anchor_placeholder_id = NULL
+      WHERE tree.id = ${treeId} AND tree.owner_user_id = ${userId}
+        AND tree.positioning_anchor_placeholder_id = ${placeholderId}
+        AND EXISTS (
+          SELECT 1 FROM legacy_tree_members AS actor
+          JOIN family_placeholders AS target ON target.legacy_tree_id = actor.tree_id
+          WHERE actor.tree_id = tree.id AND actor.user_id = ${userId} AND actor.role = 'owner'
+            AND target.id = ${placeholderId} AND NOT target.anonymized_tree_member
+            AND (${requireCreator} = FALSE OR (target.created_by_user_id = ${userId}
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_settings WHERE placeholder_recipient_id = target.id)
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_recipient_bindings WHERE recipient_kind = 'placeholder' AND recipient_id = target.id)
+              AND NOT EXISTS (SELECT 1 FROM cannot_open_until_claims WHERE recipient_kind = 'placeholder' AND recipient_id = target.id AND status IN ('open', 'pending', 'approved'))))
+        )
+    `,
+    operation === "detach"
+      ? sql`
+          UPDATE family_placeholders AS target
+          SET former_tree_id = target.legacy_tree_id, legacy_tree_id = NULL, line_partner_type = NULL, line_partner_id = NULL,
+              updated_at = ${new Date().toISOString()}
+          WHERE target.id = ${placeholderId} AND target.legacy_tree_id = ${treeId}
+            AND EXISTS (
+              SELECT 1 FROM legacy_trees AS tree
+              JOIN legacy_tree_members AS actor ON actor.tree_id = tree.id
+              WHERE tree.id = ${treeId} AND tree.owner_user_id = ${userId}
+                AND actor.user_id = ${userId} AND actor.role = 'owner'
+                AND NOT target.anonymized_tree_member
+            )
+          RETURNING target.id
+        `
+      : sql`
+          DELETE FROM family_placeholders AS target
+          WHERE target.id = ${placeholderId} AND target.legacy_tree_id = ${treeId}
+            AND target.created_by_user_id = ${userId}
+            AND NOT EXISTS (SELECT 1 FROM cannot_open_until_settings WHERE placeholder_recipient_id = target.id)
+            AND NOT EXISTS (SELECT 1 FROM cannot_open_until_recipient_bindings WHERE recipient_kind = 'placeholder' AND recipient_id = target.id)
+            AND NOT EXISTS (SELECT 1 FROM cannot_open_until_claims WHERE recipient_kind = 'placeholder' AND recipient_id = target.id AND status IN ('open', 'pending', 'approved'))
+            AND EXISTS (
+              SELECT 1 FROM legacy_trees AS tree
+              JOIN legacy_tree_members AS actor ON actor.tree_id = tree.id
+              WHERE tree.id = ${treeId} AND tree.owner_user_id = ${userId}
+                AND actor.user_id = ${userId} AND actor.role = 'owner'
+                AND NOT target.anonymized_tree_member
+            )
+          RETURNING target.id
+        `,
+  ]);
+  const changed = results[results.length - 1] as { id: string }[];
+  return changed.length > 0;
+}
+
+export async function removeFamilyPlaceholderFromTree(
+  _previous: TreeRelationshipState,
+  formData: FormData,
+): Promise<TreeRelationshipState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in to manage family-tree members." };
+
+  const treeId = formData.get("treeId");
+  const selected = person(formData.get("person"));
+  if (
+    typeof treeId !== "string" ||
+    !treeId ||
+    treeId.length > 200 ||
+    !selected ||
+    selected.kind !== "placeholder" ||
+    selected.id.length > 200
+  ) {
+    return { error: "Choose a valid family placeholder to remove." };
+  }
+
+  const removed = await changePlaceholderTreeMembership(user.id, treeId, selected.id, "detach");
+  if (!removed) {
+    return { error: "This family placeholder could not be removed from the tree. Only the tree owner can remove it." };
+  }
+
+  revalidatePath("/legacy-tree");
+  revalidatePath("/family-calendar");
+  revalidatePath("/honored-lives");
+  revalidatePath("/moments-for-us");
+  revalidatePath("/dashboard");
+  revalidatePath("/create-moment");
+  revalidatePath("/cannot-open-until");
+  return {
+    success: "Family Placeholder removed from this Legacy Tree. Its Honored Life, milestones, and linked Moments remain saved.",
+  };
+}
+
+export async function restoreFamilyPlaceholderToTree(
+  _previous: TreeRelationshipState,
+  formData: FormData,
+): Promise<TreeRelationshipState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in to manage family-tree members." };
+
+  const treeId = formData.get("treeId");
+  const selected = person(formData.get("person"));
+  const reference = person(formData.get("relatedTo"));
+  if (typeof treeId !== "string" || !treeId || treeId.length > 200 ||
+      !selected || selected.kind !== "placeholder" || selected.id.length > 200 ||
+      !reference || reference.id.length > 200) {
+    return { error: "Choose a saved placeholder and a person to relate them to." };
+  }
+  const sql = getSql();
+  const [result] = await sql`
+    WITH authorized AS MATERIALIZED (
+      SELECT tree.id, tree.positioning_anchor_user_id, tree.positioning_anchor_placeholder_id
+      FROM legacy_trees tree
+      JOIN legacy_tree_members actor ON actor.tree_id = tree.id
+        AND actor.user_id = ${user.id} AND actor.role = 'owner'
+      JOIN family_placeholders target ON target.former_tree_id = tree.id
+        AND target.id = ${selected.id} AND target.legacy_tree_id IS NULL
+      WHERE tree.id = ${treeId} AND tree.owner_user_id = ${user.id}
+        AND NOT target.anonymized_tree_member
+        AND legacy_tree_person_selectable(tree.id, ${reference.kind}, ${reference.id})
+        AND NOT (${reference.kind} = 'placeholder' AND EXISTS (
+          SELECT 1 FROM family_placeholders p WHERE p.id = ${reference.id} AND p.anonymized_tree_member
+        ))
+      FOR UPDATE OF tree, actor, target
+    ), restored AS (
+      UPDATE family_placeholders target
+      SET legacy_tree_id = authorized.id, former_tree_id = NULL,
+          line_reference_unavailable = FALSE,
+          line_partner_type = CASE
+            WHEN (${reference.kind} = 'member' AND authorized.positioning_anchor_user_id = ${reference.id})
+              OR (${reference.kind} = 'placeholder' AND authorized.positioning_anchor_placeholder_id = ${reference.id})
+            THEN NULL ELSE ${reference.kind} END,
+          line_partner_id = CASE
+            WHEN (${reference.kind} = 'member' AND authorized.positioning_anchor_user_id = ${reference.id})
+              OR (${reference.kind} = 'placeholder' AND authorized.positioning_anchor_placeholder_id = ${reference.id})
+            THEN NULL ELSE ${reference.id} END,
+          updated_at = ${new Date().toISOString()}
+      FROM authorized
+      WHERE target.id = ${selected.id}
+      RETURNING target.id
+    ), shown AS (
+      UPDATE honored_lives h SET show_on_tree = TRUE
+      FROM restored WHERE h.family_placeholder_id = restored.id
+      RETURNING h.id
+    )
+    SELECT EXISTS (SELECT 1 FROM restored) AS restored
+  ` as { restored: boolean }[];
+  if (!result?.restored) {
+    return { error: "This placeholder could not be restored. Check that you own the tree and selected an available person." };
+  }
+  for (const path of ["/legacy-tree", "/family-calendar", "/honored-lives", "/moments-for-us", "/dashboard", "/create-moment", "/cannot-open-until"]) {
+    revalidatePath(path);
+  }
+  return { success: "Family Placeholder restored. Add any other family connections again." };
+}
+
+export async function deleteTreePlaceholder(
+  _previous: TreeRelationshipState,
+  formData: FormData,
+): Promise<TreeRelationshipState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in to manage family-tree members." };
+
+  const treeId = formData.get("treeId");
+  const selected = person(formData.get("person"));
+  if (
+    typeof treeId !== "string" ||
+    !treeId ||
+    treeId.length > 200 ||
+    !selected ||
+    selected.kind !== "placeholder" ||
+    selected.id.length > 200
+  ) {
+    return { error: "Choose a valid family placeholder to delete." };
+  }
+
+  const deleted = await changePlaceholderTreeMembership(user.id, treeId, selected.id, "delete");
+  if (!deleted) {
+    return { error: "This placeholder cannot be deleted. Only the tree owner who created it can delete it, and it cannot be a Cannot Open Until recipient." };
+  }
+
+  revalidatePath("/legacy-tree");
+  revalidatePath("/family-calendar");
+  revalidatePath("/honored-lives");
+  revalidatePath("/moments");
+  revalidatePath("/moments-for-us");
+  revalidatePath("/dashboard");
+  revalidatePath("/create-moment");
+  revalidatePath("/cannot-open-until");
+  return {
+    success: "Family Placeholder deleted. Any attached Honored Life is preserved separately, and linked Moments remain in your account but are unlinked.",
+  };
+}
+
 export async function updateLegacyTreeConnection(
   _previous: TreeRelationshipState,
   formData: FormData,
@@ -118,7 +491,7 @@ export async function updateLegacyTreeConnection(
     let rows: { id: string }[];
     if (subject.kind === "member") {
       rows = await sql`
-        UPDATE legacy_tree_members SET relationship = ${label}, line_partner_type = ${referenceType}, line_partner_id = ${referenceId}
+        UPDATE legacy_tree_members SET relationship = ${label}, line_partner_type = ${referenceType}, line_partner_id = ${referenceId}, line_reference_unavailable = FALSE
         WHERE tree_id = ${treeId} AND user_id = ${subject.id}
           AND EXISTS (SELECT 1 FROM legacy_tree_members WHERE tree_id = ${treeId} AND user_id = ${user.id} AND role IN ('owner', 'admin'))
           AND legacy_tree_person_selectable(${treeId}, ${reference.kind}, ${reference.id})
@@ -127,7 +500,7 @@ export async function updateLegacyTreeConnection(
     } else if (subject.kind === "placeholder") {
       rows = await sql`
         UPDATE family_placeholders SET relationship = ${label}, line_partner_type = ${referenceType},
-          line_partner_id = ${referenceId}, updated_at = ${new Date().toISOString()}
+          line_partner_id = ${referenceId}, line_reference_unavailable = FALSE, updated_at = ${new Date().toISOString()}
         WHERE legacy_tree_id = ${treeId} AND id = ${subject.id} AND NOT anonymized_tree_member
           AND EXISTS (SELECT 1 FROM legacy_tree_members WHERE tree_id = ${treeId} AND user_id = ${user.id} AND role IN ('owner', 'admin'))
           AND legacy_tree_person_selectable(${treeId}, 'placeholder', ${subject.id})
@@ -137,7 +510,7 @@ export async function updateLegacyTreeConnection(
     } else {
       rows = await sql`
         UPDATE future_moment_makers SET relationship = ${label}, line_partner_type = ${referenceType},
-          line_partner_id = ${referenceId}, updated_at = ${new Date().toISOString()}
+          line_partner_id = ${referenceId}, line_reference_unavailable = FALSE, updated_at = ${new Date().toISOString()}
         WHERE legacy_tree_id = ${treeId} AND id = ${subject.id}
           AND EXISTS (SELECT 1 FROM legacy_tree_members WHERE tree_id = ${treeId} AND user_id = ${user.id} AND role IN ('owner', 'admin'))
           AND legacy_tree_person_selectable(${treeId}, 'future', ${subject.id})

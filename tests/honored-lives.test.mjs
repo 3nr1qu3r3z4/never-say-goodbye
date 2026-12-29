@@ -626,6 +626,8 @@ test("Honored Lives creation, access and atomicity in PostgreSQL", {
       "./family-date-link": { default: () => null },
       "./tree-milestones-panel": { default: () => null },
       "./print-tree-button": { default: () => null },
+      "./tree-transfer": { default: () => null },
+      "./restore-placeholder": { default: () => null },
     }).default;
     async function renderTree() {
       let element = await family();

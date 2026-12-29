@@ -460,7 +460,10 @@ test("export does not reparent legacy relatives after ownership transfer", async
   sql.transaction = async () => [
     [{ ownerId: "recipient", ownerName: "Recipient", ownerSurname: null, anchorUserId: "former", anchorPlaceholderId: null }],
     [{ kind: "member", id: "former", name: "Former", relationship: "Family Member", linePartnerType: null, linePartnerId: null }],
-    [{ kind: "placeholder", id: "child", name: "Child", relationship: "Child", linePartnerType: null, linePartnerId: null }],
+    [
+      { kind: "placeholder", id: "child", name: "Child", relationship: "Child", linePartnerType: null, linePartnerId: null },
+      { kind: "placeholder", id: "review", name: "Review", relationship: "Mother", linePartnerType: null, linePartnerId: null, lineReferenceUnavailable: true },
+    ],
     [],
   ];
   const route = loadModule("app/api/legacy-tree/[id]/pdf/route.ts", {
@@ -479,9 +482,13 @@ test("export does not reparent legacy relatives after ownership transfer", async
   const response = await route.POST(new Request("http://localhost", { method: "POST", body }), { params: Promise.resolve({ id: "tree" }) });
   assert.equal(response.status, 200);
   assert.deepEqual(exported.find((entry) => entry.data.id === "child").data, {
-    id: "child", linePartnerType: "member", linePartnerId: "former",
+    id: "child", linePartnerType: "member", linePartnerId: "former", lineReferenceUnavailable: undefined,
   });
   assert.ok(exportData.exportTreeSections(exported, "Recipient").find((section) => section.label === "Additional Family").people.some((entry) => entry.data.id === "child"));
+  const review = exported.find((entry) => entry.data.id === "review");
+  assert.equal(review.data.linePartnerId, null);
+  assert.equal(review.data.lineReferenceUnavailable, true);
+  assert.ok(exportData.exportTreeSections(exported, "Recipient").find((section) => section.label === "Additional Family").people.some((entry) => entry.data.id === "review"));
 });
 
 test("export endpoint enforces authentication and tree membership before generating", async () => {

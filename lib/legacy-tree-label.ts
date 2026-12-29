@@ -2,7 +2,7 @@ import { relationshipToOwner, type FamilyRelationship } from "./family-relations
 import { legacyTreeText } from "./locales/legacy-tree";
 import type { Language } from "./language";
 
-type Person = { id: string; legacyRelationship: string; legacyReference: string | null };
+type Person = { id: string; legacyRelationship: string; legacyReference: string | null; legacyReferenceUnavailable?: boolean };
 
 const words = {
   en: {
@@ -31,6 +31,10 @@ export function ownerRelationshipLabel(
   const t = words[language];
   if (person.id === owner) return t.owner;
   const recorded = person.legacyRelationship?.trim() ?? "";
+  if (person.legacyReferenceUnavailable) {
+    const review = language === "es" ? "parentesco por revisar" : "relationship needs review";
+    return recorded ? `${legacyTreeText(language, recorded)} · ${review}` : review;
+  }
   if (recorded && recorded.toLowerCase() !== "family member") {
     const reference = person.legacyReference ?? owner;
     if (reference === owner) return legacyTreeText(language, recorded);
