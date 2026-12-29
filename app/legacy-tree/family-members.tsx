@@ -412,7 +412,6 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
             ...layout.generations.flatMap((generation) => generation.members),
             ...layout.unpositioned,
           ];
-          const names = new Map(layoutPeople.map((person) => [`${person.kind}:${person.data.id}`, person.name]));
           const displayPeople: TreeDisplayPerson[] = layoutPeople.map((person) => ({
             id: `${person.kind}:${person.data.id}`,
             name: person.name,
@@ -469,31 +468,17 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
           );
 
           function renderPerson(person: (typeof layout.generations)[number]["members"][number]) {
-            const label = ownerRelationshipLabel({
-              id: `${person.kind}:${person.data.id}`,
-              legacyRelationship: person.relationship ?? "",
-              legacyReference: treePositioningReference(person, anchor),
-              legacyReferenceUnavailable: person.data.lineReferenceUnavailable,
-            }, `member:${tree.ownerId}`, treeRelationships, language, names);
             if (person.kind === "member") {
               const member = person.data;
-              return (
-                    <li key={`member-${member.treeId}-${member.id}`} className={`${cardClassName} w-40 shrink-0 sm:w-56`}>
-                      <p className="font-serif text-lg text-white">{member.displayName}</p>
-                      <p className="mt-1 text-sm text-slate-400">
-                        {person.isOwner && member.id === userId ? text("Tree owner · You") : member.id === userId ? `${text("You")} · ${label}` : label}
-                      </p>
-                      {(member.id === userId || (isAdmin && member.allowAdmin)) && <FamilyDateLink treeId={tree.id} type="user" id={member.id} name={member.displayName} language={language} />}
-                    </li>
-              );
+              return (member.id === userId || (isAdmin && member.allowAdmin))
+                ? <li key={`member-${member.treeId}-${member.id}`}><FamilyDateLink treeId={tree.id} type="user" id={member.id} name={member.displayName} language={language} /></li>
+                : null;
             }
             if (person.kind === "future") {
               const member = person.data;
               return (
-                    <li key={`future-${member.id}`} className={`${cardClassName} w-40 shrink-0 sm:w-56`}>
-                      <p className="font-serif text-lg text-white">{member.name}</p>
-                      <p className="mt-1 text-sm text-slate-400">{label}</p>
-                      <p className="mt-2 text-xs text-[color:var(--nsg-accent-light)]">
+                    <li key={`future-${member.id}`}>
+                      <p className="text-xs text-[color:var(--nsg-accent-light)]">
                         {text(member.status === "claimed" ? "Claimed" : "Awaiting Claim")}
                       </p>
                       {isAdmin && <FamilyDateLink treeId={tree.id} type="future" id={member.id} name={member.name} language={language} />}
@@ -501,23 +486,18 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
               );
             }
             const member = person.data;
-            if (member.anonymizedTreeMember) {
-              return <li key={`placeholder-${member.id}`} className={`${cardClassName} w-40 shrink-0 sm:w-56`}><p className="font-serif text-lg text-white">{member.name}</p><p className="mt-1 text-sm text-slate-400">{label}</p></li>;
-            }
+            if (member.anonymizedTreeMember) return null;
             return (
-                    <li key={`placeholder-${member.id}`} id={member.isHonored ? `honored-life-${member.id}` : undefined} className={`${cardClassName} w-40 shrink-0 scroll-mt-6 sm:w-56`}>
+                    <li key={`placeholder-${member.id}`} id={member.isHonored ? `honored-life-${member.id}` : undefined} className="scroll-mt-6">
                       <span className="inline-flex rounded-full border border-[color:var(--nsg-accent)]/30 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">
                         {member.isHonored ? "🕊 Honored Life™" : "Placeholder"}
                       </span>
                       {member.isHonored && member.profilePhoto && (
                         <Image src={member.profilePhoto} alt="" width={96} height={96} unoptimized className="mt-4 h-24 w-24 rounded-full object-cover" />
                       )}
-                      <p className="mt-3 font-serif text-lg text-white">{member.name}</p>
-                      <p className="mt-1 text-sm text-slate-300">
-                        {label}
-                        {member.birthYear || member.deathYear
-                          ? ` · ${member.birthYear ?? "?"}–${member.deathYear ?? "?"}` : ""}
-                      </p>
+                      {(member.birthYear || member.deathYear) && <p className="mt-1 text-sm text-slate-300">
+                        {member.birthYear ?? "?"}–{member.deathYear ?? "?"}
+                      </p>}
                       {member.isHonored && (member.birthDate || member.passingDate) && (
                         <p className="mt-2 text-sm text-slate-400">
                           {member.birthDate && `${text("Born:")} ${readableDate(member.birthDate, language)}`}

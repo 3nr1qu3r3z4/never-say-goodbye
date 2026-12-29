@@ -161,6 +161,36 @@ test("tree navigation uses recorded parentage and supports focusing and generati
   assert.doesNotMatch(renderToStaticMarkup(t.render()), /Return to My Tree/);
 });
 
+test("person details keep connection management inside the collapsed editor", () => {
+  for (const id of ["placeholder:first", "member:owner", "placeholder:anonymous"]) {
+    const t = tree();
+    if (id === "placeholder:anonymous") {
+      t.props.people.push({
+        ...t.props.people[0], id, name: "Former Member", anonymized: true,
+      });
+      t.props.relationships.push({ kind: "parent", from: id, to: "member:owner", id: null });
+    }
+    const person = t.props.people.find((item) => item.id === id);
+    t.card(person.name, id === "placeholder:first" ? 0 : undefined).props.onClick();
+    const section = t.nodes().find((node) => node.type === "section" && node.props["aria-label"] === person.name);
+    const editor = t.nodes(section).find((node) => node.type === "details");
+    assert.ok(editor);
+    assert.ok(!editor.props.open);
+    const addForm = t.nodes(editor).find((node) => node.type === "form" &&
+      t.nodes(node).some((child) => child.type === "select" && child.props.name === "relation"));
+    assert.ok(addForm);
+    assert.equal(t.nodes(section).filter((node) => node.type === "select" && node.props.name === "relation").length, 1);
+    if (id === "placeholder:first") {
+      assert.match(renderToStaticMarkup(editor), /Edit recorded relationship/);
+      assert.ok(t.nodes(editor).some((node) => node.type === "select" && node.props.name === "relationship"));
+      assert.match(renderToStaticMarkup(section), /Recorded connections/);
+      assert.match(renderToStaticMarkup(section), /Focus Tree Here/);
+      assert.match(renderToStaticMarkup(section), /Delete/);
+      assert.match(renderToStaticMarkup(section), /Close/);
+    }
+  }
+});
+
 test("tree labels show the selected relationship and its reference person", () => {
   for (const [language, expected] of [["en", "Sister of Partner"], ["es", "Hermana de Partner"]]) {
     const t = tree(language);

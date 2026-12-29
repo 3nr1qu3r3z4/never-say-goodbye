@@ -42,7 +42,7 @@ const interactiveTree = loadModule("app/legacy-tree/interactive-family-tree.tsx"
   "react/jsx-runtime": jsxRuntime,
   react: React,
   "next/image": { default: (props) => React.createElement("img", props) },
-  "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, removeTreeMemberFromTree: () => {}, removeFamilyPlaceholderFromTree: () => {}, deleteTreePlaceholder: () => {}, updateLegacyTreeConnection: () => {} },
+  "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, removeTreeMemberFromTree: () => {}, removeFamilyPlaceholderFromTree: () => {}, deleteTreePlaceholder: () => {}, deleteTreeHonoredLife: () => {}, updateLegacyTreeConnection: () => {} },
   "@/lib/legacy-tree-label": treeLabels,
   "@/lib/legacy-tree-layout": treeLayout,
   "@/lib/legacy-tree-navigation": treeNavigation,
@@ -116,7 +116,7 @@ test("tree deduplicates undirected edges and assigns deterministic ID-based deto
       "react/jsx-runtime": jsxRuntime,
       react: React,
       "next/image": { default: () => null },
-      "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, removeTreeMemberFromTree: () => {}, removeFamilyPlaceholderFromTree: () => {}, deleteTreePlaceholder: () => {}, updateLegacyTreeConnection: () => {} },
+      "@/app/actions/tree-relationships": { addTreeRelationship: () => {}, removeTreeRelationship: () => {}, removeTreeMemberFromTree: () => {}, removeFamilyPlaceholderFromTree: () => {}, deleteTreePlaceholder: () => {}, deleteTreeHonoredLife: () => {}, updateLegacyTreeConnection: () => {} },
       "@/lib/legacy-tree-label": { ownerRelationshipLabel: () => "" },
       "@/lib/legacy-tree-layout": {
         ...treeLayout,
@@ -201,7 +201,7 @@ test("transferred tree keeps anonymous anchor private and labels recorded relati
   assert.equal(anonymous.photo, null);
   assert.equal(anonymous.profileHref, null);
   assert.equal(anonymous.badge, null);
-  assert.match(treeDetails(props), /Antiguo miembro de la familia/);
+  assert.equal(anonymous.detail, null);
   assert.doesNotMatch(html + treeDetails(props), /SECRET|1900|honored-lives\/secret/);
   assert.match(html, /Hijo\/a de Antiguo miembro de la familia/);
 });
@@ -487,6 +487,11 @@ test("date shortcuts appear only for people the viewer can manage", async () => 
   const details = treeDetails(captured[0]);
   for (const name of ["Owner", "Allowed", "Future", "Family"]) assert.ok(details.includes(`Edit dates for ${name}`));
   assert.doesNotMatch(details, /Edit dates for Private/);
+  const placeholder = captured[0].people.find((person) => person.id === "placeholder:placeholder");
+  const placeholderDetails = renderToStaticMarkup(placeholder.detail);
+  assert.doesNotMatch(placeholderDetails, />Family<\/p>|>Mother<\/p>/);
+  assert.match(placeholderDetails, /Create a moment/);
+  assert.doesNotMatch(placeholderDetails, /rounded-2xl/);
 });
 
 test("family generations retain selected labels and unresolved people", async () => {

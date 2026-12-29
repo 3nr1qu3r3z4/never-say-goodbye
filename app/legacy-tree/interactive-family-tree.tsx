@@ -385,9 +385,11 @@ export default function InteractiveFamilyTree({
             </li>;
           })}</ul>
         </div>}
-        {canEdit && !selectedPerson.anonymized && !(selectedPerson.id === owner && owner === anchor) && <details className="mt-4">
-          <summary className="cursor-pointer text-sm font-semibold text-[color:var(--nsg-accent-light)]">{t.edit}</summary>
-          <form action={updateAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "update" })} className="mt-3 flex flex-wrap items-end gap-3">
+        {canEdit && <details className="mt-4">
+          <summary className="cursor-pointer text-sm font-semibold text-[color:var(--nsg-accent-light)]">
+            {!selectedPerson.anonymized && !(selectedPerson.id === owner && owner === anchor) ? t.edit : t.connect}
+          </summary>
+          {!selectedPerson.anonymized && !(selectedPerson.id === owner && owner === anchor) && <form action={updateAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "update" })} className="mt-3 flex flex-wrap items-end gap-3">
             <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
             <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relatedTo}
               <select name="relatedTo" required defaultValue={selectedPerson.legacyReferenceUnavailable ? "" : selectedPerson.legacyReference ?? anchor} className={field}>
@@ -402,16 +404,16 @@ export default function InteractiveFamilyTree({
               </select>
             </label>
             <button type="submit" className={control} disabled={updating}>{updating ? t.saving : t.update}</button>
+          </form>}
+          <form action={addAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "add" })} className="mt-4 flex flex-wrap items-end gap-3">
+            <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
+            <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relatedTo}<select name="relatedTo" required defaultValue="" className={field}>
+              <option value="" disabled>{t.select}</option>{people.filter((person) => person.id !== selectedPerson.id).map((person) => <option key={person.id} value={person.id}>{optionLabel(person)}</option>)}
+            </select></label>
+            <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relation}<select name="relation" className={field}><option value="parent">{t.parentOf}</option><option value="child">{t.childOf}</option><option value="partner">{t.partnerOf}</option><option value="sibling">{t.siblingOf}</option></select></label>
+            <button type="submit" className={control} disabled={adding}>{adding ? t.saving : t.save}</button>
           </form>
         </details>}
-        {canEdit && <form action={addAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "add" })} className="mt-4 flex flex-wrap items-end gap-3">
-          <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
-          <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relatedTo}<select name="relatedTo" required defaultValue="" className={field}>
-            <option value="" disabled>{t.select}</option>{people.filter((person) => person.id !== selectedPerson.id).map((person) => <option key={person.id} value={person.id}>{optionLabel(person)}</option>)}
-          </select></label>
-          <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-slate-300">{t.relation}<select name="relation" className={field}><option value="parent">{t.parentOf}</option><option value="child">{t.childOf}</option><option value="partner">{t.partnerOf}</option><option value="sibling">{t.siblingOf}</option></select></label>
-          <button type="submit" className={control} disabled={adding}>{adding ? t.saving : t.save}</button>
-        </form>}
         {canOpenRemovalDialog && <dialog
           ref={removalDialog}
           id={removalDialogId}
