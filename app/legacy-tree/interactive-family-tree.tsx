@@ -30,6 +30,7 @@ export type TreeDisplayPerson = {
   legacyReference: string | null;
   legacyReferenceUnavailable?: boolean;
   anonymized?: boolean;
+  represented?: boolean;
   canPermanentlyDeletePlaceholder?: boolean;
   canPermanentlyDeleteHonoredLife?: boolean;
   detail: ReactNode;
@@ -65,6 +66,9 @@ const translations = {
     removalMemberIntro: "This action affects only this Legacy Tree, not the person's account.",
     removalPlaceholderIntro: "Choose whether to remove this person from the tree or permanently delete an item you created.",
     removalPlaceholderOnlyIntro: "You can remove this placeholder from the tree, but only its creator can permanently delete it.",
+    removalRepresentedTitle: "Remove this person from the Legacy Tree?",
+    removalRepresentedIntro: "This action affects only this Legacy Tree, not the person's account or Connected Lives connection.",
+    removeRepresentedWarning: "This removes the person and their recorded tree connections. Their original family information, Honored Life, milestones, and linked Moments remain saved. You can restore the family record from Removed Family Placeholders.",
     removingMember: "Removing…",
     removePlaceholder: "Remove from Legacy Tree",
     removePlaceholderWarning: "This removes the Family Placeholder from this tree and clears its recorded tree connections. The placeholder, any attached Honored Life, tree milestones, and linked Moments remain saved. Find it under Removed Family Placeholders to restore it.",
@@ -103,6 +107,9 @@ const translations = {
     removalMemberIntro: "Esta acción solo afecta a este Árbol Familiar, no a la cuenta de la persona.",
     removalPlaceholderIntro: "Elige si quieres quitar a esta persona del árbol o eliminar permanentemente un elemento que creaste.",
     removalPlaceholderOnlyIntro: "Puedes quitar este marcador del árbol, pero solo su creador puede eliminarlo permanentemente.",
+    removalRepresentedTitle: "¿Quitar a esta persona del Árbol Familiar?",
+    removalRepresentedIntro: "Esta acción solo afecta a este Árbol Familiar, no a la cuenta ni a la conexión de Connected Lives de la persona.",
+    removeRepresentedWarning: "Esto quita a la persona y sus conexiones registradas del árbol. Su información familiar original, Honored Life, hitos y Momentos vinculados se conservan. Puedes restaurar el registro desde Marcadores familiares retirados.",
     removingMember: "Quitando…",
     removePlaceholder: "Quitar del Árbol Familiar",
     removePlaceholderWarning: "Esto quita el Marcador Familiar de este árbol y elimina sus conexiones registradas. El marcador, cualquier Honored Life asociado, los hitos del árbol y los Momentos vinculados se conservan. Puedes restaurarlo desde Marcadores familiares retirados.",
@@ -125,6 +132,7 @@ const actionMessages: Record<string, string> = {
   "Choose a valid family placeholder to remove.": "Elige un marcador familiar válido para quitar.",
   "This family placeholder could not be removed from the tree. Only the tree owner can remove it.": "No se pudo quitar este marcador familiar del árbol. Solo el propietario del árbol puede hacerlo.",
   "Family Placeholder removed from this Legacy Tree. Its Honored Life, milestones, and linked Moments remain saved.": "El Marcador Familiar se quitó de este Árbol Familiar. Su Honored Life, hitos y Momentos vinculados se conservan.",
+  "Person removed from this Legacy Tree. Their family information, Honored Life, milestones, and linked Moments remain saved.": "La persona se quitó de este Árbol Familiar. Su información familiar, Honored Life, hitos y Momentos vinculados se conservan.",
   "Choose a valid family placeholder to delete.": "Elige un marcador familiar válido para eliminar.",
   "This placeholder cannot be deleted. Only the tree owner who created it can delete it, and it cannot be a Cannot Open Until recipient.": "No se puede eliminar este marcador. Solo el propietario del árbol que lo creó puede eliminarlo y no puede ser destinatario de Cannot Open Until.",
   "Family Placeholder deleted. Any attached Honored Life is preserved separately, and linked Moments remain in your account but are unlinked.": "El Marcador Familiar se eliminó. Cualquier Honored Life asociado se conserva por separado y los Momentos vinculados permanecen en tu cuenta, pero se desvinculan.",
@@ -424,12 +432,12 @@ export default function InteractiveFamilyTree({
           className="fixed inset-0 m-auto max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-rose-300/30 bg-[color:var(--nsg-background)] p-6 text-slate-100 shadow-2xl backdrop:bg-slate-950/80"
         >
           <h2 id={removalTitleId} className="font-serif text-2xl text-white">
-            {selectedIsPlaceholder
+            {selectedPerson.represented ? t.removalRepresentedTitle : selectedIsPlaceholder
               ? selectedPerson.canPermanentlyDeletePlaceholder || selectedPerson.canPermanentlyDeleteHonoredLife ? t.removalPlaceholderTitle : t.removalPlaceholderOnlyTitle
               : t.removalMemberTitle}
           </h2>
           <p id={removalMessageId} className="mt-3 text-sm leading-6 text-slate-300">
-            {selectedIsPlaceholder
+            {selectedPerson.represented ? t.removalRepresentedIntro : selectedIsPlaceholder
               ? selectedPerson.canPermanentlyDeletePlaceholder || selectedPerson.canPermanentlyDeleteHonoredLife ? t.removalPlaceholderIntro : t.removalPlaceholderOnlyIntro
               : t.removalMemberIntro}
           </p>
@@ -442,7 +450,7 @@ export default function InteractiveFamilyTree({
           </form>}
           {canManageSelectedPlaceholder && <div className="mt-5 space-y-4">
             <form action={placeholderRemovalAction} onSubmit={() => setActionScope({ person: selectedPerson.id, kind: "remove-placeholder" })} className="rounded-xl border border-rose-300/20 p-4">
-              <p className="text-sm leading-6 text-rose-100/80">{t.removePlaceholderWarning}</p>
+              <p className="text-sm leading-6 text-rose-100/80">{selectedPerson.represented ? t.removeRepresentedWarning : t.removePlaceholderWarning}</p>
               <input type="hidden" name="treeId" value={treeId} /><input type="hidden" name="person" value={selectedPerson.id} />
               <button type="submit" className="mt-3 min-h-11 rounded-full bg-rose-800 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50" disabled={removalPending}>
                 {removingPlaceholder ? t.removingPlaceholder : t.removeMember}

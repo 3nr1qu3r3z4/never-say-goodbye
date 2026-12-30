@@ -53,6 +53,10 @@ type FamilyPlaceholder = FamilyLine & {
   shortStory: string | null;
   profilePhoto: string | null;
   anonymizedTreeMember: boolean;
+  represented: boolean;
+  preservedAssociation: boolean;
+  representedProfileId: string | null;
+  representedProfilePhoto: string | null;
 };
 type LinkedMoment = {
   id: string;
@@ -219,22 +223,38 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
         SELECT fp.id, fp.legacy_tree_id AS "treeId",
                COALESCE(fp.created_by_user_id = ${userId}, FALSE) AS "canDeleteAsCreator",
                COALESCE(honored.contributor_user_id = ${userId}, FALSE) AS "canDeleteHonoredLife",
-               CASE WHEN NOT fp.anonymized_tree_member THEN fp.name END AS name,
+               CASE WHEN NOT fp.anonymized_tree_member THEN COALESCE(represented.display_name, fp.name) END AS name,
                fp.anonymized_tree_member AS "anonymizedTreeMember", fp.relationship,
                fp.line_partner_type AS "linePartnerType", fp.line_partner_id AS "linePartnerId", fp.line_reference_unavailable AS "lineReferenceUnavailable",
                CASE WHEN NOT fp.anonymized_tree_member THEN fp.birth_year END AS "birthYear",
                CASE WHEN NOT fp.anonymized_tree_member THEN fp.death_year END AS "deathYear",
                CASE WHEN NOT fp.anonymized_tree_member THEN fp.notes END AS notes,
-               (honored.family_placeholder_id IS NOT NULL) AS "isHonored", honored.id AS "honoredId",
+               (honored.family_placeholder_id IS NOT NULL AND honored.show_on_tree) AS "isHonored",
+               CASE WHEN honored.show_on_tree THEN honored.id END AS "honoredId",
                CASE WHEN NOT fp.anonymized_tree_member THEN fp.birth_date::text END AS "birthDate",
-               honored.passing_date::text AS "passingDate",
-               honored.short_story AS "shortStory", honored.profile_photo_data AS "profilePhoto"
+               CASE WHEN honored.show_on_tree THEN honored.passing_date::text END AS "passingDate",
+               CASE WHEN honored.show_on_tree THEN honored.short_story END AS "shortStory",
+               CASE WHEN honored.show_on_tree THEN honored.profile_photo_data END AS "profilePhoto",
+               (represented.id IS NOT NULL) AS represented,
+               (replacement.placeholder_id IS NOT NULL) AS "preservedAssociation",
+               CASE WHEN represented.discoverability IN ('searchable', 'public') THEN represented.id END AS "representedProfileId",
+               CASE WHEN represented.public_profile_photo AND represented.discoverability IN ('searchable', 'public')
+                 THEN NULLIF(represented.profile_photo_data, '') END AS "representedProfilePhoto"
         FROM family_placeholders AS fp
         LEFT JOIN honored_lives AS honored ON honored.family_placeholder_id = fp.id AND NOT fp.anonymized_tree_member
+        LEFT JOIN connected_lives_placeholder_replacements AS replacement
+          ON replacement.placeholder_id = fp.id AND replacement.tree_id = fp.legacy_tree_id
+          AND replacement.actor_user_id = ${userId} AND replacement.active AND replacement.attached
+        LEFT JOIN connected_lives AS representation_connection
+          ON representation_connection.id = replacement.connection_id
+          AND representation_connection.status = 'accepted'
+          AND ${userId} IN (representation_connection.owner_user_id, representation_connection.connected_user_id)
+        LEFT JOIN users AS represented ON represented.id = replacement.member_user_id
+          AND represented.account_status = 'active' AND representation_connection.id IS NOT NULL
         WHERE fp.legacy_tree_id IN (
           SELECT tree_id FROM legacy_tree_members WHERE user_id = ${userId}
         )
-          AND COALESCE(honored.show_on_tree, TRUE)
+          AND (COALESCE(honored.show_on_tree, TRUE) OR replacement.placeholder_id IS NOT NULL)
         ORDER BY fp.created_at DESC
       `,
       sql`
@@ -290,6 +310,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
     relationship: anonymizedTreeRelationship(person.relationship),
     birthYear: null, deathYear: null, notes: null,
     isHonored: false, honoredId: null, birthDate: null, passingDate: null, shortStory: null, profilePhoto: null,
+    represented: false, preservedAssociation: false, representedProfileId: null, representedProfilePhoto: null,
   } : person);
   const momentRows = linkedMoments as LinkedMoment[];
   const relationshipRows = (relationships ?? []) as TreeRelationshipRow[];
@@ -415,17 +436,20 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
           const displayPeople: TreeDisplayPerson[] = layoutPeople.map((person) => ({
             id: `${person.kind}:${person.data.id}`,
             name: person.name,
-            photo: person.kind === "member" || person.kind === "placeholder" ? person.data.profilePhoto ?? null : null,
+            photo: person.kind === "member" ? person.data.profilePhoto
+              : person.kind === "placeholder" ? person.data.representedProfilePhoto ?? person.data.profilePhoto : null,
             profileHref: person.kind === "member"
               ? person.data.id === userId ? "/my-profile" : person.data.profileAvailable ? `/moment-maker/${encodeURIComponent(person.data.id)}` : null
+              : person.kind === "placeholder" && person.data.representedProfileId ? `/moment-maker/${encodeURIComponent(person.data.representedProfileId)}`
               : person.kind === "placeholder" && person.data.honoredId ? `/honored-lives/${encodeURIComponent(person.data.honoredId)}` : null,
-            badge: person.kind === "placeholder" && !person.data.anonymizedTreeMember ? (person.data.isHonored ? "honored" : "placeholder") : null,
+            badge: person.kind === "placeholder" && !person.data.anonymizedTreeMember && !person.data.represented ? (person.data.isHonored ? "honored" : "placeholder") : null,
             legacyRelationship: person.relationship ?? "",
             legacyReference: treePositioningReference(person, anchor),
             legacyReferenceUnavailable: person.data.lineReferenceUnavailable,
             anonymized: person.kind === "placeholder" && person.data.anonymizedTreeMember,
+            represented: person.kind === "placeholder" && person.data.represented,
             canPermanentlyDeletePlaceholder: person.kind === "placeholder" &&
-              tree.ownerId === userId && person.data.canDeleteAsCreator,
+              !person.data.preservedAssociation && tree.ownerId === userId && person.data.canDeleteAsCreator,
             canPermanentlyDeleteHonoredLife: person.kind === "placeholder" &&
               tree.ownerId === userId && person.data.canDeleteHonoredLife,
             detail: renderPerson(person),
@@ -489,9 +513,9 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
             if (member.anonymizedTreeMember) return null;
             return (
                     <li key={`placeholder-${member.id}`} id={member.isHonored ? `honored-life-${member.id}` : undefined} className="scroll-mt-6">
-                      <span className="inline-flex rounded-full border border-[color:var(--nsg-accent)]/30 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">
+                      {!member.represented && <span className="inline-flex rounded-full border border-[color:var(--nsg-accent)]/30 px-3 py-1 text-xs font-semibold text-[color:var(--nsg-accent-light)]">
                         {member.isHonored ? "🕊 Honored Life™" : "Placeholder"}
-                      </span>
+                      </span>}
                       {member.isHonored && member.profilePhoto && (
                         <Image src={member.profilePhoto} alt="" width={96} height={96} unoptimized className="mt-4 h-24 w-24 rounded-full object-cover" />
                       )}
@@ -508,6 +532,9 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
                       {member.isHonored && member.shortStory && (
                         <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-300">{member.shortStory}</p>
                       )}
+                      {member.represented && member.honoredId && <Link href={`/honored-lives/${encodeURIComponent(member.honoredId)}`} className="mt-3 inline-block text-sm text-[color:var(--nsg-accent-light)] underline">
+                        {text("View Honored Life")}
+                      </Link>}
                       {member.notes && (
                         <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-400">{member.notes}</p>
                       )}

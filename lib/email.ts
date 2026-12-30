@@ -9,7 +9,9 @@ export type EmailConfig = {
 export function getEmailConfig(): EmailConfig {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM ?? process.env.RECOVERY_FROM_EMAIL;
-  const appUrl = process.env.APP_URL;
+  const appUrl = process.env.VERCEL_ENV === "preview"
+    ? process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`
+    : process.env.APP_URL;
   if (!apiKey || !from || !appUrl) {
     throw new Error("Email delivery is not configured.");
   }

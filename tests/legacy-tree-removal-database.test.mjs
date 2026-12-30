@@ -52,6 +52,7 @@ test("Honored Life deletion checks both owners and preserves all other tree cont
       "next/cache": { revalidatePath: (path) => invalidated.push(path) },
       "@/lib/auth": { getCurrentUser: async () => user },
       "@/lib/db": { getSql: () => sql },
+      "@/lib/tree-identity-errors": { isTreeIdentityConflict: () => false },
     };
     const actions = {};
     const source = fs.readFileSync(path.join(root, "app", "actions", "tree-relationships.ts"), "utf8");
@@ -118,8 +119,9 @@ test("Legacy Tree removal preserves records and enforces ownership in PostgreSQL
   try {
     const migration = fs.readFileSync(path.join(root, "db", "migrations", "090_detachable_family_placeholders.sql"), "utf8");
     const schema = fs.readFileSync(path.join(root, "db", "schema.sql"), "utf8");
-    assert.ok(schema.endsWith(migration));
-    await db.exec(schema.slice(0, -migration.length));
+    const migrationOffset = schema.indexOf(migration);
+    assert.ok(migrationOffset >= 0);
+    await db.exec(schema.slice(0, migrationOffset));
     await db.exec(`
       INSERT INTO users (id, email, password_hash, first_name, last_name, display_name, display_style, membership, created_at, updated_at)
       VALUES ('owner', 'owner@example.test', 'hash', 'Owner', 'Test', 'Owner', 'full-name', 'free', '2026', '2026'),
@@ -162,6 +164,8 @@ test("Legacy Tree removal preserves records and enforces ownership in PostgreSQL
     `);
     await db.exec(migration);
     await db.exec(migration);
+    await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "091_signup_email_verification.sql"), "utf8"));
+    await db.exec(fs.readFileSync(path.join(root, "db", "migrations", "097_connected_lives_placeholder_replacement.sql"), "utf8"));
     assert.equal((await db.query("SELECT count(*)::int AS n FROM family_placeholders")).rows[0].n, 6);
     await db.exec(`
       UPDATE future_moment_makers SET relationship = 'Mother' WHERE id = 'future';
@@ -187,6 +191,7 @@ test("Legacy Tree removal preserves records and enforces ownership in PostgreSQL
       "next/cache": { revalidatePath: () => {} },
       "@/lib/auth": { getCurrentUser: async () => user },
       "@/lib/db": { getSql: () => sql },
+      "@/lib/tree-identity-errors": { isTreeIdentityConflict: () => false },
     };
     const source = fs.readFileSync(path.join(root, "app", "actions", "tree-relationships.ts"), "utf8");
     vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } }).outputText, {

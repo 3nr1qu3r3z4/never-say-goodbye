@@ -21,6 +21,7 @@ function loadModule(relativePath, dependencies) {
   vm.runInNewContext(compiled, {
     exports, Date, process,
     require: (name) => {
+      if (name === "@/lib/tree-identity-errors") return loadModule("lib/tree-identity-errors.ts", {});
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },

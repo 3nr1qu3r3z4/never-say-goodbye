@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
+import { isTreeIdentityConflict } from "@/lib/tree-identity-errors";
 
 export type TreeRelationshipState = { error?: string; success?: string };
 
@@ -193,7 +194,11 @@ async function changePlaceholderTreeMembership(
   const results = await sql.transaction([
     sql`SELECT pg_advisory_xact_lock(hashtext('legacy-tree-relationships'), hashtext(${treeId}))`,
     sql`
-      SELECT target.id
+      SELECT target.id, EXISTS (
+        SELECT 1 FROM connected_lives_placeholder_replacements r
+        WHERE r.placeholder_id = target.id AND r.tree_id = target.legacy_tree_id
+          AND r.actor_user_id = ${userId} AND r.active AND r.attached
+      ) AS represented
       FROM legacy_trees AS tree
       JOIN legacy_tree_members AS actor ON actor.tree_id = tree.id
         AND actor.user_id = ${userId} AND actor.role = 'owner'
@@ -201,6 +206,8 @@ async function changePlaceholderTreeMembership(
         AND target.id = ${placeholderId}
       WHERE tree.id = ${treeId} AND tree.owner_user_id = ${userId}
         AND NOT target.anonymized_tree_member
+        AND (${requireCreator} = FALSE OR NOT EXISTS (SELECT 1 FROM connected_lives_placeholder_replacements r
+          WHERE r.placeholder_id = target.id AND r.active))
         AND (${requireCreator} = FALSE OR (target.created_by_user_id = ${userId}
           AND NOT EXISTS (SELECT 1 FROM cannot_open_until_settings WHERE placeholder_recipient_id = target.id)
           AND NOT EXISTS (SELECT 1 FROM cannot_open_until_recipient_bindings WHERE recipient_kind = 'placeholder' AND recipient_id = target.id)
@@ -218,6 +225,8 @@ async function changePlaceholderTreeMembership(
           WHERE tree.id = ${treeId} AND tree.owner_user_id = ${userId}
             AND actor.user_id = ${userId} AND actor.role = 'owner'
             AND target.id = ${placeholderId} AND NOT target.anonymized_tree_member
+            AND (${requireCreator} = FALSE OR NOT EXISTS (SELECT 1 FROM connected_lives_placeholder_replacements r
+              WHERE r.placeholder_id = target.id AND r.active))
             AND ((related.line_partner_type = 'placeholder' AND related.line_partner_id = target.id)
               OR (related.line_partner_type IS NULL AND tree.positioning_anchor_placeholder_id = target.id))
             AND (${requireCreator} = FALSE OR (target.created_by_user_id = ${userId}
@@ -237,6 +246,8 @@ async function changePlaceholderTreeMembership(
           WHERE tree.id = ${treeId} AND tree.owner_user_id = ${userId}
             AND actor.user_id = ${userId} AND actor.role = 'owner'
             AND target.id = ${placeholderId} AND NOT target.anonymized_tree_member
+            AND (${requireCreator} = FALSE OR NOT EXISTS (SELECT 1 FROM connected_lives_placeholder_replacements r
+              WHERE r.placeholder_id = target.id AND r.active))
             AND ((related.line_partner_type = 'placeholder' AND related.line_partner_id = target.id)
               OR (related.line_partner_type IS NULL AND tree.positioning_anchor_placeholder_id = target.id))
             AND (${requireCreator} = FALSE OR (target.created_by_user_id = ${userId}
@@ -256,6 +267,8 @@ async function changePlaceholderTreeMembership(
           WHERE tree.id = ${treeId} AND tree.owner_user_id = ${userId}
             AND actor.user_id = ${userId} AND actor.role = 'owner'
             AND target.id = ${placeholderId} AND NOT target.anonymized_tree_member
+            AND (${requireCreator} = FALSE OR NOT EXISTS (SELECT 1 FROM connected_lives_placeholder_replacements r
+              WHERE r.placeholder_id = target.id AND r.active))
             AND ((related.line_partner_type = 'placeholder' AND related.line_partner_id = target.id)
               OR (related.line_partner_type IS NULL AND tree.positioning_anchor_placeholder_id = target.id))
             AND (${requireCreator} = FALSE OR (target.created_by_user_id = ${userId}
@@ -275,6 +288,8 @@ async function changePlaceholderTreeMembership(
           JOIN family_placeholders AS target ON target.legacy_tree_id = actor.tree_id
           WHERE actor.tree_id = tree.id AND actor.user_id = ${userId} AND actor.role = 'owner'
             AND target.id = ${placeholderId} AND NOT target.anonymized_tree_member
+            AND (${requireCreator} = FALSE OR NOT EXISTS (SELECT 1 FROM connected_lives_placeholder_replacements r
+              WHERE r.placeholder_id = target.id AND r.active))
             AND (${requireCreator} = FALSE OR (target.created_by_user_id = ${userId}
               AND NOT EXISTS (SELECT 1 FROM cannot_open_until_settings WHERE placeholder_recipient_id = target.id)
               AND NOT EXISTS (SELECT 1 FROM cannot_open_until_recipient_bindings WHERE recipient_kind = 'placeholder' AND recipient_id = target.id)
@@ -299,6 +314,8 @@ async function changePlaceholderTreeMembership(
       : sql`
           DELETE FROM family_placeholders AS target
           WHERE target.id = ${placeholderId} AND target.legacy_tree_id = ${treeId}
+            AND NOT EXISTS (SELECT 1 FROM connected_lives_placeholder_replacements r
+              WHERE r.placeholder_id = target.id AND r.active)
             AND target.created_by_user_id = ${userId}
             AND NOT EXISTS (SELECT 1 FROM cannot_open_until_settings WHERE placeholder_recipient_id = target.id)
             AND NOT EXISTS (SELECT 1 FROM cannot_open_until_recipient_bindings WHERE recipient_kind = 'placeholder' AND recipient_id = target.id)
@@ -314,7 +331,8 @@ async function changePlaceholderTreeMembership(
         `,
   ]);
   const changed = results[results.length - 1] as { id: string }[];
-  return changed.length > 0;
+  const [target] = results[1] as { represented: boolean }[];
+  return { changed: changed.length > 0, represented: Boolean(target?.represented) };
 }
 
 export async function removeFamilyPlaceholderFromTree(
@@ -338,7 +356,7 @@ export async function removeFamilyPlaceholderFromTree(
   }
 
   const removed = await changePlaceholderTreeMembership(user.id, treeId, selected.id, "detach");
-  if (!removed) {
+  if (!removed.changed) {
     return { error: "This family placeholder could not be removed from the tree. Only the tree owner can remove it." };
   }
 
@@ -350,7 +368,9 @@ export async function removeFamilyPlaceholderFromTree(
   revalidatePath("/create-moment");
   revalidatePath("/cannot-open-until");
   return {
-    success: "Family Placeholder removed from this Legacy Tree. Its Honored Life, milestones, and linked Moments remain saved.",
+    success: removed.represented
+      ? "Person removed from this Legacy Tree. Their family information, Honored Life, milestones, and linked Moments remain saved."
+      : "Family Placeholder removed from this Legacy Tree. Its Honored Life, milestones, and linked Moments remain saved.",
   };
 }
 
@@ -370,7 +390,9 @@ export async function restoreFamilyPlaceholderToTree(
     return { error: "Choose a saved placeholder and a person to relate them to." };
   }
   const sql = getSql();
-  const [result] = await sql`
+  let result: { restored: boolean } | undefined;
+  try {
+    [result] = await sql`
     WITH authorized AS MATERIALIZED (
       SELECT tree.id, tree.positioning_anchor_user_id, tree.positioning_anchor_placeholder_id
       FROM legacy_trees tree
@@ -380,6 +402,11 @@ export async function restoreFamilyPlaceholderToTree(
         AND target.id = ${selected.id} AND target.legacy_tree_id IS NULL
       WHERE tree.id = ${treeId} AND tree.owner_user_id = ${user.id}
         AND NOT target.anonymized_tree_member
+        AND NOT EXISTS (
+          SELECT 1 FROM connected_lives_placeholder_replacements r
+          JOIN legacy_tree_members existing ON existing.tree_id = r.tree_id AND existing.user_id = r.member_user_id
+          WHERE r.placeholder_id = target.id AND r.tree_id = tree.id AND r.active
+        )
         AND legacy_tree_person_selectable(tree.id, ${reference.kind}, ${reference.id})
         AND NOT (${reference.kind} = 'placeholder' AND EXISTS (
           SELECT 1 FROM family_placeholders p WHERE p.id = ${reference.id} AND p.anonymized_tree_member
@@ -404,10 +431,18 @@ export async function restoreFamilyPlaceholderToTree(
     ), shown AS (
       UPDATE honored_lives h SET show_on_tree = TRUE
       FROM restored WHERE h.family_placeholder_id = restored.id
+        AND NOT EXISTS (SELECT 1 FROM connected_lives_placeholder_replacements r
+          WHERE r.placeholder_id = restored.id AND r.tree_id = ${treeId} AND r.active)
       RETURNING h.id
     )
     SELECT EXISTS (SELECT 1 FROM restored) AS restored
-  ` as { restored: boolean }[];
+    ` as { restored: boolean }[];
+  } catch (error) {
+    if (isTreeIdentityConflict(error)) {
+      return { error: "This placeholder could not be restored. Check that you own the tree and selected an available person." };
+    }
+    throw error;
+  }
   if (!result?.restored) {
     return { error: "This placeholder could not be restored. Check that you own the tree and selected an available person." };
   }
@@ -438,7 +473,7 @@ export async function deleteTreePlaceholder(
   }
 
   const deleted = await changePlaceholderTreeMembership(user.id, treeId, selected.id, "delete");
-  if (!deleted) {
+  if (!deleted.changed) {
     return { error: "This placeholder cannot be deleted. Only the tree owner who created it can delete it, and it cannot be a Cannot Open Until recipient." };
   }
 

@@ -133,7 +133,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, inactiv
   const [videoProgress, setVideoProgress] = useState(0);
   const [videoError, setVideoError] = useState("");
   const [familyPlaceholders, setFamilyPlaceholders] = useState<
-    { id: string; name: string; relationship: string }[]
+    { id: string; name: string; relationship: string; represented: boolean }[]
   >([]);
   const [isAudioUploading, setIsAudioUploading] = useState(false);
   const [audioProgress, setAudioProgress] = useState(0);
@@ -1056,7 +1056,8 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, inactiv
                   htmlFor="family-placeholder"
                   className="block text-sm font-medium text-slate-200"
                 >
-                  {t("Attach to a Family Placeholder")}
+                  {t(familyPlaceholders.some((person) => person.represented)
+                    ? "Attach to a person in your Legacy Tree" : "Attach to a Family Placeholder")}
                   {" "}<span className="text-slate-500">{t("(Optional)")}</span>
                 </label>
                 <select
@@ -1067,7 +1068,8 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, inactiv
                   }
                   className={fieldClassName}
                 >
-                  <option value="">{t("Do not attach to a placeholder")}</option>
+                  <option value="">{t(familyPlaceholders.some((person) => person.represented)
+                    ? "Do not attach to a person" : "Do not attach to a placeholder")}</option>
                   {draft.familyPlaceholderId && !familyPlaceholders.some((placeholder) => placeholder.id === draft.familyPlaceholderId) &&
                     <option value={draft.familyPlaceholderId}>{t("Previously selected placeholder (no longer available)")}</option>}
                   {familyPlaceholders.map((placeholder) => (

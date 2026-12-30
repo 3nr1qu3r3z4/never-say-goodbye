@@ -15,6 +15,7 @@ function load(file, dependencies = {}) {
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, { exports, require: (name) => {
+    if (name === "@/lib/tree-identity-errors") return load("lib/tree-identity-errors.ts");
     if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
     return dependencies[name];
   } });

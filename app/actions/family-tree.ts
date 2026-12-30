@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getSql } from "@/lib/db";
+import { isTreeIdentityConflict } from "@/lib/tree-identity-errors";
 import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
 import { defaultLegacyTreeName } from "@/lib/locales/legacy-tree";
 
@@ -171,12 +172,18 @@ export async function addFamilyMember(
       return { error: "That Moment Maker™ is unavailable to add." };
     }
 
-    const added = await sql`
-      INSERT INTO legacy_tree_members (tree_id, user_id, role, relationship, joined_at, line_partner_type, line_partner_id)
-      VALUES (${tree.id}, ${target.id}, 'member', ${normalizedRelationship}, ${now}, ${referenceType}, ${referenceId})
-      ON CONFLICT (tree_id, user_id) DO NOTHING
-      RETURNING user_id
-    `;
+    let added;
+    try {
+      added = await sql`
+        INSERT INTO legacy_tree_members (tree_id, user_id, role, relationship, joined_at, line_partner_type, line_partner_id)
+        VALUES (${tree.id}, ${target.id}, 'member', ${normalizedRelationship}, ${now}, ${referenceType}, ${referenceId})
+        ON CONFLICT (tree_id, user_id) DO NOTHING
+        RETURNING user_id
+      `;
+    } catch (error) {
+      if (isTreeIdentityConflict(error)) return { error: "That Moment Maker™ cannot be added to this tree." };
+      throw error;
+    }
     revalidatePath("/legacy-tree");
     revalidatePath("/dashboard");
     return {

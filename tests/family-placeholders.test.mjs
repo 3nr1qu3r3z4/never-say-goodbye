@@ -18,6 +18,7 @@ function loadModule(relativePath, dependencies) {
     exports,
     require: (name) => {
       if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
+      if (name === "@/lib/tree-identity-errors") return loadModule("lib/tree-identity-errors.ts", {});
       if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
       return dependencies[name];
     },
@@ -206,7 +207,7 @@ test("linked story query stays author-only and withholds protected content", asy
     queries.push(query);
     return query;
   };
-  sql.transaction = async () => [[], [], [], [], [], []];
+  sql.transaction = async () => [[], [], [], [], [], [], [], []];
   const jsx = (type, props) => ({ type, props });
   const components = loadModule("app/legacy-tree/family-members.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },
@@ -219,10 +220,14 @@ test("linked story query stays author-only and withholds protected content", asy
     "@/lib/locales/legacy-tree": legacyTreeLocale,
     "@/lib/db": { getSql: () => sql },
     "@/lib/tree-positioning": loadModule("lib/tree-positioning.ts", {}),
+    "@/lib/legacy-tree-label": { ownerRelationshipLabel: () => "" },
     "./family-member-form": { default: () => null },
     "./family-date-link": { default: () => null },
     "./print-tree-button": { default: () => null },
     "./tree-milestones-panel": { default: () => null },
+    "./interactive-family-tree": { default: () => null },
+    "./tree-transfer": { default: () => null },
+    "./restore-placeholder": { default: () => null },
   });
   const userSection = await components.default();
   await userSection.type(userSection.props);

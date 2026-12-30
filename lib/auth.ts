@@ -101,7 +101,7 @@ export const getCurrentUser = cache(async (): Promise<AuthenticatedUser | null> 
     FROM sessions
     JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ${hashToken(token)}
-      AND sessions.expires_at > ${new Date().toISOString()}
+      AND sessions.expires_at::timestamptz > clock_timestamp()
     LIMIT 1
   `) as AuthenticatedUser[];
   const user = rows[0];

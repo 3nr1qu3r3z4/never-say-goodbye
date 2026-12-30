@@ -18,6 +18,7 @@ function load(file, dependencies, env = {}) {
   vm.runInNewContext(code, {
     exports, process: { env },
     require: (name) => {
+      if (name === "@/lib/tree-identity-errors") return load("lib\\tree-identity-errors.ts", {});
       if (name === "@/lib/locales/quota") return load("lib\\locales\\quota.ts", {});
       if (name === "@/lib/locales/content-management") return load("lib\\locales\\content-management.ts", {});
       if (name === "@/lib/locales/cannot-open-until") return load("lib\\locales\\cannot-open-until.ts", {});

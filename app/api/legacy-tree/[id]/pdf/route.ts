@@ -42,17 +42,27 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     `,
     sql`
       SELECT 'placeholder' AS kind, p.id,
-             CASE WHEN NOT p.anonymized_tree_member THEN p.name END AS name,
+             CASE WHEN NOT p.anonymized_tree_member THEN COALESCE(represented.display_name, p.name) END AS name,
              p.anonymized_tree_member AS "anonymizedTreeMember",
              p.relationship,
              p.line_partner_type AS "linePartnerType", p.line_partner_id AS "linePartnerId", p.line_reference_unavailable AS "lineReferenceUnavailable",
              CASE WHEN NOT p.anonymized_tree_member THEN COALESCE(p.birth_year, EXTRACT(YEAR FROM p.birth_date)::int) END AS "birthYear",
-             CASE WHEN NOT p.anonymized_tree_member THEN COALESCE(p.death_year, EXTRACT(YEAR FROM h.passing_date)::int) END AS "deathYear",
-             (h.family_placeholder_id IS NOT NULL) AS "isHonored"
+             CASE WHEN NOT p.anonymized_tree_member THEN COALESCE(p.death_year,
+               CASE WHEN h.show_on_tree THEN EXTRACT(YEAR FROM h.passing_date)::int END) END AS "deathYear",
+             (h.family_placeholder_id IS NOT NULL AND h.show_on_tree) AS "isHonored"
       FROM family_placeholders p
       JOIN legacy_tree_members viewer ON viewer.tree_id = p.legacy_tree_id AND viewer.user_id = ${user.id}
       LEFT JOIN honored_lives h ON h.family_placeholder_id = p.id AND NOT p.anonymized_tree_member
-      WHERE p.legacy_tree_id = ${id} AND COALESCE(h.show_on_tree, TRUE)
+      LEFT JOIN connected_lives_placeholder_replacements replacement
+        ON replacement.placeholder_id = p.id AND replacement.tree_id = p.legacy_tree_id
+        AND replacement.actor_user_id = ${user.id} AND replacement.active AND replacement.attached
+      LEFT JOIN connected_lives connection ON connection.id = replacement.connection_id
+        AND connection.status = 'accepted'
+        AND ${user.id} IN (connection.owner_user_id, connection.connected_user_id)
+      LEFT JOIN users represented ON represented.id = replacement.member_user_id
+        AND represented.account_status = 'active' AND connection.id IS NOT NULL
+      WHERE p.legacy_tree_id = ${id}
+        AND (COALESCE(h.show_on_tree, TRUE) OR replacement.placeholder_id IS NOT NULL)
     `,
     sql`
       SELECT 'future' AS kind, f.id, f.name, f.relationship,

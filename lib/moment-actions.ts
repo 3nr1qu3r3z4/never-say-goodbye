@@ -151,17 +151,27 @@ export async function getFamilyPlaceholders() {
 
   const sql = getSql();
   return (await sql`
-    SELECT fp.id, fp.name, fp.relationship
+    SELECT fp.id, COALESCE(represented.display_name, fp.name) AS name, fp.relationship,
+           (represented.id IS NOT NULL) AS represented
     FROM family_placeholders AS fp
     JOIN legacy_tree_members AS ltm ON ltm.tree_id = fp.legacy_tree_id
     JOIN legacy_trees tree ON tree.id = fp.legacy_tree_id
     JOIN users owner ON owner.id = tree.owner_user_id
     JOIN users creator ON creator.id = fp.created_by_user_id
+    LEFT JOIN connected_lives_placeholder_replacements replacement
+      ON replacement.placeholder_id = fp.id AND replacement.tree_id = fp.legacy_tree_id
+      AND replacement.actor_user_id = ${user.id} AND replacement.active AND replacement.attached
+      AND NOT fp.anonymized_tree_member
+    LEFT JOIN connected_lives connection ON connection.id = replacement.connection_id
+      AND connection.status = 'accepted'
+      AND ${user.id} IN (connection.owner_user_id, connection.connected_user_id)
+    LEFT JOIN users represented ON represented.id = replacement.member_user_id
+      AND represented.account_status = 'active' AND connection.id IS NOT NULL
     WHERE ltm.user_id = ${user.id}
       AND owner.account_status <> 'inactive'
       AND creator.account_status <> 'inactive'
     ORDER BY fp.name
-  `) as { id: string; name: string; relationship: string }[];
+  `) as { id: string; name: string; relationship: string; represented: boolean }[];
 }
 
 export async function getTimeCapsuleRecipients() {

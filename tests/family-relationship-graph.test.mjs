@@ -343,6 +343,7 @@ test("relationship migration preserves legacy data and enforces graph integrity"
       "next/cache": { revalidatePath: () => {} },
       "@/lib/auth": { getCurrentUser: async () => user },
       "@/lib/db": { getSql: () => sql },
+      "@/lib/tree-identity-errors": { isTreeIdentityConflict: () => false },
     };
     const actionSource = fs.readFileSync(path.join(root, "app", "actions", "tree-relationships.ts"), "utf8");
     vm.runInNewContext(ts.transpileModule(actionSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } }).outputText, {
@@ -505,6 +506,7 @@ for (const historical of [false, true]) {
         "next/cache": { revalidatePath: () => {} },
         "@/lib/auth": { getCurrentUser: async () => ({ id: "recipient" }) },
         "@/lib/db": { getSql: () => sql },
+        "@/lib/tree-identity-errors": { isTreeIdentityConflict: () => false },
       };
       vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, "app", "actions", "tree-relationships.ts"), "utf8"), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 },

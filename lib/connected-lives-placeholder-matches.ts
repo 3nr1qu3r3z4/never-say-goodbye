@@ -17,14 +17,22 @@ export async function findConnectedLivesPlaceholderMatches(userId: string): Prom
     JOIN users other ON other.id = CASE WHEN c.owner_user_id = ${userId}
       THEN c.connected_user_id ELSE c.owner_user_id END
       AND other.account_status = 'active'
-    JOIN family_placeholders p ON p.created_by_user_id = ${userId}
-      AND p.legacy_tree_id IS NOT NULL AND NOT p.anonymized_tree_member AND p.claimed_at IS NULL
+    JOIN family_placeholders p ON p.legacy_tree_id IS NOT NULL
+      AND NOT p.anonymized_tree_member AND p.claimed_at IS NULL
     JOIN legacy_trees tree ON tree.id = p.legacy_tree_id
     JOIN legacy_tree_members member ON member.tree_id = tree.id AND member.user_id = ${userId}
     WHERE c.status = 'accepted' AND (c.owner_user_id = ${userId} OR c.connected_user_id = ${userId})
+      AND (p.created_by_user_id = ${userId} OR (
+        tree.owner_user_id = ${userId} AND member.role = 'owner'
+        AND NOT EXISTS (SELECT 1 FROM honored_lives h WHERE h.family_placeholder_id = p.id AND NOT h.show_on_tree)
+      ))
       AND NOT EXISTS (
         SELECT 1 FROM connected_lives_placeholder_decisions d
         WHERE d.actor_user_id = ${userId} AND d.connection_id = c.id
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM connected_lives_placeholder_replacements r
+        WHERE r.placeholder_id = p.id AND r.active
       )
       AND lower(regexp_replace(regexp_replace(p.name, '^[[:space:]]+|[[:space:]]+$', '', 'g'), '[[:space:]]+', ' ', 'g'))
         = lower(regexp_replace(regexp_replace(other.display_name, '^[[:space:]]+|[[:space:]]+$', '', 'g'), '[[:space:]]+', ' ', 'g'))

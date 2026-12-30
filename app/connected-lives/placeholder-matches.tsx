@@ -31,11 +31,12 @@ function MatchPrompt({ match, language }: { match: PlaceholderMatch; language: L
         {es ? `Ya tienes a ${match.placeholders[0].name} en tu Legacy Tree.` : `You already have a ${match.placeholders[0].name} in your Legacy Tree.`}
       </h2>
       <p className="mt-3 text-sm text-slate-300">{es
-        ? "¿Quieres conservar a ambas personas o reemplazar un Family Placeholder que creaste?"
-        : "Would you like to keep both people, or replace a Family Placeholder you created?"}</p>
+        ? "¿Quieres conservar a ambas personas o reemplazar un Family Placeholder que creaste o administras?"
+        : "Would you like to keep both people, or replace a Family Placeholder you created or manage?"}</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <form action={keepAction}>
           <input type="hidden" name="connectionId" value={match.connectionId} />
+          <input type="hidden" name="placeholderId" value={match.placeholders[0].id} />
           <button type="submit" disabled={keeping || replacing} className={button}>{es ? "Conservar ambos" : "Keep Both"}</button>
         </form>
         <button type="button" disabled={keeping || replacing} onClick={startReplacement} className={button}>{es ? "Reemplazar Placeholder" : "Replace Placeholder"}</button>
