@@ -18,14 +18,14 @@ questions. Video delivery guidance is shown only when the existing Cannot Open
 Until entitlement is enabled. A future AI integration requires a separate
 provider, privacy, and cost decision.
 
-## Connected Lives replacement Preview
+## Connected Lives placeholder replacement
 
-This branch requires an isolated `CLAIM_PREVIEW_DATABASE_URL` and has no
-Production database fallback. Apply migration 097 after the existing baseline
-and migration 091 on the isolated Preview database only. Older Preview-only
-claiming migrations are not prerequisites; migration 097 disables their claim
-entry points without deleting their retained data. Stop old Preview handlers
-before applying it. Production rollout requires separate approval.
+Vercel Production and local development use `DATABASE_URL`; other deployments
+require an isolated `CLAIM_PREVIEW_DATABASE_URL` and never fall back to
+`DATABASE_URL`. Apply migration 097 after the existing baseline and migration
+091 to the intended database. Older Preview-only claiming migrations are not prerequisites;
+migration 097 disables their claim entry points without deleting their retained
+data. Stop old Preview handlers before applying it.
 
 After an accepted Connected Lives connection, matching names suggest a
 placeholder to its creator or authorized tree owner. Keep Both makes no tree

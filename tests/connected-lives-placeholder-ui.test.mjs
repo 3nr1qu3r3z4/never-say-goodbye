@@ -35,6 +35,26 @@ function load(file, dependencies, globals = {}) {
   return exports;
 }
 
+test("Production uses its configured database while Preview requires isolation", () => {
+  const env = { VERCEL_ENV: "production", DATABASE_URL: "production", CLAIM_PREVIEW_DATABASE_URL: "preview" };
+  const { getSql } = load("lib/db.ts", {
+    "server-only": {}, "@neondatabase/serverless": { neon: (url) => url },
+  }, { process: { env } });
+  assert.equal(getSql(), "production");
+  env.VERCEL_ENV = "preview";
+  assert.equal(getSql(), "preview");
+  delete env.CLAIM_PREVIEW_DATABASE_URL;
+  assert.throws(() => getSql(), /isolated replacement preview database is not configured/);
+  delete env.VERCEL_ENV;
+  env.NODE_ENV = "production";
+  assert.throws(() => getSql(), /isolated replacement preview database is not configured/);
+  env.NODE_ENV = "development";
+  assert.equal(getSql(), "production");
+  env.VERCEL_ENV = "production";
+  delete env.DATABASE_URL;
+  assert.throws(() => getSql(), /Set DATABASE_URL/);
+});
+
 test("Preview verification links stay on the isolated deployment", () => {
   const env = {
     RESEND_API_KEY: "test-key", EMAIL_FROM: "test@example.test", APP_URL: "https://production.example.test",
