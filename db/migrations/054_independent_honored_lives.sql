@@ -4,7 +4,6 @@ DO $migration$
 BEGIN
 IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '054_independent_honored_lives') THEN
 ALTER TABLE honored_lives ADD COLUMN id TEXT;
--- NOSONAR - One-time migration backfill for independent Honored Lives identifiers.
 UPDATE honored_lives SET id = family_placeholder_id;
 ALTER TABLE honored_lives ALTER COLUMN id SET NOT NULL;
 ALTER TABLE honored_lives DROP CONSTRAINT honored_lives_pkey;
