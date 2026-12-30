@@ -8,10 +8,8 @@ export function cannotOpenUntilPreviewEnabled(userId: string | null | undefined)
     .split(",").some((id) => id.trim() !== "" && id.trim() === userId);
 }
 
-export function cannotOpenUntilEnabled(userId?: string | null) {
-  return process.env.CANNOT_OPEN_UNTIL_ENABLED === "true" || cannotOpenUntilPreviewEnabled(userId)
-    || (Boolean(userId) && (process.env.CANNOT_OPEN_UNTIL_EXISTING_USER_IDS ?? "")
-      .split(",").some((id) => id.trim() !== "" && id.trim() === userId));
+export function cannotOpenUntilEnabled(_userId?: string | null) {
+  return process.env.CANNOT_OPEN_UNTIL_ENABLED !== "false";
 }
 
 function recipientDeletionGuard(sql: ReturnType<typeof getSql>) {

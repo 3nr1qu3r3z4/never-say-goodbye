@@ -17,7 +17,7 @@ type Messages = {
 export const contentManagementMessages: Record<Language, Messages> = {
   en: {
     membership: "Membership & Usage", heading: "Manage Content",
-    intro: "Archiving a Moment hides the whole Moment, including its story, photo, video and audio, and removes it from usage. Restore it anytime; all its contents count again. Legacy Forever has no membership limits.",
+    intro: "Archiving a Moment hides the whole Moment, including its story, photo, video and audio, and removes it from usage. Restore it anytime; all its contents count again. Grandfathered Legacy Forever accounts retain no membership limits.",
     moments: "Your Moments", kindsIntro: "Shared, Personal, Cannot Open Until™ and Future Moment Maker™ Moments are listed here.",
     manageCapsule: "Manage Cannot Open Until™ Moments",
     kinds: { shared: "shared", personal: "personal", "cannot-open-until": "cannot open until", "future-moment-maker": "future moment maker" },
@@ -40,7 +40,7 @@ export const contentManagementMessages: Record<Language, Messages> = {
   },
   es: {
     membership: "Membresía y uso", heading: "Administrar contenido",
-    intro: "Al archivar un momento se oculta el momento completo, incluida su historia, foto, video y audio, y deja de contar para el uso. Puedes restaurarlo en cualquier momento; todo su contenido volverá a contar. Legacy Forever no tiene límites de membresía.",
+    intro: "Al archivar un momento se oculta el momento completo, incluida su historia, foto, video y audio, y deja de contar para el uso. Puedes restaurarlo en cualquier momento; todo su contenido volverá a contar. Las cuentas Legacy Forever con acceso integrado conservan todos sus beneficios sin límites.",
     moments: "Tus momentos", kindsIntro: "Aquí aparecen los momentos compartidos, personales, Cannot Open Until™ y Future Moment Maker™.",
     manageCapsule: "Administrar momentos Cannot Open Until™",
     kinds: { shared: "compartido", personal: "personal", "cannot-open-until": "Cannot Open Until™", "future-moment-maker": "Future Moment Maker™" },

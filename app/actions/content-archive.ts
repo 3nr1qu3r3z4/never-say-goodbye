@@ -6,6 +6,7 @@ import { getSql } from "@/lib/db";
 import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
 import { contentManagementMessages } from "@/lib/locales/content-management";
 import { getGuestLanguage } from "@/lib/request-language";
+import { membershipQuotaEnforcementEnabled } from "@/lib/entitlements";
 
 export type ArchiveState = { error?: string; success?: string };
 
@@ -24,7 +25,7 @@ export async function changeArchiveState(_state: ArchiveState, form: FormData): 
 
   const sql = getSql();
   let rows: unknown[];
-  if (operation === "restore" && process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
+  if (operation === "restore" && membershipQuotaEnforcementEnabled()) {
     try {
       const [, restored] = await sql.transaction([
         kind === "moment"

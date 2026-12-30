@@ -8,6 +8,7 @@ import { getMomentVideoFormat, MAX_MOMENT_VIDEO_BYTES } from "@/lib/moment-video
 import { momentsForUsEnabled } from "@/lib/moments-for-us-enabled";
 import { getUsageReport } from "@/lib/entitlements";
 import { isCheckoutEnabled } from "@/lib/checkout-enabled";
+import { membershipQuotaEnforcementEnabled } from "@/lib/entitlements";
 
 export async function beginMomentVideoUpload(filename: string, size: number) {
   const user = await getCurrentUser();
@@ -21,7 +22,7 @@ export async function beginMomentVideoUpload(filename: string, size: number) {
     return { error: "Choose a video up to 100 MiB." };
   }
 
-  const report = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true"
+  const report = membershipQuotaEnforcementEnabled()
     ? await getUsageReport(user.id) : null;
   const videoLimitPlan = report?.videos.kind === "total" && report.videos.total.wouldExceedOnAdd
     ? report.plan : null;

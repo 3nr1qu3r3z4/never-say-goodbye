@@ -10,6 +10,7 @@ import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-
 import { getGuestLanguage } from "@/lib/request-language";
 import { cannotOpenUntilMessages } from "@/lib/locales/cannot-open-until";
 import { cannotOpenUntilOwnerMessages } from "@/lib/locales/cannot-open-until-owner";
+import { membershipQuotaEnforcementEnabled } from "@/lib/entitlements";
 
 export type TimeCapsuleActionState = { error?: string; success?: string; claimToken?: string };
 
@@ -253,8 +254,7 @@ export async function saveTimeCapsuleContent(_state: TimeCapsuleActionState, for
         ${photoAction}, ${photoData}, ${photoName}, ${videoAction}, ${videoId}, ${audioAction}, ${audioId}
       ) AS result
     `;
-    const rows = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true" &&
-      user.membership !== "legacy-forever"
+    const rows = membershipQuotaEnforcementEnabled()
       ? (await sql.transaction([
           sql`SELECT enforce_membership_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb,
             'edit', ${id}, ${null}, ${story}, ${photoAction}, ${audioAction}, ${videoAction})`,

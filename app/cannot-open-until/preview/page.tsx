@@ -45,7 +45,7 @@ export default async function FounderPreviewPage() {
         {m.realAccounts}
       </p>
       <p className="mt-3 text-sm text-slate-300">
-        {m.rollout}: {process.env.CANNOT_OPEN_UNTIL_ENABLED === "true" ? m.enabled : m.disabled}.{" "}
+        {m.rollout}: {process.env.CANNOT_OPEN_UNTIL_ENABLED !== "false" ? m.enabled : m.disabled}.{" "}
         {m.rolloutExplanation}
       </p>
       <h2 className="mt-8 font-serif text-2xl text-white">{m.migrationRecords}</h2>

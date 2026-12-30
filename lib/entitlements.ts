@@ -35,6 +35,14 @@ export type Entitlements = {
   limits: PlanLimits | null;
 };
 
+export function membershipQuotaEnforcementEnabled() {
+  return process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED !== "false";
+}
+
+export function membershipAudienceEnforcementEnabled() {
+  return process.env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED !== "false";
+}
+
 function validateBetaAccess(betaAccess: BetaAccess) {
   if (!["grandfathered", "not-grandfathered", "unreviewed"].includes(betaAccess)) {
     throw new Error(`Unknown beta access status: ${betaAccess}`);
@@ -46,14 +54,14 @@ export function resolveEntitlements(plan: PlanId, betaAccess: BetaAccess): Entit
   if (!basePolicy) throw new Error(`Unknown membership plan: ${plan}`);
   const policy = { ...basePolicy };
   validateBetaAccess(betaAccess);
-  const normalizedAccess: BetaAccess = plan === "legacy-forever" ? "grandfathered" : betaAccess;
-  const eligible = plan !== "legacy-forever" && normalizedAccess === "not-grandfathered";
+  const grandfatheredForever = plan === "legacy-forever" && betaAccess === "grandfathered";
+  const eligible = betaAccess === "not-grandfathered";
   return {
     plan,
     legacyMembership: null,
-    betaAccess: normalizedAccess,
-    enforcementEnabled: plan === "legacy-forever" ? false
-      : eligible && process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true",
+    betaAccess,
+    enforcementEnabled: grandfatheredForever ? false
+      : eligible && membershipQuotaEnforcementEnabled(),
     currentThemes: plan === "legacy-forever" ? siteThemes.map((theme) => theme.id)
       : eligible ? policy.themes : siteThemes.map((theme) => theme.id),
     planThemes: policy.themes,

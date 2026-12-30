@@ -9,6 +9,7 @@ import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-
 import { sharedMomentMessages } from "@/lib/locales/shared-moments";
 import { getGuestLanguage } from "@/lib/request-language";
 import { momentEditMessages } from "@/lib/locales/moment-edit";
+import { membershipQuotaEnforcementEnabled } from "@/lib/entitlements";
 
 export type SharedMomentEditState = { error?: string; success?: string; version?: string };
 
@@ -63,7 +64,7 @@ export async function saveFutureMoment(
         AND m.future_moment_maker_id = eligible.id AND m.archived_at IS NULL AND m.updated_at = ${version}
       RETURNING m.updated_at AS "updatedAt"
     `;
-    if (process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
+    if (membershipQuotaEnforcementEnabled()) {
       const [, rows] = await sql.transaction([
         sql`SELECT enforce_membership_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb,
           'edit', ${id}, ${null}, ${story}, 'keep', 'keep', 'keep')`,
@@ -130,7 +131,7 @@ export async function saveSharedMoment(
         AND m.archived_at IS NULL AND m.access_code_hash IS NULL AND m.updated_at = ${version}
       RETURNING m.updated_at AS "updatedAt"
     `;
-    if (process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
+    if (membershipQuotaEnforcementEnabled()) {
       const [, rows] = await sql.transaction([
         sql`SELECT enforce_membership_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb,
           'edit', ${id}, ${null}, ${story}, 'keep', 'keep', 'keep')`,

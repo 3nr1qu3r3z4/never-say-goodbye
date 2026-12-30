@@ -8,6 +8,7 @@ import { getSql } from "@/lib/db";
 import { isTreeIdentityConflict } from "@/lib/tree-identity-errors";
 import { membershipQuotaError, membershipQuotaPolicies } from "@/lib/membership-quota";
 import { defaultLegacyTreeName } from "@/lib/locales/legacy-tree";
+import { membershipQuotaEnforcementEnabled } from "@/lib/entitlements";
 
 export type AddFamilyMemberState = {
   error?: string;
@@ -209,7 +210,7 @@ export async function addFamilyMember(
       )
     `;
     try {
-      if (process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true") {
+      if (membershipQuotaEnforcementEnabled()) {
         await sql.transaction([
           sql`SELECT enforce_future_moment_maker_quota(${user.id}, ${membershipQuotaPolicies()}::jsonb, 'create', ${null})`,
           insert,

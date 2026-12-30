@@ -37,7 +37,10 @@ test("video format and size validation rejects unsupported and oversized files",
     "@/lib/db": { getSql: () => async (strings, ...values) => { inserts.push(values); return []; } },
     "@/lib/moment-video": video,
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
-    "@/lib/entitlements": { getUsageReport: async () => { throw new Error("Unexpected quota lookup"); } },
+    "@/lib/entitlements": {
+      getUsageReport: async () => { throw new Error("Unexpected quota lookup"); },
+      membershipQuotaEnforcementEnabled: () => false,
+    },
     "@/lib/checkout-enabled": { isCheckoutEnabled: () => false },
   });
   assert.ok((await actions.beginMomentVideoUpload("bad.webm", 1)).error);
@@ -61,7 +64,10 @@ test("video upload reports an enforced plan limit without preventing draft uploa
     "@/lib/db": { getSql: () => async () => { inserts++; return []; } },
     "@/lib/moment-video": video,
     "@/lib/moments-for-us-enabled": { momentsForUsEnabled: () => false },
-    "@/lib/entitlements": { getUsageReport: async (id) => { assert.equal(id, "owner"); return report; } },
+    "@/lib/entitlements": {
+      getUsageReport: async (id) => { assert.equal(id, "owner"); return report; },
+      membershipQuotaEnforcementEnabled: () => true,
+    },
     "@/lib/checkout-enabled": { isCheckoutEnabled: () => checkoutEnabled },
   }, { MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED: "true" });
   const stopped = await actions.beginMomentVideoUpload("movie.mp4", 10);
@@ -93,6 +99,7 @@ test("video upload tokens are scoped to a pending upload owned by the session", 
     "@/lib/db": { getSql: () => async (_strings, pathname, owner) =>
       pathname === "moment-videos/owned.mp4" && owner === "owner" ? [{ contentType: "video/mp4" }] : [] },
     "@/lib/moment-video": { MAX_MOMENT_VIDEO_BYTES: 100 * 1024 * 1024 },
+    "@/lib/account-deletion-upload": { recordDeletedUpload: async () => {} },
   });
   const request = (pathname) => new Request("https://example.test/api", {
     method: "POST",

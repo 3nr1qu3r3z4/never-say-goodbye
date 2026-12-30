@@ -360,9 +360,12 @@ test("Stripe billing migration provisions idempotent purchases and preserves mem
     };
     const sql = async (strings, ...values) => {
       const query = strings.join("");
+      if (query.includes("account_deletion_accounting_records")) return [{ found: false }];
       if (query.includes("apply_stripe_billing_event")) return [{ result: await apply(values) }];
-      if (query.includes("JOIN lifetime_memberships")) return [];
-      throw new Error("Unexpected webhook SQL");
+      if (query.includes("JOIN lifetime_memberships") ||
+          query.includes("FROM billing_orders") ||
+          query.includes("UPDATE billing_orders")) return [];
+      throw new Error(`Unexpected webhook SQL: ${query.slice(0, 500)}`);
     };
     const dependencies = {
       stripe: { default: Stripe },

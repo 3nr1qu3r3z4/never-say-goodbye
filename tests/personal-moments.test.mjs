@@ -214,7 +214,7 @@ test("personal delivery enforces eligibility, privacy, atomicity and native read
       for (const query of queries) results.push((await tx.query(query.text, query.values)).rows);
       return results;
     });
-    const env = {};
+    const env = { PERSONAL_MOMENT_SENDING_ENABLED: "false" };
     let user = { id: "owner" };
     const enabled = load("lib\\personal-moments-enabled.ts", { "server-only": {} }, env);
     const creator = load("lib\\moment-actions.ts", {
@@ -223,15 +223,23 @@ test("personal delivery enforces eligibility, privacy, atomicity and native read
       "@/lib/profile-photo": { validatePhoto: (photo) => photo },
       "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
       "@/lib/personal-moments-enabled": enabled, "@/lib/time-capsule-schedule": { timeCapsuleDelayMinutes: () => null },
-      "@/lib/membership-quota": { membershipQuotaError: () => null },
+      "@/lib/membership-quota": {
+        membershipQuotaError: () => null,
+        membershipQuotaPolicies: () => "{}",
+      },
+      "@/lib/entitlements": {
+        membershipQuotaEnforcementEnabled: () => env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED !== "false",
+        membershipAudienceEnforcementEnabled: () => env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED !== "false",
+      },
     }, env);
     const initial = load("lib\\moment-types.ts", {}).initialMomentDraft;
     const draft = { ...initial, title: "Private title", story: "PRIVATE STORY",
       personalRecipientKind: "connection", personalRecipientId: "connected" };
     assert.match((await creator.publishMoment("personal", "", draft)).error, /not available/);
     env.PERSONAL_MOMENT_PREVIEW_USER_IDS = "owner";
+    env.PERSONAL_MOMENT_SENDING_ENABLED = "true";
     assert.equal(enabled.personalMomentSendingEnabled("owner"), true);
-    assert.equal(enabled.personalMomentSendingEnabled("outsider"), false);
+    assert.equal(enabled.personalMomentSendingEnabled("outsider"), true);
     const candidates = await creator.getPersonalMomentRecipients();
     assert.deepEqual([...candidates.connections.map((item) => item.id)], ["connected"]);
     assert.deepEqual([...candidates.family.map((item) => item.id)], ["connected", "family"]);
@@ -245,6 +253,7 @@ test("personal delivery enforces eligibility, privacy, atomicity and native read
     assert.match((await creator.publishMoment("personal", saved.draftId, { ...draft, personalRecipientId: "outsider" })).error, /no longer available/);
     assert.equal((await creator.loadMomentDraft("personal")).draftId, saved.draftId);
     assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM moments WHERE id <> 'legacy'")).rows[0].n, 0);
+    env.PERSONAL_MOMENT_MEDIA_ENABLED = "false";
     assert.match((await creator.publishMoment("personal", saved.draftId, { ...draft, content: ["photo"], photoData: "photo" })).error, /media sending is not available/);
     assert.match((await creator.publishMoment("personal", saved.draftId, { ...draft, accessCodeRequired: true, accessCode: "1234" })).error, /access codes or placeholders/);
     await db.exec(`CREATE FUNCTION reject_personal_notification() RETURNS TRIGGER LANGUAGE plpgsql AS $$
@@ -385,7 +394,12 @@ test("private media delivery, playback, draft preservation and revocation", {
       for (const query of queries) results.push((await tx.query(query.text, query.values)).rows);
       return results;
     });
-    const env = { PERSONAL_MOMENT_PREVIEW_USER_IDS: "owner" };
+    const env = {
+      PERSONAL_MOMENT_SENDING_ENABLED: "false",
+      PERSONAL_MOMENT_MEDIA_ENABLED: "false",
+      PERSONAL_MOMENT_PREVIEW_USER_IDS: "owner",
+    };
+    env.PERSONAL_MOMENT_SENDING_ENABLED = "true";
     let user = { id: "owner" };
     const enabled = load("lib\\personal-moments-enabled.ts", { "server-only": {} }, env);
     const photoValidator = load("lib\\profile-photo.ts", { "server-only": {} });
@@ -394,7 +408,14 @@ test("private media delivery, playback, draft preservation and revocation", {
       "@/lib/db": { getSql: () => sql }, "@/lib/password": { hashSecret: async () => "hash" },
       "@/lib/profile-photo": photoValidator, "@/lib/cannot-open-until": { cannotOpenUntilEnabled: () => false },
       "@/lib/personal-moments-enabled": enabled, "@/lib/time-capsule-schedule": { timeCapsuleDelayMinutes: () => null },
-      "@/lib/membership-quota": { membershipQuotaError: () => null },
+      "@/lib/membership-quota": {
+        membershipQuotaError: () => null,
+        membershipQuotaPolicies: () => "{}",
+      },
+      "@/lib/entitlements": {
+        membershipQuotaEnforcementEnabled: () => env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED !== "false",
+        membershipAudienceEnforcementEnabled: () => env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED !== "false",
+      },
     }, env);
     const initial = load("lib\\moment-types.ts", {}).initialMomentDraft;
     const photo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
@@ -406,9 +427,10 @@ test("private media delivery, playback, draft preservation and revocation", {
     const restored = await creator.loadMomentDraft("personal");
     assert.equal(restored.draft.videoUploadId, "video");
     assert.equal(restored.draft.audioUploadId, "audio");
+    env.PERSONAL_MOMENT_SENDING_ENABLED = "true";
     env.PERSONAL_MOMENT_MEDIA_ENABLED = "true";
     assert.equal(enabled.personalMomentMediaEnabled("owner"), true);
-    assert.equal(enabled.personalMomentMediaEnabled("outsider"), false);
+    assert.equal(enabled.personalMomentMediaEnabled("outsider"), true);
     assert.match((await creator.publishMoment("personal", saved.draftId, { ...draft, audioUploadId: "other-audio" })).error, /no longer available/);
     assert.equal((await creator.loadMomentDraft("personal")).draftId, saved.draftId);
     assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM moments")).rows[0].n, 0);

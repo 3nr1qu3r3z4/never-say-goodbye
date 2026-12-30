@@ -65,19 +65,22 @@ test("catalog limits and themes are resolved independently of beta access", () =
 
 test("usage reports distinguish plan, grandfathered, and unreviewed limits without enforcement", () => {
   const service = loadEntitlements();
+  const oldQuota = process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+  delete process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+  try {
   const usage = {
     photos: 26, stories: 9, audioMoments: 5, futureMomentMakers: 3,
     cannotOpenUntil: 1, publicVideos: 3, nonPublicVideos: 2,
   };
   const free = service.createUsageReport(service.resolveEntitlements("free", "not-grandfathered"), usage);
   assert.equal(free.photos.planRemaining, 0);
-  assert.equal(free.photos.effectiveLimit, null);
-  assert.equal(free.photos.wouldExceedOnAdd, false);
+  assert.equal(free.photos.effectiveLimit, 25);
+  assert.equal(free.photos.wouldExceedOnAdd, true);
   assert.equal(free.stories.planRemaining, 1);
   assert.equal(free.videos.kind, "total");
   assert.equal(free.videos.total.planLimit, 5);
-  assert.equal(free.videos.total.wouldExceedOnAdd, false);
-  assert.equal(free.enforcementEnabled, false);
+  assert.equal(free.videos.total.wouldExceedOnAdd, true);
+  assert.equal(free.enforcementEnabled, true);
 
   const beta = service.createUsageReport(service.resolveEntitlements("free", "grandfathered"), usage);
   assert.equal(beta.photos.planLimit, 25);
@@ -92,6 +95,10 @@ test("usage reports distinguish plan, grandfathered, and unreviewed limits witho
   assert.equal(forever.futureMomentMakers.wouldExceedOnAdd, false);
   assert.equal(forever.videos.total.current, 5);
   assert.equal(forever.videos.total.planRemaining, 995);
+  assert.equal(forever.enforcementEnabled, true);
+  const grandfatheredForever = service.createUsageReport(service.resolveEntitlements("legacy-forever", "grandfathered"), usage);
+  assert.equal(grandfatheredForever.enforcementEnabled, false);
+  assert.equal(grandfatheredForever.futureMomentMakers.effectiveLimit, null);
   for (const [plan, photos, stories, audio, makers] of [
     ["legacy-plus", 500, 500, 50, 10],
     ["family-legacy", 2500, 2500, 250, 25],
@@ -109,6 +116,10 @@ test("usage reports distinguish plan, grandfathered, and unreviewed limits witho
     const at = service.createUsageReport(policy, { ...usage, publicVideos: limit, nonPublicVideos: 0 });
     assert.equal(before.videos.total.planRemaining, 1);
     assert.equal(at.videos.total.planRemaining, 0);
+  }
+  } finally {
+    if (oldQuota === undefined) delete process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED;
+    else process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED = oldQuota;
   }
 });
 

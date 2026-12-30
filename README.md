@@ -18,6 +18,19 @@ questions. Video delivery guidance is shown only when the existing Cannot Open
 Until entitlement is enabled. A future AI integration requires a separate
 provider, privacy, and cost decision.
 
+## Membership entitlement enforcement
+
+Membership photo, story, audio, video, Future Moment Maker, Cannot Open Until,
+and Shared Moment audience limits are enforced by default. An explicit
+`MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED=false` or
+`MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED=false` environment setting retains a
+temporary rollout kill switch. Grandfathered Legacy Forever accounts are
+exempted by their database beta-access status; purchased Legacy Forever accounts
+follow the advertised Forever plan limits.
+Cannot Open Until and Personal Moments are available by default; set
+`CANNOT_OPEN_UNTIL_ENABLED=false`, `PERSONAL_MOMENT_SENDING_ENABLED=false`, or
+`PERSONAL_MOMENT_MEDIA_ENABLED=false` only for an explicit rollout suspension.
+
 ## Connected Lives placeholder replacement
 
 Vercel Production and local development use `DATABASE_URL`; other deployments

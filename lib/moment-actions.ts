@@ -15,6 +15,10 @@ import type {
   MomentDraft,
   MomentKind,
 } from "@/lib/moment-types";
+import {
+  membershipAudienceEnforcementEnabled,
+  membershipQuotaEnforcementEnabled,
+} from "@/lib/entitlements";
 
 const momentKinds: MomentKind[] = [
   "shared",
@@ -509,8 +513,7 @@ export async function publishMoment(
   if (sendTimeCapsule) {
     statements.push(sql`SELECT lock_account_time_zone(${user.id}, ${user.timeZone})`);
   }
-  if (process.env.MEMBERSHIP_QUOTA_ENFORCEMENT_ENABLED === "true" &&
-      user.membership !== "legacy-forever") {
+  if (membershipQuotaEnforcementEnabled()) {
     statements.push(sql`SELECT enforce_membership_quota(
       ${user.id}, ${membershipQuotaPolicies()}::jsonb, 'publish', ${null}, ${kind},
       ${draft.story.trim()}, ${draft.content.includes("photo") ? "replace" : "keep"},
@@ -522,8 +525,7 @@ export async function publishMoment(
       )`);
     }
   }
-  if (kind === "shared" && process.env.MEMBERSHIP_AUDIENCE_ENFORCEMENT_ENABLED === "true" &&
-      user.membership !== "legacy-forever") {
+  if (kind === "shared" && membershipAudienceEnforcementEnabled()) {
     statements.push(sql`SELECT enforce_membership_family_audience(${user.id}, ${draft.audience})`);
   }
   if (futureMakerId) {
