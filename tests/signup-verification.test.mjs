@@ -40,7 +40,7 @@ test("signup verification gates activation, handles resend and protects existing
     sql.transaction = (queries) => Promise.all(queries);
     const now = new Date().toISOString();
     await db.query(`INSERT INTO users (id,email,username,password_hash,first_name,last_name,display_name,display_style,membership,created_at,updated_at)
-      VALUES ('existing','existing@example.test','existing','old-hash','Existing','User','Existing User','full-name','free',$1,$1)`, [now]);
+      VALUES ('existing','existing@example.test','existing','old-hash','Existing','User','Existing User','full-name','legacy-forever',$1,$1)`, [now]);
     await db.query("INSERT INTO sessions (token_hash,user_id,expires_at,created_at) VALUES ('old-session','existing','2099-01-01',$1)", [now]);
 
     let deliveryFails = false;
@@ -120,14 +120,16 @@ test("signup verification gates activation, handles resend and protects existing
     assert.equal(simultaneous.filter((result) => result.status === "rejected" && /redirect:\/dashboard/.test(result.reason.message)).length, 1);
     assert.equal(sessionsCreated, 1);
     assert.match((await verification.activateSignup({}, verifyForm(newToken, "password1"))).error, /caducado/);
-    const [account] = (await db.query("SELECT id, email_verified_at, preferred_language FROM users WHERE email = 'jane@example.test'")).rows;
+    const [account] = (await db.query("SELECT id, email_verified_at, preferred_language, membership FROM users WHERE email = 'jane@example.test'")).rows;
     assert.deepEqual(linked, [{ id: account.id, email: "jane@example.test" }]);
     assert.ok(account.email_verified_at);
     assert.equal(account.preferred_language, "es");
+    assert.equal(account.membership, "free");
     assert.equal((await db.query("SELECT status FROM beta_access_reviews WHERE user_id = $1", [account.id])).rows[0].status, "not-grandfathered");
     assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM legacy_trees WHERE owner_user_id = $1", [account.id])).rows[0].n, 1);
     assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM sessions WHERE user_id = $1", [account.id])).rows[0].n, 0);
     assert.equal((await db.query("SELECT email_verified_at FROM users WHERE id = 'existing'")).rows[0].email_verified_at, null);
+    assert.equal((await db.query("SELECT membership FROM users WHERE id = 'existing'")).rows[0].membership, "legacy-forever");
     assert.equal((await db.query("SELECT COUNT(*)::int AS n FROM sessions WHERE token_hash = 'old-session'")).rows[0].n, 1);
     await db.query(`INSERT INTO account_email_change_requests (user_id, old_email, password_hash, new_email, token_hash, expires_at)
       VALUES ('existing', 'existing@example.test', 'old-hash', 'changed@example.test', 'change-token', clock_timestamp() + interval '1 hour')`);

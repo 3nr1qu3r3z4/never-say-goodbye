@@ -274,7 +274,7 @@ async function FamilyMembersForUser({ userId, language }: { userId: string; lang
         JOIN legacy_trees t ON t.id = p.former_tree_id
         JOIN legacy_tree_members member ON member.tree_id = t.id AND member.user_id = ${userId}
         LEFT JOIN honored_lives h ON h.family_placeholder_id = p.id
-        WHERE p.legacy_tree_id IS NULL AND NOT p.anonymized_tree_member
+        WHERE p.legacy_tree_id IS NULL AND p.claimed_at IS NULL AND NOT p.anonymized_tree_member
           AND (t.owner_user_id = ${userId} OR p.created_by_user_id = ${userId})
         ORDER BY p.name, p.id
       `,

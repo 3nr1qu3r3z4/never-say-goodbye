@@ -11,6 +11,8 @@ import { connectedLivesLinkMessages } from "@/lib/locales/connected-lives-links"
 import { getRequestLanguage } from "@/lib/request-language";
 import InvitationManager, { type InvitationSummary } from "./invitation-manager";
 import { connectedLivesInvitationMessages } from "@/lib/locales/connected-lives-invitation";
+import { findConnectedLivesPlaceholderMatches } from "@/lib/connected-lives-placeholder-matches";
+import PlaceholderMatches from "./placeholder-matches";
 
 export async function generateMetadata(): Promise<Metadata> {
   const text = connectedLivesLinkMessages[await getRequestLanguage()];
@@ -65,7 +67,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
   const activityId = params.activity;
   const invitationText = connectedLivesInvitationMessages[user.preferredLanguage];
   const sql = getSql();
-  const [connectionRows, notificationRows, futureRows, invitationRows, invitationHistoryRows] = await Promise.all([
+  const [connectionRows, notificationRows, futureRows, invitationRows, invitationHistoryRows, placeholderMatches] = await Promise.all([
     sql`
       SELECT cl.id, cl.status,
              cl.owner_user_id AS "requesterId",
@@ -150,6 +152,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
           AND history_cleared_at IS NULL
       ) AS "hasCompleted"
     `,
+    findConnectedLivesPlaceholderMatches(user.id),
   ]);
   const rows = connectionRows as Connection[];
   const notifications = notificationRows as LivesNotification[];
@@ -211,6 +214,7 @@ export default async function ConnectedLivesPage({ searchParams }: { searchParam
             {invitationText.invitationDeclined}
           </p>
         )}
+        <PlaceholderMatches matches={placeholderMatches} language={user.preferredLanguage} />
         {incoming.length > 0 && (
           <section className="mt-6 rounded-2xl border border-[color:var(--nsg-accent)]/50 bg-[color:var(--nsg-accent)]/[0.08] p-5 sm:p-6" aria-labelledby="requests-heading">
             <h2 id="requests-heading" className="flex flex-wrap items-center gap-3 font-serif text-2xl text-white sm:text-3xl">

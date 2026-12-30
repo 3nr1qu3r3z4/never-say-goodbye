@@ -18,6 +18,19 @@ questions. Video delivery guidance is shown only when the existing Cannot Open
 Until entitlement is enabled. A future AI integration requires a separate
 provider, privacy, and cost decision.
 
+## Connected Lives replacement: unfinished Preview work
+
+This branch is not ready to deploy. Migration 097 is an experimental draft;
+do not apply it to Production or use it for an interactive Preview yet. The
+application requires `CLAIM_PREVIEW_DATABASE_URL` and has no Production
+database fallback.
+
+Replacement currently fails closed when the connected person is not already
+a tree member or when preserving associated content and permissions requires
+changes to existing views. Resolving those cases requires a privacy-safe tree
+identity model and content integration. The draft migration has not been
+added to the bootstrap schema.
+
 ## My Legacy Tree relationships
 
 Apply [`089_legacy_tree_relationships.sql`](db/migrations/089_legacy_tree_relationships.sql)
