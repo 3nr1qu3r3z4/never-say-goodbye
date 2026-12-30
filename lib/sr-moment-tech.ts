@@ -7,7 +7,7 @@ export const momentTechCopy = {
     tagline: "You bring the memories, I'll bring the hammer!",
     open: "Open Sr. Moment Tech help",
     close: "Close Sr. Moment Tech help",
-    unavailable: "Cannot Open Until video delivery is currently limited to approved accounts.",
+    unavailable: "Cannot Open Until video delivery is not available for this account.",
     question: "Type in a phrase you need help with",
     placeholder: "For example: How do I add a video?",
     ask: "Send",

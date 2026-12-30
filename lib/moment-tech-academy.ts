@@ -779,7 +779,7 @@ export const academyLessons = {
     en: {
       title: "Create a Cannot Open Until Moment",
       purpose: "A Cannot Open Until Moment is a time capsule for an intended recipient.",
-      requirements: "Sign in. Timed delivery and recipient access are limited to approved accounts; media and plan limits apply.",
+      requirements: "Sign in. Timed delivery and recipient access are available for eligible memberships; media and plan limits apply.",
       steps: ["Open Create a Moment and choose Cannot Open Until. Under Who is this for?, select an available recipient.", "Add a title and story. Under Bring This Moment To Life, choose an optional photo, video, audio or written message. Video and audio uploads start when selected.", "Under Choose When It Opens, choose a specific date and time or a delay. A delay starts when you send and can be 1 minute to 365 days.", "Review the recipient and use Preview. Choose Save Draft to continue later or Send Moment when ready."],
       troubleshooting: "A recipient without an account may need a private claim link and owner approval. The editor uploads audio and video files; it does not record them.",
       link: "Open Cannot Open Until editor",
@@ -787,7 +787,7 @@ export const academyLessons = {
     es: {
       title: "Crear un momento Cannot Open Until",
       purpose: "Un momento Cannot Open Until es una cápsula del tiempo para un destinatario previsto.",
-      requirements: "Inicia sesión. La entrega programada y el acceso están limitados a cuentas aprobadas; se aplican los límites del plan y de archivos.",
+      requirements: "Inicia sesión. La entrega programada y el acceso están disponibles para las membresías elegibles; se aplican los límites del plan y de archivos.",
       steps: ["Abre Crear un momento y elige Cannot Open Until. En ¿Para quién es?, selecciona un destinatario disponible.", "Añade título e historia. En Dale vida a este momento, elige una foto, video, audio o mensaje escrito opcional. La carga de video y audio comienza al seleccionarlos.", "En Elige cuándo se abre, selecciona una fecha y hora específicas o un plazo. El plazo comienza al enviar y puede ser de 1 minuto a 365 días.", "Revisa el destinatario y usa Vista previa. Elige Guardar borrador para continuar después o Enviar momento cuando estés listo."],
       troubleshooting: "Una persona sin cuenta puede necesitar un enlace privado de reclamación y la aprobación del propietario. El editor sube archivos de audio y video; no los graba.",
       link: "Abrir editor Cannot Open Until",
@@ -798,7 +798,7 @@ export const academyLessons = {
     en: {
       title: "Manage a Cannot Open Until Moment",
       purpose: "The owner can review scheduled, released and archived Cannot Open Until Moments.",
-      requirements: "Sign in; management is limited to approved accounts.",
+      requirements: "Sign in; management is available for eligible memberships.",
       steps: ["Open Manage Content, choose Manage Cannot Open Until Moments, then select the Moment under Review Required or Active schedules. Find unfinished work in Drafts.", "Before release, use the available controls to edit content, update the schedule, archive or release early. Release now is irreversible.", "After release, content is permanently read-only. The recipient cannot be changed and the Moment cannot be rescheduled."],
       troubleshooting: "An inactive older Moment needs a recipient and a date before its schedule can be activated.",
       link: "Open Manage Content",

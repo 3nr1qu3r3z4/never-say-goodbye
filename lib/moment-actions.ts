@@ -181,7 +181,7 @@ export async function getFamilyPlaceholders() {
 export async function getTimeCapsuleRecipients() {
   const user = await getCurrentUser();
   if (!user) return { error: "Sign in to use Cannot Open Until™." };
-  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is currently limited to approved accounts." };
+  if (!cannotOpenUntilEnabled(user.id)) return { error: "Cannot Open Until™ is not available for this account." };
   const sql = getSql();
   const [current, future, placeholders] = await sql.transaction([
     sql`SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
@@ -217,7 +217,7 @@ export async function getTimeCapsuleRecipients() {
 export async function getPersonalMomentRecipients() {
   const user = await getCurrentUser();
   if (!user) return { error: "Sign in to choose a recipient." };
-  if (!personalMomentSendingEnabled(user.id)) return { error: "Personal Moment sending is not available yet." };
+  if (!personalMomentSendingEnabled(user.id)) return { error: "Personal Moment sending is not available for this account." };
   const sql = getSql();
   const [connections, family] = await sql.transaction([
     sql`SELECT DISTINCT u.id, u.display_name AS name FROM connected_lives c
@@ -357,7 +357,7 @@ export async function publishMoment(
   if (!validDateTaken(draft.dateTaken)) return { error: "Choose a valid date taken." };
   if (kind === "personal") {
     if (!personalMomentSendingEnabled(user.id)) {
-      return { error: "Personal Moment sending is not available yet. You can save your draft." };
+      return { error: "Personal Moment sending is not available for this account. You can save your draft." };
     }
     if (!draft.personalRecipientId || !["connection", "family"].includes(draft.personalRecipientKind ?? "")) {
       return { error: "Choose one available recipient for this Personal Moment." };

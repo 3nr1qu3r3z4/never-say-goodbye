@@ -97,7 +97,7 @@ const config: Record<
   "cannot-open-until": {
     title: "Cannot Open Until™",
     icon: "⏳",
-    subtitle: "Save a message with a future date or milestone. Timed opening and recipient access are currently limited to approved accounts.",
+    subtitle: "Save a message with a future date or milestone. Timed opening and recipient access are available for eligible memberships.",
     prompt: "What would you like to tell them when that day arrives?",
   },
   "future-moment-maker": {
@@ -539,7 +539,7 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, inactiv
               </label>
               {!personalRecipientSelected && <p className="mt-2 text-sm text-slate-400">{t("Select a recipient before creating your Moment.")}</p>}
             </section>
-          ) : <p role="status" className={sectionClassName}>{t("Personal Moment sending is being prepared. You can continue saving drafts, but sending is not available yet.")}</p>)}
+          ) : <p role="status" className={sectionClassName}>{t("Personal Moment sending is not available for this account. You can continue saving drafts.")}</p>)}
           {kind === "cannot-open-until" && timeCapsuleEnabled && (
             <section aria-labelledby="recipient-heading" className={sectionClassName}>
               <StepHeading number="01" id="recipient-heading" title={t("Who is this for?")} />

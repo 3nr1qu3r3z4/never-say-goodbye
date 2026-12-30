@@ -15,7 +15,7 @@ export const momentStartMessages: Record<Language, Messages> = {
     chooseLabel: "Choose a moment type", shared: "Shared Moment", sharedDescription: "Keep a story close and share it with the people you choose.",
     personal: "Personal Moment", personalDescription: "Create a private message, protected by your access preferences.",
     capsuleDescription: "Create a Moment for a recipient to open at a chosen future time.",
-    capsuleRestricted: "Save a Moment with a future date or milestone. Timed opening and recipient access are currently limited to approved accounts.",
+    capsuleRestricted: "Save a Moment with a future date or milestone. Timed opening and recipient access are available for eligible memberships.",
     futureDescription: "Begin a collection for someone whose story is still unfolding.", build: "Build it today.", leave: "Leave it forever.",
     draftsEyebrow: "Your stories in progress", drafts: "Drafts", draftsIntro: "Continue a moment whenever you are ready.",
     savedDrafts: "Saved drafts", noDrafts: "No saved drafts yet", unfinished: "Your unfinished moments will be kept here when you save them.",
