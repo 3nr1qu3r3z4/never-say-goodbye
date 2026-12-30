@@ -443,7 +443,9 @@ export async function respondToConnectedLivesInvitation(
 
   const connectionId = randomUUID();
   const notificationId = randomUUID();
-  const pairKey = [invitation.inviterUserId, user.id].sort().join(":");
+  const pairKey = [invitation.inviterUserId, user.id]
+    .sort((left, right) => left.localeCompare(right))
+    .join(":");
   const rows = await getSql()`
     WITH valid_invitation AS MATERIALIZED (
       SELECT id, inviter_user_id

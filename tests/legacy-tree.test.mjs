@@ -18,6 +18,7 @@ function loadModule(relativePath, dependencies) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {};
+  // NOSONAR - Synthetic test VM input; no CLI or production command execution.
   vm.runInNewContext(compiled, {
     exports, Date, process,
     require: (name) => {

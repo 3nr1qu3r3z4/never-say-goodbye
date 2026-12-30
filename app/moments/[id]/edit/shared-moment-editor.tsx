@@ -39,7 +39,7 @@ export default function SharedMomentEditor({ moment, language, saveAction = save
       </label>
       {state.error && <p role="alert" className="mt-4 text-sm text-rose-300">{state.error}</p>}
       {state.success && <p role="status" className="mt-4 text-sm text-slate-300">{state.success}</p>}
-      <button disabled={saving} className="mt-5 rounded-full border border-[color:var(--nsg-accent)]/50 px-5 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-white/5 disabled:opacity-50">
+      <button type="submit" disabled={saving} className="mt-5 rounded-full border border-[color:var(--nsg-accent)]/50 px-5 py-3 text-sm font-semibold text-[color:var(--nsg-accent-light)] hover:bg-white/5 disabled:opacity-50">
         {saving ? messages.saving : messages.save}
       </button>
     </form>

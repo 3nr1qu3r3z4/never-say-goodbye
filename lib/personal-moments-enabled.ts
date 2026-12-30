@@ -1,6 +1,7 @@
 import "server-only";
 
 export function personalMomentSendingEnabled(_userId?: string | null) {
+  void _userId;
   return process.env.PERSONAL_MOMENT_SENDING_ENABLED !== "false";
 }
 

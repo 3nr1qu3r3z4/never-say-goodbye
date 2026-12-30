@@ -1138,9 +1138,6 @@ export default function MomentEditor({ kind, timeCapsuleEnabled = false, inactiv
       {isPreviewOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setIsPreviewOpen(false);
-          }}
         >
           <section
             role="dialog"

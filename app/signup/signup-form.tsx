@@ -239,6 +239,7 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
                 >
                   <input
                     type="radio"
+                    aria-label={messages.private}
                     name="displayStyle"
                     value={option.value}
                     checked={displayStyle === option.value}
@@ -317,6 +318,7 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
               <label className={optionClassName}>
                 <input
                   type="radio"
+                  aria-label={messages.searchable}
                   name="discoverability"
                   value="private"
                   checked={discoverability === "private"}
@@ -333,6 +335,7 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
               <label className={optionClassName}>
                 <input
                   type="radio"
+                  aria-label={messages.public}
                   name="discoverability"
                   value="searchable"
                   checked={discoverability === "searchable"}
@@ -368,6 +371,7 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
               <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[color:var(--nsg-border)]/10 bg-white/[0.02] p-4">
                 <input
                   type="checkbox"
+                  aria-label={messages.featureProfile}
                   name="featured"
                   defaultChecked
                   className="mt-1 h-4 w-4 shrink-0 accent-[color:var(--nsg-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]"
@@ -431,6 +435,7 @@ export default function SignupForm({ checkoutEnabled, language, invitationEmail 
                   >
                     <input
                       type="radio"
+                      aria-label={plan.name}
                       name="membership"
                       value={plan.id}
                       checked={selectedPlan === plan.id}

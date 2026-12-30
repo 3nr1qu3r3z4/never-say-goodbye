@@ -52,7 +52,7 @@ export default function YourMoments({ moments, language }: {
       {searchOpen && (
         <div className="mt-4">
           <label htmlFor={searchId} className="mb-2 block text-sm text-slate-300">{text.searchMoments}</label>
-          <input id={searchId} type="search" autoFocus value={query} placeholder={text.searchPlaceholder}
+          <input id={searchId} type="search" value={query} placeholder={text.searchPlaceholder}
             onChange={(event) => {
               setQuery(event.target.value);
               if (event.target.value.trim()) setView("list");

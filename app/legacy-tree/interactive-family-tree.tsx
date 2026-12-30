@@ -310,7 +310,7 @@ export default function InteractiveFamilyTree({
         {focus !== owner && <button type="button" className={control} onClick={() => changeFocus(owner)}>{t.return}</button>}
       </div>
       <p className="mt-3 text-center text-sm text-slate-400">{t.help}</p>
-      <div ref={viewport} tabIndex={0} role="region" aria-label={t.tree} className="mt-4 max-h-[70vh] overflow-auto rounded-3xl border border-[color:var(--nsg-accent)]/25 bg-slate-950/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
+      <div ref={viewport} role="region" aria-label={t.tree} className="mt-4 max-h-[70vh] overflow-auto rounded-3xl border border-[color:var(--nsg-accent)]/25 bg-slate-950/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--nsg-accent)]">
         <div style={{ width: canvasWidth * zoom + leftInset + rightInset, height: height * zoom, position: "relative" }}>
           <div style={{ width: canvasWidth, height, left: leftInset, transform: `scale(${zoom})`, transformOrigin: "top left", position: "absolute" }}>
             <svg aria-hidden="true" width={canvasWidth} height={height} className="pointer-events-none absolute inset-0">

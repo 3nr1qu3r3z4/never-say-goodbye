@@ -46,7 +46,7 @@ function MatchPrompt({ match, language }: { match: PlaceholderMatch; language: L
       <h2 className="font-serif text-xl text-white">{es ? "Elige el perfil que deseas reemplazar" : "Select the placeholder to replace"}</h2>
       <div className="mt-4 space-y-3">
         {match.placeholders.map((person, index) => <label key={person.id} className="flex items-start gap-3 rounded-xl border border-white/10 p-4 text-sm">
-          <input type="radio" name={`placeholder-${match.connectionId}`} checked={selectedId === person.id} onChange={() => setSelectedId(person.id)} className="mt-1 accent-[color:var(--nsg-accent)]" />
+          <input type="radio" aria-label={`${index + 1}. ${person.name}`} name={`placeholder-${match.connectionId}`} checked={selectedId === person.id} onChange={() => setSelectedId(person.id)} className="mt-1 accent-[color:var(--nsg-accent)]" />
           <span><span className="block font-semibold text-white">{index + 1}. {person.name}</span><span className="mt-1 block text-slate-400">{person.relationship} · {person.treeName}</span></span>
         </label>)}
       </div>

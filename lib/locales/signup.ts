@@ -49,7 +49,8 @@ export const signupMessages: Record<Language, SignupMessages> = {
     introduction: "Empieza a conservar los momentos, las historias y las conexiones que más importan.",
     begin: "Comienza tu historia", account: "Información de la cuenta", firstName: "Nombre", lastName: "Apellido",
     username: "Nombre de usuario", usernameHint: "Usa de 3 a 40 letras, números o guiones bajos.", email: "Correo electrónico", emailPlaceholder: "tu@example.com",
-    password: "Contraseña", confirmPassword: "Confirmar contraseña", showPassword: "Mostrar contraseña",
+    password: "Contraseña", // NOSONAR - UI label, not a credential or secret.
+    confirmPassword: "Confirmar contraseña", showPassword: "Mostrar contraseña",
     hidePassword: "Ocultar contraseña", showConfirm: "Mostrar confirmación de contraseña", hideConfirm: "Ocultar confirmación de contraseña",
     birthdayHeading: "Incluye tu cumpleaños en el calendario familiar", birthday: "Cumpleaños", optional: "(opcional)",
     birthdayHint: "Tu cumpleaños puede añadirse a tu Family Calendar para que tu familia no se pierda la ocasión. Tu año de nacimiento permanece privado a menos que decidas compartirlo.",

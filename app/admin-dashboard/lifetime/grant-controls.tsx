@@ -33,7 +33,7 @@ function ConfirmGrant({ candidate, language }: { candidate: LifetimeCandidate; l
                 }} onChange={(event) => event.currentTarget.setCustomValidity("")} className="mt-1 accent-[color:var(--nsg-accent)]" />
                 {m.confirm}
               </label>
-              <button disabled={pending || Boolean(state.success)} className="rounded-full bg-[color:var(--nsg-accent)] px-6 py-3 font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">
+              <button type="submit" disabled={pending || Boolean(state.success)} className="rounded-full bg-[color:var(--nsg-accent)] px-6 py-3 font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">
                 {pending ? m.granting : m.grant}
               </button>
               {state.error && <p role="alert" className="text-sm text-red-300">{state.error}</p>}
@@ -57,7 +57,7 @@ export default function LifetimeGrantControls({ language }: { language: Language
             }} onInput={(event) => event.currentTarget.setCustomValidity("")}
             className="mt-2 block w-full rounded-xl border border-[color:var(--nsg-border)]/30 bg-slate-900 p-3 text-white" />
         </div>
-        <button disabled={pending} className="rounded-full border border-[color:var(--nsg-accent)]/60 px-6 py-3 font-semibold text-[color:var(--nsg-accent-light)] disabled:opacity-50">
+        <button type="submit" disabled={pending} className="rounded-full border border-[color:var(--nsg-accent)]/60 px-6 py-3 font-semibold text-[color:var(--nsg-accent-light)] disabled:opacity-50">
           {pending ? m.looking : m.find}
         </button>
       </form>
