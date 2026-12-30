@@ -66,6 +66,7 @@ export default function ProfileSetupForm({ profile, language }: { profile: Profi
           {visibilityOptions.map((option) => (
             <label key={option.value} className="flex cursor-pointer items-start gap-3 rounded-xl border border-[color:var(--nsg-border)]/10 bg-white/[0.02] p-4 text-sm text-white transition hover:border-[color:var(--nsg-accent)]/30">
               <input
+                aria-label={option.value}
                 type="radio"
                 name="discoverability"
                 value={option.value}

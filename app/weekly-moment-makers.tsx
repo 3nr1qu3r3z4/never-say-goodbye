@@ -34,7 +34,7 @@ export default async function WeeklyMomentMakers({ language }: { language: Langu
       {profiles.length === 0 ? (
         <p className="mt-4 text-sm text-slate-400">{messages.noProfiles}</p>
       ) : (
-        <ul aria-labelledby="weekly-moment-makers-heading" tabIndex={0} className="mt-4 flex gap-4 overflow-x-auto pb-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
+        <ul aria-labelledby="weekly-moment-makers-heading" className="mt-4 flex gap-4 overflow-x-auto pb-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--nsg-accent)]">
           {profiles.map((profile) => {
             const descriptors = [profile.descriptorOne, profile.descriptorTwo, profile.descriptorThree]
               .filter((descriptor) => descriptor.trim());

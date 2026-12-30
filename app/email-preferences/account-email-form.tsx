@@ -15,6 +15,6 @@ export default function AccountEmailForm({ language }: { language: Language }) {
     <label className="block text-sm">{m.password}<input type="password" name="password" maxLength={128} required autoComplete="current-password" className="mt-2 block min-h-12 w-full rounded-xl border border-white/20 bg-slate-950/50 px-4" /></label>
     {state.error && <p role="alert" className="text-sm text-rose-300">{state.error}</p>}
     {state.success && <p role="status" className="text-sm text-emerald-200">{m.sent}</p>}
-    <button disabled={pending} className="min-h-12 rounded-full bg-[color:var(--nsg-accent)] px-6 font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">{pending ? m.sending : m.send}</button>
+    <button type="submit" disabled={pending} className="min-h-12 rounded-full bg-[color:var(--nsg-accent)] px-6 font-semibold text-[color:var(--nsg-background)] disabled:opacity-50">{pending ? m.sending : m.send}</button>
   </form>;
 }

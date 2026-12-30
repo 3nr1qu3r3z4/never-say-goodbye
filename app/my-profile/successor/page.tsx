@@ -37,7 +37,7 @@ export default async function SuccessorPage({ searchParams }: {
           <label htmlFor="search" className="sr-only">{m.findPerson}</label>
           <input id="search" name="search" defaultValue={search} placeholder={m.findPlaceholder}
             className="min-w-0 flex-1 rounded-xl border border-[color:var(--nsg-border)]/30 bg-slate-900 p-3 text-white" />
-          <button className="rounded-xl border border-[color:var(--nsg-border)]/30 px-4 py-2">{m.find}</button>
+          <button type="submit" className="rounded-xl border border-[color:var(--nsg-border)]/30 px-4 py-2">{m.find}</button>
         </form>
         {candidates.length === 0 && <p className="mt-4 text-sm text-slate-300">{m.empty}</p>}
         <SuccessorControls assignment={assignment} candidates={candidates} language={user.preferredLanguage} />

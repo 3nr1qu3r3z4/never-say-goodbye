@@ -9,6 +9,7 @@ export function cannotOpenUntilPreviewEnabled(userId: string | null | undefined)
 }
 
 export function cannotOpenUntilEnabled(_userId?: string | null) {
+  void _userId;
   return process.env.CANNOT_OPEN_UNTIL_ENABLED !== "false";
 }
 

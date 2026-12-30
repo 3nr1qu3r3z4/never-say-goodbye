@@ -203,6 +203,7 @@ export default async function LegacyControlsPage({
               <label className={optionClassName}>
                 <input
                   type="radio"
+                  aria-label={messages.privateLabel}
                   name="discoverability"
                   value="private"
                   defaultChecked={settings?.discoverability === "private"}
@@ -218,6 +219,7 @@ export default async function LegacyControlsPage({
               <label className={optionClassName}>
                 <input
                   type="radio"
+                  aria-label={messages.searchableLabel}
                   name="discoverability"
                   value="searchable"
                   defaultChecked={settings?.discoverability === "searchable"}
@@ -233,6 +235,7 @@ export default async function LegacyControlsPage({
               <label className={optionClassName}>
                 <input
                   type="radio"
+                  aria-label={messages.publicLabel}
                   name="discoverability"
                   value="public"
                   defaultChecked={settings?.discoverability === "public"}
@@ -361,6 +364,7 @@ export default async function LegacyControlsPage({
               <label className={optionClassName}>
                 <input
                   type="radio"
+                  aria-label={messages.onlyMe}
                   name="treeParticipation"
                   value="owner"
                   defaultChecked={settings?.treeParticipation === "owner"}
@@ -376,6 +380,7 @@ export default async function LegacyControlsPage({
               <label className={optionClassName}>
                 <input
                   type="radio"
+                  aria-label={messages.approved}
                   name="treeParticipation"
                   value="approved-contributors"
                   defaultChecked={settings?.treeParticipation === "approved-contributors"}
@@ -391,6 +396,7 @@ export default async function LegacyControlsPage({
               <label className={optionClassName}>
                 <input
                   type="radio"
+                  aria-label="Connected Lives"
                   name="treeParticipation"
                   value="connected-lives"
                   defaultChecked={settings?.treeParticipation === "connected-lives"}

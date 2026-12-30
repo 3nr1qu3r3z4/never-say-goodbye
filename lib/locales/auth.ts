@@ -51,7 +51,7 @@ export const authMessages: Record<Language, AuthMessages> = {
     introduction: "Sigue creando los momentos y las conexiones que más importan.",
     username: "Nombre de usuario",
     usernameHint: "También puedes iniciar sesión con tu correo electrónico.",
-    password: "Contraseña",
+    password: "Contraseña", // NOSONAR - UI label, not a credential or secret.
     showPassword: "Mostrar contraseña",
     hidePassword: "Ocultar contraseña",
     signingIn: "Iniciando sesión...",

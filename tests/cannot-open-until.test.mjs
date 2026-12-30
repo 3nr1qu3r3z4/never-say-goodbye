@@ -205,6 +205,7 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
         throw new Error(`Unexpected import: ${name}`);
       },
     });
+    env.CANNOT_OPEN_UNTIL_ENABLED = "false";
     assert.equal(await exports.getAccessibleTimeCapsule("owner", "legacy"), null);
     env.CANNOT_OPEN_UNTIL_ENABLED = "true";
     assert.equal((await exports.getAccessibleTimeCapsule("owner", "legacy")).story, "Preserve me");
@@ -225,7 +226,13 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
     vm.runInNewContext(actionCode, {
       exports: actions, Date, Error, process: { env: {} },
       require: (name) => {
-        if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
+        if (name === "@/lib/membership-quota") return {
+          membershipQuotaError: () => null,
+          membershipQuotaPolicies: () => "{}",
+        };
+        if (name === "@/lib/entitlements") return {
+          membershipQuotaEnforcementEnabled: () => false,
+        };
         if (name === "@/lib/request-language") return { getGuestLanguage: async () => "en" };
         if (name === "@/lib/locales/cannot-open-until") return cannotOpenMessages();
         if (name === "@/lib/locales/cannot-open-until-owner") return cannotOpenOwnerMessages();
@@ -376,7 +383,14 @@ test("legacy Moments remain inactive and disconnected recipients require reassig
     const creatorCode = ts.transpileModule(fs.readFileSync(path.join(root, "lib", "moment-actions.ts"), "utf8"),
       { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
     vm.runInNewContext(creatorCode, { exports: creator, Date, Error, process: { env: {} }, require: (name) => {
-      if (name === "@/lib/membership-quota") return { membershipQuotaError: () => null };
+      if (name === "@/lib/membership-quota") return {
+        membershipQuotaError: () => null,
+        membershipQuotaPolicies: () => "{}",
+      };
+      if (name === "@/lib/entitlements") return {
+        membershipQuotaEnforcementEnabled: () => false,
+        membershipAudienceEnforcementEnabled: () => false,
+      };
       if (name === "node:crypto") return { randomUUID: () => "created" };
       if (name === "@/lib/auth") return { getCurrentUser: async () => ({ id: "owner", timeZone: "UTC" }) };
       if (name === "@/lib/db") return { getSql: () => sql };
