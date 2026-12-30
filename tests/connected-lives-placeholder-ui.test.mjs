@@ -94,7 +94,7 @@ test("matching is limited to accepted connections and records the viewer may man
       CREATE TABLE legacy_trees (id TEXT PRIMARY KEY, name TEXT, owner_user_id TEXT);
       CREATE TABLE legacy_tree_members (tree_id TEXT, user_id TEXT, role TEXT);
       CREATE TABLE family_placeholders (id TEXT PRIMARY KEY, created_by_user_id TEXT, legacy_tree_id TEXT,
-        name TEXT, anonymized_tree_member BOOLEAN DEFAULT FALSE, claimed_at TIMESTAMPTZ);
+        name TEXT, relationship TEXT DEFAULT 'Family Member', anonymized_tree_member BOOLEAN DEFAULT FALSE, claimed_at TIMESTAMPTZ);
       CREATE TABLE honored_lives (family_placeholder_id TEXT, show_on_tree BOOLEAN);
       CREATE TABLE connected_lives (id TEXT PRIMARY KEY, owner_user_id TEXT, connected_user_id TEXT, status TEXT);
       CREATE TABLE connected_lives_placeholder_decisions (
@@ -165,7 +165,7 @@ test("multiple matches require a selection and confirmation before replacement",
   }).default;
   const match = {
     connectionId: "connection", memberName: "John Doe",
-    placeholders: [{ id: "one", name: "John Doe", treeName: "Tree A" }, { id: "two", name: "John Doe", treeName: "Tree B" }],
+    placeholders: [{ id: "one", name: "John Doe", relationship: "Sister", treeName: "Tree A" }, { id: "two", name: "John Doe", relationship: "Cousin", treeName: "Tree B" }],
   };
   const Wrapper = Component({ matches: [match], language: "en" });
   let child = React.Children.toArray(Wrapper.props.children)[0];
@@ -183,9 +183,11 @@ test("multiple matches require a selection and confirmation before replacement",
   assert.equal(button("Continue").props.disabled, true);
   const radios = nodes(render()).filter((node) => node.type === "input" && node.props.type === "radio");
   assert.equal(radios.length, 2);
+  assert.match(text(render()), /Sister.*Tree A/);
+  assert.match(text(render()), /Cousin.*Tree B/);
   radios[1].props.onChange();
   button("Continue").props.onClick();
-  assert.match(text(render()), /Tree B will be replaced by John Doe/);
+  assert.match(text(render()), /John Doe \(Cousin\) in Tree B will be replaced by John Doe/);
   assert.equal(nodes(render()).find((node) => node.type === "input" && node.props.name === "placeholderId").props.value, "two");
   assert.ok(button("Confirm Replacement"));
   state.length = 0;

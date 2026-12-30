@@ -45,9 +45,9 @@ function MatchPrompt({ match, language }: { match: PlaceholderMatch; language: L
     {stage === "select" && <>
       <h2 className="font-serif text-xl text-white">{es ? "Elige el perfil que deseas reemplazar" : "Select the placeholder to replace"}</h2>
       <div className="mt-4 space-y-3">
-        {match.placeholders.map((person) => <label key={person.id} className="flex items-start gap-3 rounded-xl border border-white/10 p-4 text-sm">
+        {match.placeholders.map((person, index) => <label key={person.id} className="flex items-start gap-3 rounded-xl border border-white/10 p-4 text-sm">
           <input type="radio" name={`placeholder-${match.connectionId}`} checked={selectedId === person.id} onChange={() => setSelectedId(person.id)} className="mt-1 accent-[color:var(--nsg-accent)]" />
-          <span><span className="block font-semibold text-white">{person.name}</span><span className="mt-1 block text-slate-400">{person.treeName}</span></span>
+          <span><span className="block font-semibold text-white">{index + 1}. {person.name}</span><span className="mt-1 block text-slate-400">{person.relationship} · {person.treeName}</span></span>
         </label>)}
       </div>
       <div className="mt-4 flex flex-wrap gap-3">
@@ -58,8 +58,8 @@ function MatchPrompt({ match, language }: { match: PlaceholderMatch; language: L
     {stage === "confirm" && selected && <>
       <h2 className="font-serif text-xl text-white">{es ? "¿Reemplazar este Placeholder?" : "Replace this Placeholder?"}</h2>
       <p className="mt-3 text-sm text-slate-300">{es
-        ? `${selected.name} en ${selected.treeName} será reemplazado por ${match.memberName}.`
-        : `${selected.name} in ${selected.treeName} will be replaced by ${match.memberName}.`}</p>
+        ? `${selected.name} (${selected.relationship}) en ${selected.treeName} será reemplazado por ${match.memberName}.`
+        : `${selected.name} (${selected.relationship}) in ${selected.treeName} will be replaced by ${match.memberName}.`}</p>
       <p className="mt-3 text-sm text-slate-400">{es
         ? "Se conservarán las relaciones y los recuerdos. No se cambiará el perfil de la otra persona."
         : "Relationships and memories will be preserved. The other person's profile will not be changed."}</p>

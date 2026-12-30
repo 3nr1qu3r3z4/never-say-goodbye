@@ -5,13 +5,13 @@ import { getSql } from "@/lib/db";
 export type PlaceholderMatch = {
   connectionId: string;
   memberName: string;
-  placeholders: { id: string; name: string; treeName: string }[];
+  placeholders: { id: string; name: string; relationship: string; treeName: string }[];
 };
 
 export async function findConnectedLivesPlaceholderMatches(userId: string): Promise<PlaceholderMatch[]> {
   const rows = await getSql()`
     SELECT c.id AS "connectionId", other.display_name AS "memberName",
-      p.id, p.name, tree.name AS "treeName"
+      p.id, p.name, p.relationship, tree.name AS "treeName"
     FROM connected_lives c
     JOIN users actor ON actor.id = ${userId} AND actor.account_status = 'active'
     JOIN users other ON other.id = CASE WHEN c.owner_user_id = ${userId}
@@ -37,7 +37,7 @@ export async function findConnectedLivesPlaceholderMatches(userId: string): Prom
       AND lower(regexp_replace(regexp_replace(p.name, '^[[:space:]]+|[[:space:]]+$', '', 'g'), '[[:space:]]+', ' ', 'g'))
         = lower(regexp_replace(regexp_replace(other.display_name, '^[[:space:]]+|[[:space:]]+$', '', 'g'), '[[:space:]]+', ' ', 'g'))
     ORDER BY other.display_name, c.id, tree.name, p.name, p.id
-  ` as { connectionId: string; memberName: string; id: string; name: string; treeName: string }[];
+  ` as { connectionId: string; memberName: string; id: string; name: string; relationship: string; treeName: string }[];
   const groups = new Map<string, PlaceholderMatch>();
   for (const row of rows) {
     let group = groups.get(row.connectionId);
@@ -45,7 +45,7 @@ export async function findConnectedLivesPlaceholderMatches(userId: string): Prom
       group = { connectionId: row.connectionId, memberName: row.memberName, placeholders: [] };
       groups.set(row.connectionId, group);
     }
-    group.placeholders.push({ id: row.id, name: row.name, treeName: row.treeName });
+    group.placeholders.push({ id: row.id, name: row.name, relationship: row.relationship, treeName: row.treeName });
   }
   return [...groups.values()];
 }
